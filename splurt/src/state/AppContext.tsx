@@ -23,6 +23,8 @@ interface AppContextValue {
   leaveResults: (to?: ScreenId) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   resetAll: () => void;
+  /** Back to the game picker. */
+  exitToHub: () => void;
 }
 
 const Ctx = createContext<AppContextValue | null>(null);
@@ -32,7 +34,7 @@ function initState(): AppState {
   return { settings: loadSettings(), stats: loadStats(), session };
 }
 
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({ children, onExit }: { children: ReactNode; onExit: () => void }) {
   const [state, dispatch] = useReducer(appReducer, undefined, initState);
   // A finished game that was on screen when the page refreshed goes straight back to its results.
   const [screen, setScreen] = useState<ScreenId>(() => (state.session?.status === 'finished' ? 'results' : 'menu'));
@@ -75,6 +77,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'CLEAR_SESSION' });
         setScreen(to);
       },
+      exitToHub: onExit,
       updateSettings: (patch) => dispatch({ type: 'SETTINGS', patch }),
       resetAll: () => {
         clearAll();
@@ -82,7 +85,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setScreen('menu');
       },
     }),
-    [state, screen],
+    [state, screen, onExit],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

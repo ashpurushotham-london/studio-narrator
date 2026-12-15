@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { BarChart3, CircleHelp, Play, Settings, Volume2, VolumeX } from 'lucide-react';
+import { BarChart3, CircleHelp, LayoutGrid, Play, Settings, Volume2, VolumeX } from 'lucide-react';
 import { playSfx } from '../audio/sfx';
 import { useState } from 'react';
 import { Button } from '../components/Button';
@@ -15,7 +15,7 @@ const BLOBS = [
 ];
 
 export function MenuScreen() {
-  const { state, go, start, resume, updateSettings } = useApp();
+  const { state, go, start, resume, updateSettings, exitToHub } = useApp();
   const [confirmNew, setConfirmNew] = useState(false);
   const { session, settings } = state;
   const saved = session && session.status === 'playing' ? session : null;
@@ -37,6 +37,17 @@ export function MenuScreen() {
           transition={{ duration: 4 + i, repeat: Infinity, ease: 'easeInOut', delay: b.d }}
         />
       ))}
+
+      <button
+        aria-label="All games"
+        onClick={() => {
+          playSfx('tap');
+          exitToHub();
+        }}
+        className="pt-safe absolute left-4 top-3 z-10 inline-flex h-12 cursor-pointer items-center gap-2 rounded-full border-[3px] border-white bg-white/15 px-4 font-display text-lg font-bold"
+      >
+        <LayoutGrid size={22} strokeWidth={3} /> Games
+      </button>
 
       <button
         aria-label={settings.sound ? 'Mute sounds' : 'Unmute sounds'}

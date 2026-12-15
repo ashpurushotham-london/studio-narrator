@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import '@fontsource/patrick-hand/400.css';
 @import '@fontsource-variable/fredoka';
+@import '@fontsource/archivo-black';
 
 @theme {
   --color-splurt: #f000a0;
@@ -9,6 +10,9 @@
   --color-correct: #19d98b;
   --color-wrong: #ff4d5e;
   --font-hand: 'Patrick Hand', 'Comic Neue', 'Comic Sans MS', cursive;
+  --font-title: 'Archivo Black', 'Fredoka Variable', Impact, sans-serif;
+  --color-act-yellow: #ffe600;
+  --color-act-blue: #1d3bce;
   --font-display: 'Fredoka Variable', 'Fredoka', 'Patrick Hand', system-ui, sans-serif;
   --animate-wiggle: wiggle 2.4s ease-in-out infinite;
   --animate-timer-warn: timer-warn 0.5s ease-in-out infinite;
@@ -82,3 +86,13 @@ input { user-select: text; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Act It Out: bold blue backdrop with halftone dots so the yellow card pops */
+.act-bg {
+  background-color: var(--color-act-blue);
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.16) 0 2px, transparent 3px),
+    radial-gradient(ellipse at 50% 120%, rgba(0, 0, 0, 0.5), transparent 65%);
+  background-size: 28px 28px, 100% 100%;
+}
+.act-card { container-type: inline-size; }

@@ -1,4 +1,6 @@
-# SPLURT
+# Game night: SPLURT and Act It Out
+
+The app opens on a game picker with two games: **SPLURT** (word game) and **Act It Out** (charades).
 
 A quick-fire word game: one **pink** card asks for something, one **black** card restricts the word,
 and you decide whether you found a word that fits both. Built with React, TypeScript, Vite,
@@ -51,3 +53,11 @@ Each question carries hidden example answers. `generateDeck` only pairs a questi
 that at least 3 of its example answers satisfy, never repeats a question until all have been dealt,
 keeps a restriction out of the last 12 cards, avoids the same restriction family back-to-back, and favours
 less-used restrictions. Decks are deterministic for a seed (daily = date, classic = box number).
+
+## Act It Out
+
+A no-words charades game for 2-4 teams (1-4 players each), 3-20 rounds. Each round one player per team acts a card:
+tap the 2-point (easy) or 5-point (harder) prompt, act it out, then mark whether the team guessed it.
+Performers are drawn at random with a "pick a player" spin, and everyone on a team goes once before anyone repeats.
+56 cards = 112 prompts (`src/actitout/cards.ts`). Teams, names and scores live only in memory and `sessionStorage`
+(a refresh keeps the game, ending the game or closing the tab clears everything). Logic is pure and tested in `src/actitout/game.ts`.

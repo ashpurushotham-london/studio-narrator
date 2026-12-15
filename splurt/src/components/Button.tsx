@@ -2,7 +2,7 @@ import { motion, type HTMLMotionProps } from 'framer-motion';
 import type { ReactNode } from 'react';
 import { playSfx } from '../audio/sfx';
 
-type Variant = 'white' | 'dark' | 'ghost' | 'green' | 'red';
+type Variant = 'white' | 'dark' | 'ghost' | 'green' | 'red' | 'yellow';
 
 const VARIANTS: Record<Variant, string> = {
   white: 'bg-white text-splurt border-white [--btn-shadow:#c90080]',
@@ -10,6 +10,7 @@ const VARIANTS: Record<Variant, string> = {
   ghost: 'bg-white/15 text-white border-white/70 [--btn-shadow:rgba(0,0,0,0.25)]',
   green: 'bg-correct text-ink border-white [--btn-shadow:#0c8a57]',
   red: 'bg-wrong text-white border-white [--btn-shadow:#a31c2c]',
+  yellow: 'bg-act-yellow text-ink border-ink [--btn-shadow:#000]',
 };
 
 interface ButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> {

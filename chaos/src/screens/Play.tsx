@@ -107,17 +107,17 @@ function Header({ view, now, onOpen }: { view: View; now: number; onOpen: (s: Sh
       <Timer now={now} startsAt={view.phaseStartedAt} endsAt={view.phaseEndsAt} />
       {theme ? (
         <div className={`sticker-sm rounded-2xl px-3 py-1.5 ${{ teal: 'bg-teal-soft', sun: 'bg-sun-soft', coral: 'bg-coral-soft' }[theme.tint]}`} data-testid="world-banner">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-center gap-3 text-center">
             <span className="text-4xl" aria-hidden>{theme.emoji}</span>
             <p className="font-display leading-tight">
               <span className="block text-2xl font-bold">{theme.place},</span>
               <span className="block text-base font-semibold italic opacity-80">{theme.sub}</span>
             </p>
           </div>
-          <div className="mt-1 flex items-center justify-between border-t-2 border-dashed border-ink/20 pt-1 text-xs font-bold uppercase tracking-wider opacity-80">
-            <span>{theme.stages[stageKey]}</span>
-            {showDone && <span data-testid="done-count">{done} of {connected.length} ready</span>}
-          </div>
+          <p className="mt-1 border-t-2 border-dashed border-ink/20 pt-1 text-center text-xs font-bold uppercase tracking-wider opacity-80">
+            {theme.stages[stageKey]}
+            {showDone && <span data-testid="done-count"> · {done} of {connected.length} ready</span>}
+          </p>
         </div>
       ) : (
         showDone && <p className="text-center text-sm font-bold" data-testid="done-count">{done} of {connected.length} ready</p>

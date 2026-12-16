@@ -5,6 +5,7 @@ export type Phase =
   | 'discuss2'
   | 'guess'
   | 'vote'
+  | 'verdict'
   | 'reveal'
   | 'final';
 
@@ -20,8 +21,10 @@ export interface Settings {
 export interface Stats {
   guessesRight: number; // correct guesses this player made
   caught: number; // times others guessed this player's secret correctly
-  votes: number; // category votes received
-  stuck: number; // rounds they said they stuck to their secret
+  votes: number; // category votes received (all categories)
+  funny: number; // votes received in the "funniest" categories
+  stuck: number; // rounds the others agreed they played their secret
+  missions: number; // secret missions pulled off unnoticed
 }
 
 export interface PlayerState {
@@ -48,6 +51,30 @@ export interface RoundResult {
   winners: Record<string, string[]>; // category -> winning player ids
   gained: Record<string, number>; // playerId -> points this round
   plan: boolean;
+  verdicts: Record<string, { yes: number; total: number }>; // did they play their secret?
+  missions: ResultMission[];
+}
+
+export type MissionOutcome = 'success' | 'caught' | 'denied' | 'skipped';
+
+export interface ResultMission {
+  performerId: string;
+  targetId: string;
+  text: string;
+  outcome: MissionOutcome;
+  caughtBy: string[];
+}
+
+export interface Mission {
+  id: string;
+  performerId: string;
+  targetId: string;
+  text: string; // shown to the performer
+  question: string; // asked to the target afterwards
+  popAt: number; // when the pop-up appears
+  popped: boolean;
+  status: 'new' | 'done' | 'skipped';
+  answer: boolean | null; // the target's reply
 }
 
 export interface Round {
@@ -60,7 +87,10 @@ export interface Round {
   assignments: Record<string, Assignment>;
   ready: Record<string, boolean>;
   guesses: Record<string, Record<string, string>>;
-  selfChecks: Record<string, boolean>;
+  missions: Mission[];
+  accusations: Record<string, string>; // accuser -> suspect
+  verdicts: Record<string, Record<string, boolean>>; // judge -> player -> played their secret?
+  verdictDone: Record<string, boolean>;
   guessDone: Record<string, boolean>;
   votes: Record<string, Record<string, string>>;
   voteDone: Record<string, boolean>;
@@ -94,9 +124,12 @@ export type Action =
   | { type: 'leave' }
   | { type: 'start' }
   | { type: 'ready' }
-  | { type: 'guesses'; guesses: Record<string, string>; selfCheck: boolean }
+  | { type: 'guesses'; guesses: Record<string, string> }
   | { type: 'votes'; votes: Record<string, string> }
   | { type: 'plan'; value: boolean }
+  | { type: 'mission'; status: 'done' | 'skipped' }
+  | { type: 'accuse'; suspectId: string }
+  | { type: 'verdict'; verdicts: Record<string, boolean>; answers: Record<string, boolean> }
   | { type: 'reroll' }
   | { type: 'next' }
   | { type: 'again' };
@@ -132,8 +165,14 @@ export interface ViewRound {
   options: { id: string; title: string; how: string }[]; // guessable secrets (not your own)
   categories: { id: string; label: string }[];
   myGuesses: Record<string, string>;
-  mySelfCheck: boolean | null;
   myVotes: Record<string, string>;
+  myVerdicts: Record<string, boolean>;
+  secrets: { playerId: string; title: string; how: string }[] | null; // from the verdict step on
+  mission: { text: string; status: 'new' | 'done' | 'skipped' } | null; // yours, once it has popped up
+  canAccuse: boolean;
+  myAccusation: string | null;
+  questions: { missionId: string; question: string; answer: boolean | null }[]; // missions aimed at you
+  needsVerdict: boolean; // do you have anything to answer in the verdict step?
   plan: boolean;
   result: RoundResult | null;
 }

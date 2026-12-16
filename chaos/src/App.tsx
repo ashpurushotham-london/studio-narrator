@@ -32,7 +32,7 @@ function Game({ session, onLeave }: { session: Session; onLeave: () => void }) {
         </div>
       )}
       {view.phase === 'lobby' && <Lobby view={view} act={act} onLeave={leave} />}
-      {(view.phase === 'intro' || view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess' || view.phase === 'vote') && (
+      {(view.phase === 'intro' || view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess' || view.phase === 'vote' || view.phase === 'verdict') && (
         <Play view={view} act={act} now={now} onLeave={leave} />
       )}
       {view.phase === 'reveal' && view.round?.result && <Reveal view={view} act={act} />}

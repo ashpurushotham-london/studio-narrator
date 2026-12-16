@@ -47,12 +47,36 @@ export function Reveal({ view, act }: { view: View; act: (a: Action) => Promise<
               {r.kind !== 'scenario' && (
                 <p className="mt-1 text-sm font-bold">
                   {x.guessedBy.length === 0 ? '🕶️ Nobody spotted it!' : `🔎 Spotted by ${x.guessedBy.map((id) => byId[id]?.name).join(', ')}`}
+                  {res.verdicts[x.playerId]?.total > 0 && (
+                    <span className="block">
+                      {res.verdicts[x.playerId].yes * 2 > res.verdicts[x.playerId].total ? '👍' : '👎'} {res.verdicts[x.playerId].yes} of {res.verdicts[x.playerId].total} said they played it
+                    </span>
+                  )}
                 </p>
               )}
             </motion.li>
           );
         })}
       </ul>
+
+      {res.missions.length > 0 && (
+        <Card tone="coral">
+          <h3 className="font-display text-xl font-bold">🕵️ Secret missions</h3>
+          <ul className="mt-2 space-y-2">
+            {res.missions.map((m, i) => (
+              <li key={i} className="font-bold" data-testid="mission-result">
+                <span className="font-display text-lg font-semibold">{byId[m.performerId]?.name}</span>: "{m.text}"
+                <span className="block text-sm">
+                  {m.outcome === 'success' && '✅ Pulled off unnoticed! +1'}
+                  {m.outcome === 'caught' && `🚨 Caught by ${m.caughtBy.map((id) => byId[id]?.name).join(' & ')}! +1 for them`}
+                  {m.outcome === 'denied' && `🤷 ${byId[m.targetId]?.name} said it did not happen`}
+                  {m.outcome === 'skipped' && '⏭️ Not attempted'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <Card tone="sun">
         <h3 className="font-display text-xl font-bold">🏆 Vote winners</h3>

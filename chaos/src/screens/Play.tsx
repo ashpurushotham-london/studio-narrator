@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { CONCEPTS } from '../shared/content';
 import type { Action, RoundKind, View } from '../shared/types';
 import { Avatar, Btn, Card, Chip, Pop, Screen, Timer } from '../ui';
+import { AccuseCard, MissionPanel } from './Missions';
+import { Verdict } from './Verdict';
 
 export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: string; steps: string[] }> = {
   secret: {
@@ -12,7 +14,7 @@ export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: 
     steps: [
       'Together: chat about the topic until the group agrees on an answer. Any silly answer counts.',
       'Secretly: while you chat, play your personality in how you talk. Do not say what it is!',
-      'Afterwards: guess which personality each friend was playing.',
+      'Afterwards: guess which personality each friend was playing and vote for the funniest moment. Then everyone shows their secret, and you judge whether the others really played theirs.',
     ],
   },
   scenario: {
@@ -32,7 +34,7 @@ export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: 
     steps: [
       'Together: work out how to deal with the situation as a team.',
       'Secretly: keep nudging the group towards your own agenda. Do not say what it is!',
-      'Afterwards: guess each friend\'s agenda, then vote for the best moments.',
+      'Afterwards: guess each friend\'s agenda and vote. Then everyone shows their agenda, and you judge whether the others really pushed theirs.',
     ],
   },
 };
@@ -49,6 +51,9 @@ function HowTo({ kind, defaultOpen }: { kind: RoundKind; defaultOpen: boolean })
           <li key={t}>{t}</li>
         ))}
       </ol>
+      <p className="mt-2 rounded-xl bg-sun-soft px-3 py-2 font-bold">
+        🕵️ Heads-up: during the chat, one or two players may get a secret mission, like handing someone something without anyone noticing. Spot one? Tap the 🚨 button!
+      </p>
     </details>
   );
 }
@@ -78,7 +83,7 @@ function Header({ view, now }: { view: View; now: number }) {
   const info = KIND_INFO[r.kind];
   const connected = view.players.filter((p) => p.connected);
   const done = connected.filter((p) => p.done).length;
-  const showDone = view.phase === 'intro' || view.phase === 'guess' || view.phase === 'vote';
+  const showDone = view.phase === 'intro' || view.phase === 'guess' || view.phase === 'vote' || view.phase === 'verdict';
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -255,6 +260,8 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
                   {view.phase === 'discuss1' ? 'A twist is coming soon…' : r.kind === 'scenario' ? 'Fold the twist into your idea.' : 'Work the twist in, and stay in character.'}
                 </p>
               </Card>
+              <MissionPanel view={view} act={act} />
+              <AccuseCard view={view} act={act} />
               <SecretPeek view={view} label={r.kind === 'scenario' ? 'Your role' : 'Your secret'} />
               <HowTo kind={r.kind} defaultOpen={false} />
               <WorldCard conceptId={view.conceptId} defaultOpen={false} />
@@ -262,10 +269,21 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
             </>
           )}
 
+          {(view.phase === 'guess' || view.phase === 'vote') && (
+            <>
+              <MissionPanel view={view} act={act} />
+              <AccuseCard view={view} act={act} />
+            </>
+          )}
           {view.phase === 'guess' && <Guess view={view} act={act} />}
           {view.phase === 'vote' && <Vote view={view} act={act} />}
-          {(view.phase === 'guess' || view.phase === 'vote') && (
-            <HostBar view={view} act={act} skipLabel={view.phase === 'guess' ? 'Skip to voting ➜' : 'Show results ➜'} />
+          {view.phase === 'verdict' && <Verdict view={view} act={act} />}
+          {(view.phase === 'guess' || view.phase === 'vote' || view.phase === 'verdict') && (
+            <HostBar
+              view={view}
+              act={act}
+              skipLabel={view.phase === 'guess' ? 'Skip to voting ➜' : view.phase === 'vote' ? 'Show the secrets ➜' : 'Show results ➜'}
+            />
           )}
         </motion.div>
       </AnimatePresence>
@@ -280,7 +298,6 @@ function Guess({ view, act }: { view: View; act: Act }) {
   const r = view.round!;
   const others = view.players.filter((p) => p.id !== view.youId);
   const [guesses, setGuesses] = useState<Record<string, string>>(r.myGuesses);
-  const [stuck, setStuck] = useState(r.mySelfCheck ?? true);
   const [picking, setPicking] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const me = view.players.find((p) => p.id === view.youId)!;
@@ -311,18 +328,12 @@ function Guess({ view, act }: { view: View; act: Act }) {
           </li>
         ))}
       </ul>
-      <label className="sticker-sm flex items-center gap-3 rounded-2xl bg-white p-3 font-bold">
-        <input type="checkbox" checked={stuck} onChange={(e) => setStuck(e.target.checked)} className="h-6 w-6 accent-teal" />
-        <span>
-          I honestly stuck to my secret
-          <span className="block text-sm font-semibold opacity-70">+1 point for playing it straight ({r.mine.title})</span>
-        </span>
-      </label>
+      <p className="text-center text-sm font-bold opacity-70">Later, the others will judge whether you played your secret. No ticking your own box!</p>
       {err && <p role="alert" className="font-bold text-coral">{err}</p>}
       <Btn
         big
         tone={me.done ? 'teal' : 'coral'}
-        onClick={async () => setErr((await act({ type: 'guesses', guesses, selfCheck: stuck })) ?? '')}
+        onClick={async () => setErr((await act({ type: 'guesses', guesses })) ?? '')}
         data-testid="submit-guesses"
       >
         {me.done ? '✔ Locked in (tap to update)' : `Lock in guesses (${chosen}/${others.length})`}

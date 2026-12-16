@@ -79,6 +79,7 @@ describe('a full session', () => {
     const { room, ids, now: t0, rng } = lobby(5);
     const host = ids[0];
     let now = t0;
+    let spotterId = '';
     act(room, host, { type: 'setConcept', conceptId: 'office' }, now, rng);
     act(room, host, { type: 'start' }, now, rng);
 
@@ -101,6 +102,25 @@ describe('a full session', () => {
       tick(room, now, rng);
       expect(room.phase).toBe('discuss2');
       expect(viewFor(room, host, now).round!.twist).toBeTruthy();
+      // secret missions: 2 for five players, visible only to their performers
+      const missions = room.rounds[round].missions;
+      expect(missions).toHaveLength(2);
+      expect(new Set(missions.flatMap((m) => [m.performerId, m.targetId])).size).toBe(4);
+      for (const id of ids) {
+        const mv = viewFor(room, id, now).round!;
+        expect(!!mv.mission).toBe(missions.some((m) => m.performerId === id));
+        if (mv.mission) expect(JSON.stringify(mv)).not.toContain(missions.find((m) => m.performerId !== id)!.text);
+      }
+      const m0 = missions[0];
+      act(room, m0.performerId, { type: 'mission', status: 'done' }, now, rng);
+      act(room, missions[1].performerId, { type: 'mission', status: 'skipped' }, now, rng);
+      expect(act(room, m0.targetId, { type: 'mission', status: 'done' }, now, rng).ok).toBe(false); // not their mission
+      if (round === 0) {
+        const spotter = ids.find((id) => id !== m0.performerId && id !== m0.targetId)!;
+        expect(act(room, spotter, { type: 'accuse', suspectId: m0.performerId }, now, rng).ok).toBe(true);
+        expect(act(room, spotter, { type: 'accuse', suspectId: ids[0] }, now, rng).ok).toBe(false); // one per round
+        spotterId = spotter;
+      }
       now += 200_000;
       tick(room, now, rng);
       // keep everyone "connected"
@@ -118,22 +138,37 @@ describe('a full session', () => {
           if (o !== ids[2]) wrong[o] = r.assignments[ids[0]].id === r.assignments[o].id ? r.assignments[ids[3]].id : r.assignments[ids[0]].id;
         }
         delete right[ids[1]];
-        act(room, ids[1], { type: 'guesses', guesses: right, selfCheck: true }, now, rng);
-        act(room, ids[2], { type: 'guesses', guesses: wrong, selfCheck: false }, now, rng);
+        act(room, ids[1], { type: 'guesses', guesses: right }, now, rng);
+        act(room, ids[2], { type: 'guesses', guesses: wrong }, now, rng);
         now += 200_000;
         room.players.forEach((p) => (p.lastSeen = now));
         tick(room, now, rng);
       }
       expect(room.phase).toBe('vote');
       // votes: p1 and p2 and p3 all vote for p4 in the first category; self votes ignored
-      const cat = r.kind === 'secret' ? 'fav' : r.kind === 'scenario' ? 'funny' : 'solution';
+      const cat = 'funny';
       for (const id of [ids[1], ids[2], ids[3]]) act(room, id, { type: 'votes', votes: { [cat]: ids[4] } }, now, rng);
       act(room, ids[4], { type: 'votes', votes: { [cat]: ids[4] } }, now, rng); // self vote ignored
       now += 200_000;
       room.players.forEach((p) => (p.lastSeen = now));
       tick(room, now, rng);
+      // after voting: everyone sees the secrets and gives a verdict (scenario rounds only if a mission was done)
+      expect(room.phase).toBe('verdict');
+      const sv = viewFor(room, ids[2], now).round!;
+      expect(sv.secrets).toHaveLength(5);
+      for (const id of ids) {
+        const verdicts: Record<string, boolean> = {};
+        for (const other of ids) if (other !== id) verdicts[other] = other === ids[0];
+        const answers: Record<string, boolean> = {};
+        for (const q of viewFor(room, id, now).round!.questions) answers[q.missionId] = true;
+        act(room, id, { type: 'verdict', verdicts, answers }, now, rng);
+      }
       expect(room.phase).toBe('reveal');
       const res = room.rounds[round].result!;
+      expect(res.missions[0].outcome).toBe(round === 0 ? 'caught' : 'success');
+      expect(res.missions[0].caughtBy).toEqual(round === 0 ? [spotterId] : []);
+      expect(res.missions[1].outcome).toBe('skipped');
+      if (r.kind !== 'scenario') expect(res.verdicts[ids[0]]).toEqual({ yes: 4, total: 4 });
       expect(res.winners[cat]).toEqual([ids[4]]);
       if (r.kind !== 'scenario') {
         expect(res.reveal.find((x) => x.playerId === ids[0])!.guessedBy).toContain(ids[1]);
@@ -145,8 +180,10 @@ describe('a full session', () => {
     expect(room.phase).toBe('final');
     const p1 = room.players.find((p) => p.id === ids[1])!;
     expect(p1.stats.guessesRight).toBe(4 * 2); // 4 other players x 2 guessing rounds
-    expect(p1.stats.stuck).toBe(2);
+    expect(room.players.find((p) => p.id === ids[0])!.stats.stuck).toBe(2); // all four judges said yes, twice
+    expect(p1.stats.stuck).toBe(0);
     expect(room.players.find((p) => p.id === ids[4])!.stats.votes).toBe(3 * 3);
+    expect(room.players.reduce((n, p) => n + p.stats.missions, 0)).toBe(2); // rounds 2 and 3; round 1 was caught
     const v = viewFor(room, host, now);
     expect(v.awards!.find((a) => a.id === 'sleuth')!.playerIds).toEqual([ids[1]]);
     // play again resets
@@ -203,6 +240,70 @@ describe('easy mode', () => {
   });
 });
 
+describe('missions and verdicts', () => {
+  const setup = (n: number) => {
+    const g = lobby(n);
+    act(g.room, g.ids[0], { type: 'setConcept', conceptId: 'holiday' }, g.now, g.rng);
+    act(g.room, g.ids[0], { type: 'start' }, g.now, g.rng);
+    for (const id of g.ids) act(g.room, id, { type: 'ready' }, g.now, g.rng);
+    let now = g.now + 400_000;
+    g.room.players.forEach((p) => (p.lastSeen = now));
+    tick(g.room, now, g.rng); // missions pop, discuss1 -> discuss2
+    return { ...g, now: now };
+  };
+
+  it('gives 1 mission to small groups and keeps the performer and target apart', () => {
+    for (const n of [2, 3, 4]) {
+      const { room } = setup(n);
+      const ms = room.rounds[0].missions;
+      expect(ms).toHaveLength(1);
+      expect(ms[0].performerId).not.toBe(ms[0].targetId);
+      expect(ms[0].text).not.toContain('{');
+      expect(ms[0].question).not.toContain('{');
+    }
+  });
+
+  it('scores a mission only when the target confirms it, and not for the target or performer accusing', () => {
+    const { room, ids, now, rng } = setup(4);
+    const m = room.rounds[0].missions[0];
+    const other = ids.filter((id) => id !== m.performerId && id !== m.targetId);
+    act(room, m.performerId, { type: 'mission', status: 'done' }, now, rng);
+    act(room, m.targetId, { type: 'accuse', suspectId: m.performerId }, now, rng); // target cannot catch their own mission
+    act(room, other[0], { type: 'accuse', suspectId: other[1] }, now, rng); // wrong guess: no effect
+    // jump to the verdict step
+    for (let i = 0; i < 4 && room.phase !== 'verdict'; i++) act(room, ids[0], { type: 'next' }, now, rng);
+    expect(room.phase).toBe('verdict');
+    const q = viewFor(room, m.targetId, now).round!.questions;
+    expect(q).toHaveLength(1);
+    expect(q[0].question).toContain(room.players.find((p) => p.id === m.performerId)!.name);
+    expect(viewFor(room, other[0], now).round!.questions).toHaveLength(0);
+    act(room, m.targetId, { type: 'verdict', verdicts: {}, answers: { [m.id]: false } }, now, rng);
+    for (const id of ids) act(room, id, { type: 'verdict', verdicts: {}, answers: {} }, now, rng);
+    expect(room.phase).toBe('reveal');
+    expect(room.rounds[0].result!.missions[0].outcome).toBe('denied');
+    expect(room.players.find((p) => p.id === m.performerId)!.score).toBe(0);
+  });
+
+  it('awards a verdict point only for a strict majority of yes votes', () => {
+    const { room, ids, now, rng } = setup(4);
+    for (let i = 0; i < 4 && room.phase !== 'verdict'; i++) act(room, ids[0], { type: 'next' }, now, rng);
+    // 3 judges per player: ids[1] gets 2 yes (majority), ids[2] gets 1 yes (not)
+    const yes = (judge: number, target: number, v: boolean) => ({ judge, target, v });
+    const table = [yes(0, 1, true), yes(2, 1, true), yes(3, 1, false), yes(0, 2, true), yes(1, 2, false), yes(3, 2, false)];
+    for (let j = 0; j < 4; j++) {
+      const verdicts: Record<string, boolean> = {};
+      for (const t of table.filter((x) => x.judge === j)) verdicts[ids[t.target]] = t.v;
+      act(room, ids[j], { type: 'verdict', verdicts, answers: {} }, now, rng);
+    }
+    expect(room.phase).toBe('reveal');
+    const res = room.rounds[0].result!;
+    expect(res.verdicts[ids[1]]).toEqual({ yes: 2, total: 3 });
+    expect(res.verdicts[ids[2]]).toEqual({ yes: 1, total: 3 });
+    expect(room.players[1].stats.stuck).toBe(1);
+    expect(room.players[2].stats.stuck).toBe(0);
+  });
+});
+
 describe('two players', () => {
   it('can play a whole game', () => {
     const { room, ids, now: t0, rng } = lobby(2);
@@ -216,12 +317,17 @@ describe('two players', () => {
       act(room, ids[0], { type: 'next' }, now, rng);
       if (r.kind !== 'scenario') {
         expect(viewFor(room, ids[0], now).round!.options).toHaveLength(1);
-        act(room, ids[0], { type: 'guesses', guesses: { [ids[1]]: r.assignments[ids[1]].id }, selfCheck: true }, now, rng);
-        act(room, ids[1], { type: 'guesses', guesses: {}, selfCheck: false }, now, rng);
+        act(room, ids[0], { type: 'guesses', guesses: { [ids[1]]: r.assignments[ids[1]].id } }, now, rng);
+        act(room, ids[1], { type: 'guesses', guesses: {} }, now, rng);
       }
       const cat = viewFor(room, ids[0], now).round!.categories[0].id;
       act(room, ids[0], { type: 'votes', votes: { [cat]: ids[1] } }, now, rng);
       act(room, ids[1], { type: 'votes', votes: { [cat]: ids[0] } }, now, rng);
+      if (r.kind !== 'scenario') {
+        expect(room.phase).toBe('verdict'); // the single other player is the judge
+        act(room, ids[0], { type: 'verdict', verdicts: { [ids[1]]: true }, answers: {} }, now, rng);
+        act(room, ids[1], { type: 'verdict', verdicts: { [ids[0]]: false }, answers: {} }, now, rng);
+      }
       expect(room.phase).toBe('reveal');
       act(room, ids[0], { type: 'next' }, now, rng);
       now += 1000;

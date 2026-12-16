@@ -65,15 +65,15 @@ export const AGENDAS: Card[] = [
   { id: 'quiet', title: 'Quiet Expert', how: 'Say very little, then deliver one confident verdict.' },
 ];
 
-export const SECRET_CATEGORIES = [{ id: 'fav', label: 'Best team player' }];
+export const SECRET_CATEGORIES = [{ id: 'funny', label: 'Funniest moment' }];
 export const SCENARIO_CATEGORIES = [
   { id: 'funny', label: 'Funniest idea' },
   { id: 'creative', label: 'Most creative idea' },
   { id: 'twist', label: 'Best answer to the twist' },
 ];
 export const HYBRID_CATEGORIES = [
-  { id: 'solution', label: 'Best solution' },
   { id: 'funny', label: 'Funniest moment' },
+  { id: 'creative', label: 'Most creative idea' },
 ];
 
 // The three concepts ---------------------------------------------------------
@@ -351,3 +351,38 @@ export function ideasFor(conceptId: string | null, promptId: string): { emoji: s
     return { emoji, text: rest.join('|') };
   });
 }
+
+// Secret missions: a task aimed at another player, to be done without anyone noticing ----------------
+
+export interface MissionCard {
+  id: string;
+  text: string; // {t} = target's name
+  question: string; // asked to the target afterwards; {p} = performer's name
+}
+
+export const MISSIONS: MissionCard[] = [
+  { id: 'shake', text: 'Shake hands with {t}.', question: 'Did {p} shake your hand?' },
+  { id: 'smile', text: 'Make {t} smile or laugh, without telling a joke.', question: 'Did {p} make you smile or laugh?' },
+  { id: 'highfive', text: 'Give {t} a high-five.', question: 'Did {p} give you a high-five?' },
+  { id: 'fistbump', text: 'Fist-bump {t}.', question: 'Did {p} fist-bump you?' },
+  { id: 'book', text: 'Find a book and hand it to {t}.', question: 'Did {p} hand you a book?' },
+  { id: 'remote', text: 'Find the TV remote (or any remote) and give it to {t}.', question: 'Did {p} give you a remote control?' },
+  { id: 'cushion', text: 'Fetch a cushion and give it to {t}.', question: 'Did {p} give you a cushion?' },
+  { id: 'water', text: 'Bring {t} a glass of water.', question: 'Did {p} bring you a drink of water?' },
+  { id: 'pen', text: 'Find a pen and hand it to {t}.', question: 'Did {p} hand you a pen?' },
+  { id: 'snack', text: 'Hand {t} a snack.', question: 'Did {p} hand you a snack?' },
+  { id: 'spoon', text: 'Give {t} a spoon, as if it is completely normal.', question: 'Did {p} give you a spoon?' },
+  { id: 'round', text: 'Find something round and give it to {t}.', question: 'Did {p} give you something round?' },
+  { id: 'blue', text: 'Find something blue and hand it to {t}.', question: 'Did {p} hand you something blue?' },
+  { id: 'banana', text: 'Get {t} to say the word "banana" out loud.', question: 'Did {p} get you to say "banana"?' },
+  { id: 'swap', text: 'Swap seats with {t}.', question: 'Did {p} swap seats with you?' },
+  { id: 'compliment', text: 'Whisper a compliment to {t}.', question: 'Did {p} whisper a compliment to you?' },
+  { id: 'wink', text: 'Wink at {t} three times.', question: 'Did {p} wink at you three times?' },
+  { id: 'standup', text: 'Get {t} to stand up and sit back down.', question: 'Did {p} get you to stand up and sit down?' },
+  { id: 'yawn', text: 'Get {t} to yawn.', question: 'Did {p} get you to yawn?' },
+  { id: 'ceiling', text: 'Get {t} to look up at the ceiling.', question: 'Did {p} get you to look up at the ceiling?' },
+  { id: 'cheers', text: 'Clink cups or glasses with {t}.', question: 'Did {p} clink cups with you?' },
+  { id: 'bow', text: 'Do a tiny, serious bow to {t}.', question: 'Did {p} bow to you?' },
+  { id: 'thumbs', text: 'Get {t} to give you a thumbs-up.', question: 'Did {p} get you to give a thumbs-up?' },
+  { id: 'time', text: 'Ask {t} what time it is, then thank them very seriously.', question: 'Did {p} ask you the time?' },
+];

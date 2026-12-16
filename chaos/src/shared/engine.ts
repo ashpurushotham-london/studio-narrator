@@ -2,6 +2,7 @@ import {
   AGENDAS,
   CONCEPTS,
   HYBRID_CATEGORIES,
+  MISSIONS,
   ROLES,
   SCENARIO_CATEGORIES,
   SECRET_CATEGORIES,
@@ -15,6 +16,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   type Action,
+  type ResultMission,
   type Award,
   type Pace,
   type Phase,
@@ -33,10 +35,10 @@ export type Rng = () => number;
 export const CONNECTED_MS = 25_000;
 export const TOUCH_MS = 8_000;
 
-export const PACES: Record<Pace, { label: string; blurb: string; secs: Record<'intro' | 'discuss1' | 'discuss2' | 'guess' | 'vote', number> }> = {
-  quick: { label: 'Quick', blurb: '~8 min', secs: { intro: 90, discuss1: 120, discuss2: 90, guess: 75, vote: 45 } },
-  standard: { label: 'Standard', blurb: '~12 min', secs: { intro: 150, discuss1: 180, discuss2: 120, guess: 120, vote: 75 } },
-  chatty: { label: 'Chatty', blurb: '~18 min', secs: { intro: 210, discuss1: 300, discuss2: 180, guess: 150, vote: 90 } },
+export const PACES: Record<Pace, { label: string; blurb: string; secs: Record<'intro' | 'discuss1' | 'discuss2' | 'guess' | 'vote' | 'verdict', number> }> = {
+  quick: { label: 'Quick', blurb: '~8 min', secs: { intro: 90, discuss1: 120, discuss2: 90, guess: 75, vote: 45, verdict: 75 } },
+  standard: { label: 'Standard', blurb: '~12 min', secs: { intro: 150, discuss1: 180, discuss2: 120, guess: 120, vote: 75, verdict: 100 } },
+  chatty: { label: 'Chatty', blurb: '~18 min', secs: { intro: 210, discuss1: 300, discuss2: 180, guess: 150, vote: 90, verdict: 130 } },
 };
 
 // ---------- helpers ----------
@@ -112,8 +114,12 @@ function makePlayer(name: string, avatar: number, now: number, rng: Rng): Player
     joinedAt: now,
     lastSeen: now,
     score: 0,
-    stats: { guessesRight: 0, caught: 0, votes: 0, stuck: 0 },
+    stats: emptyStats(),
   };
+}
+
+export function emptyStats() {
+  return { guessesRight: 0, caught: 0, votes: 0, funny: 0, stuck: 0, missions: 0 };
 }
 
 export function cleanName(raw: unknown): string | null {
@@ -198,7 +204,10 @@ function startRound(room: Room, now: number, rng: Rng) {
     assignments,
     ready: {},
     guesses: {},
-    selfChecks: {},
+    missions: [],
+    accusations: {},
+    verdicts: {},
+    verdictDone: {},
     guessDone: {},
     votes: {},
     voteDone: {},
@@ -214,7 +223,7 @@ function setPhase(room: Room, phase: Phase, now: number) {
   room.phaseStartedAt = now;
   const secs = PACES[room.settings.pace].secs;
   room.phaseEndsAt =
-    phase === 'intro' || phase === 'discuss1' || phase === 'discuss2' || phase === 'guess' || phase === 'vote'
+    phase === 'intro' || phase === 'discuss1' || phase === 'discuss2' || phase === 'guess' || phase === 'vote' || phase === 'verdict'
       ? now + secs[phase] * 1000
       : null;
   bump(room, now);
@@ -247,6 +256,11 @@ function shouldAdvance(room: Room, now: number): boolean {
       return timeUp || allDone(room, r.guessDone, now);
     case 'vote':
       return timeUp || allDone(room, r.voteDone, now);
+    case 'verdict': {
+      if (timeUp) return true;
+      const needed = connectedIds(room, now).filter((id) => needsVerdict(r, id, room));
+      return needed.length === 0 || needed.every((id) => r.verdictDone[id]);
+    }
     default:
       return false;
   }
@@ -256,6 +270,7 @@ function advance(room: Room, now: number, rng: Rng) {
   const r = currentRound(room)!;
   switch (room.phase) {
     case 'intro':
+      assignMissions(room, r, now, rng);
       return setPhase(room, 'discuss1', now);
     case 'discuss1':
       return setPhase(room, 'discuss2', now);
@@ -264,6 +279,11 @@ function advance(room: Room, now: number, rng: Rng) {
     case 'guess':
       return setPhase(room, 'vote', now);
     case 'vote':
+      voidUnpoppedMissions(r);
+      if (r.kind !== 'scenario' || r.missions.some((m) => m.status === 'done')) return setPhase(room, 'verdict', now);
+      scoreRound(room);
+      return setPhase(room, 'reveal', now);
+    case 'verdict':
       scoreRound(room);
       return setPhase(room, 'reveal', now);
     case 'reveal':
@@ -273,6 +293,48 @@ function advance(room: Room, now: number, rng: Rng) {
     default:
       return;
   }
+}
+
+// ---------- missions & verdicts ----------
+
+function fillTemplate(t: string, vars: Record<string, string>) {
+  return t.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+}
+
+/** Pick performers and targets and decide when each pop-up appears. */
+function assignMissions(room: Room, r: Round, now: number, rng: Rng) {
+  const n = room.players.length >= 5 ? 2 : 1;
+  const order = shuffle(room.players, rng);
+  const cards = shuffle(MISSIONS, rng);
+  const discussMs = PACES[room.settings.pace].secs.discuss1 * 1000;
+  r.missions = [];
+  for (let i = 0; i < n; i++) {
+    const performer = order[i * 2];
+    const target = order[i * 2 + 1];
+    if (!performer || !target) break;
+    const card = cards[i];
+    r.missions.push({
+      id: `m${i}`,
+      performerId: performer.id,
+      targetId: target.id,
+      text: fillTemplate(card.text, { t: target.name }),
+      question: fillTemplate(card.question, { p: performer.name }),
+      popAt: now + Math.round(discussMs * (0.1 + rng() * 0.4)),
+      popped: false,
+      status: 'new',
+      answer: null,
+    });
+  }
+}
+
+function voidUnpoppedMissions(r: Round) {
+  for (const m of r.missions) if (!m.popped) m.status = 'skipped';
+}
+
+/** Does this player have anything to answer in the verdict step? */
+function needsVerdict(r: Round, id: string, _room?: Room): boolean {
+  if (r.kind !== 'scenario') return true;
+  return r.missions.some((m) => m.status === 'done' && m.targetId === id);
 }
 
 // ---------- scoring ----------
@@ -299,13 +361,50 @@ function scoreRound(room: Room) {
         }
       }
     }
-    for (const [pid, stuck] of Object.entries(r.selfChecks)) {
-      const p = room.players.find((x) => x.id === pid);
-      if (stuck && p) {
-        gained[pid] += 1;
+  }
+
+  // Did they play their secret? Decided by the other players, once the secrets are out.
+  const verdictTally: RoundResult['verdicts'] = {};
+  if (hasGuessing(r.kind)) {
+    for (const p of room.players) {
+      let yes = 0;
+      let total = 0;
+      for (const [judgeId, v] of Object.entries(r.verdicts)) {
+        if (judgeId === p.id || !(p.id in v)) continue;
+        total += 1;
+        if (v[p.id]) yes += 1;
+      }
+      verdictTally[p.id] = { yes, total };
+      if (total > 0 && yes * 2 > total) {
+        gained[p.id] += 1;
         p.stats.stuck += 1;
       }
     }
+  }
+
+  // Secret missions: pulled off unnoticed = point for the performer; spotted = point for the spotters.
+  const missionResults: ResultMission[] = [];
+  for (const m of r.missions) {
+    let outcome: ResultMission['outcome'] = 'skipped';
+    let caughtBy: string[] = [];
+    if (m.status === 'done') {
+      if (m.answer !== true) outcome = 'denied';
+      else {
+        caughtBy = Object.entries(r.accusations)
+          .filter(([accuser, suspect]) => suspect === m.performerId && accuser !== m.performerId && accuser !== m.targetId)
+          .map(([accuser]) => accuser);
+        if (caughtBy.length) {
+          outcome = 'caught';
+          for (const id of caughtBy) gained[id] += 1;
+        } else {
+          outcome = 'success';
+          gained[m.performerId] += 1;
+          const p = room.players.find((x) => x.id === m.performerId);
+          if (p) p.stats.missions += 1;
+        }
+      }
+    }
+    missionResults.push({ performerId: m.performerId, targetId: m.targetId, text: m.text, outcome, caughtBy });
   }
 
   const cats = categoriesFor(r.kind);
@@ -324,7 +423,10 @@ function scoreRound(room: Room) {
     winners[cat.id] = max > 0 ? Object.keys(tally).filter((id) => tally[id] === max) : [];
     for (const [id, n] of Object.entries(tally)) {
       const p = room.players.find((x) => x.id === id);
-      if (p) p.stats.votes += n;
+      if (p) {
+        p.stats.votes += n;
+        if (cat.id === 'funny') p.stats.funny += n;
+      }
     }
     for (const id of winners[cat.id]) gained[id] += 1;
   }
@@ -343,6 +445,8 @@ function scoreRound(room: Room) {
     winners,
     gained,
     plan: r.plan,
+    verdicts: verdictTally,
+    missions: missionResults,
   };
 }
 
@@ -358,6 +462,16 @@ export function tick(room: Room, now: number, rng: Rng): boolean {
       room.hostId = next.id;
       bump(room, now);
       changed = true;
+    }
+  }
+  const round = currentRound(room);
+  if (round && (room.phase === 'discuss1' || room.phase === 'discuss2' || room.phase === 'guess')) {
+    for (const m of round.missions) {
+      if (!m.popped && now >= m.popAt) {
+        m.popped = true;
+        bump(room, now);
+        changed = true;
+      }
     }
   }
   for (let i = 0; i < 6 && shouldAdvance(room, now); i++) {
@@ -442,7 +556,6 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
         if (target !== playerId && room.players.some((p) => p.id === target) && valid.has(option)) clean[target] = option;
       }
       r.guesses[playerId] = clean;
-      r.selfChecks[playerId] = !!a.selfCheck;
       r.guessDone[playerId] = true;
       bump(room, now);
       if (shouldAdvance(room, now)) advance(room, now, rng);
@@ -457,6 +570,39 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
       }
       r.votes[playerId] = clean;
       r.voteDone[playerId] = true;
+      bump(room, now);
+      if (shouldAdvance(room, now)) advance(room, now, rng);
+      return { ok: true };
+    }
+    case 'mission': {
+      const m = r?.missions.find((x) => x.performerId === playerId);
+      if (!r || !m || !m.popped) return fail('You have no mission right now.');
+      if (room.phase !== 'discuss1' && room.phase !== 'discuss2' && room.phase !== 'guess') return fail('Too late for that.');
+      m.status = a.status === 'done' ? 'done' : 'skipped';
+      bump(room, now);
+      return { ok: true };
+    }
+    case 'accuse': {
+      if (!r || !['discuss1', 'discuss2', 'guess', 'vote'].includes(room.phase)) return fail('Too late to accuse anyone.');
+      if (playerId in r.accusations) return fail('You have already used your accusation this round.');
+      if (a.suspectId === playerId || !room.players.some((p) => p.id === a.suspectId)) return fail('Pick another player.');
+      r.accusations[playerId] = a.suspectId;
+      bump(room, now);
+      return { ok: true };
+    }
+    case 'verdict': {
+      if (!r || room.phase !== 'verdict') return fail('Not now.');
+      const clean: Record<string, boolean> = {};
+      if (r.kind !== 'scenario') {
+        for (const [pid, yes] of Object.entries(a.verdicts ?? {})) {
+          if (pid !== playerId && room.players.some((p) => p.id === pid)) clean[pid] = !!yes;
+        }
+      }
+      r.verdicts[playerId] = clean;
+      for (const m of r.missions) {
+        if (m.targetId === playerId && m.status === 'done' && m.id in (a.answers ?? {})) m.answer = !!a.answers[m.id];
+      }
+      r.verdictDone[playerId] = true;
       bump(room, now);
       if (shouldAdvance(room, now)) advance(room, now, rng);
       return { ok: true };
@@ -502,7 +648,7 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
       room.phaseStartedAt = now;
       for (const p of room.players) {
         p.score = 0;
-        p.stats = { guessesRight: 0, caught: 0, votes: 0, stuck: 0 };
+        p.stats = emptyStats();
       }
       bump(room, now);
       return { ok: true };
@@ -519,6 +665,7 @@ function doneFor(room: Room, r: Round | null, id: string): boolean {
   if (room.phase === 'intro') return !!r.ready[id];
   if (room.phase === 'guess') return !!r.guessDone[id];
   if (room.phase === 'vote') return !!r.voteDone[id];
+  if (room.phase === 'verdict') return !needsVerdict(r, id) || !!r.verdictDone[id];
   return false;
 }
 
@@ -541,9 +688,17 @@ export function awardsFor(room: Room): Award[] {
       awards.push({ id: 'poker', title: 'Poker Face', blurb: 'Hardest secret to catch', playerIds: poker.ids, value: poker.best });
     }
   }
-  const fav = top((p) => p.stats.votes, 'max');
-  if (fav.best > 0) {
-    awards.push({ id: 'fav', title: 'Crowd Favourite', blurb: 'Collected the most votes', playerIds: fav.ids, value: fav.best });
+  const funny = top((p) => p.stats.funny, 'max');
+  if (funny.best > 0) {
+    awards.push({ id: 'funny', title: 'Funniest', blurb: 'Got the most laughs', playerIds: funny.ids, value: funny.best });
+  }
+  const disguise = top((p) => p.stats.stuck, 'max');
+  if (disguise.best > 0) {
+    awards.push({ id: 'disguise', title: 'Master of Disguise', blurb: 'Played their secret best, say the others', playerIds: disguise.ids, value: disguise.best });
+  }
+  const fox = top((p) => p.stats.missions, 'max');
+  if (fox.best > 0) {
+    awards.push({ id: 'fox', title: 'Sneaky Fox', blurb: 'Pulled off the most secret missions', playerIds: fox.ids, value: fox.best });
   }
   return awards;
 }
@@ -552,6 +707,7 @@ export function awardsFor(room: Room): Award[] {
 export function viewFor(room: Room, playerId: string, now: number): View {
   const r = currentRound(room);
   const revealed = room.phase === 'reveal' || room.phase === 'final';
+  const secretsOut = revealed || room.phase === 'verdict';
   let round: ViewRound | null = null;
   if (r && room.phase !== 'lobby') {
     const mine = r.assignments[playerId] ?? { title: '', how: '', example: '' };
@@ -575,7 +731,21 @@ export function viewFor(room: Room, playerId: string, now: number): View {
           : [],
       categories: categoriesFor(r.kind),
       myGuesses: r.guesses[playerId] ?? {},
-      mySelfCheck: playerId in r.selfChecks ? r.selfChecks[playerId] : null,
+      myVerdicts: r.verdicts[playerId] ?? {},
+      secrets: secretsOut ? room.players.map((p) => ({ playerId: p.id, title: r.assignments[p.id].title, how: r.assignments[p.id].how })) : null,
+      mission: (() => {
+        const m = r.missions.find((x) => x.performerId === playerId && x.popped);
+        return m ? { text: m.text, status: m.status } : null;
+      })(),
+      canAccuse: ['discuss1', 'discuss2', 'guess', 'vote'].includes(room.phase) && !(playerId in r.accusations),
+      myAccusation: r.accusations[playerId] ?? null,
+      questions:
+        room.phase === 'verdict'
+          ? r.missions
+              .filter((m) => m.targetId === playerId && m.status === 'done')
+              .map((m) => ({ missionId: m.id, question: m.question, answer: m.answer }))
+          : [],
+      needsVerdict: needsVerdict(r, playerId),
       myVotes: r.votes[playerId] ?? {},
       plan: r.plan,
       result: revealed ? r.result : null,

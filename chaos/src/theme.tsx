@@ -51,9 +51,10 @@ export const THEMES: Record<string, Theme> = {
   },
 };
 
+// Kept below the header (round, timer, status line) so nothing sits behind text there.
 const SPOTS: [number, number, number, number][] = [
-  [6, 10, 34, -12], [82, 8, 30, 14], [14, 30, 28, 10], [88, 33, 36, -8], [4, 52, 32, -14], [90, 58, 28, 12],
-  [10, 74, 36, 8], [84, 80, 32, -10], [44, 88, 30, 12], [52, 6, 26, -6], [28, 92, 28, -12], [70, 94, 30, 10],
+  [5, 36, 34, -12], [86, 40, 30, 14], [10, 50, 28, 10], [88, 56, 36, -8], [4, 64, 32, -14], [90, 70, 28, 12],
+  [8, 80, 36, 8], [84, 84, 32, -10], [44, 76, 30, 12], [50, 90, 26, -6], [26, 90, 28, -12], [70, 92, 30, 10],
 ];
 
 /** Colours, faint scenery and the page background for the chosen world. */

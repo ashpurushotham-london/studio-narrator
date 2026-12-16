@@ -84,8 +84,8 @@ export function Pop({ children, className = '' }: { children: ReactNode; classNa
   );
 }
 
-export function Screen({ children, dock }: { children: ReactNode; dock?: boolean }) {
-  return <main className={`relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 pt-5 ${dock ? 'pb-44' : 'pb-8'}`}>{children}</main>;
+export function Screen({ children, dock }: { children: ReactNode; dock?: boolean | 'tall' }) {
+  return <main className={`relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 pt-5 ${dock === 'tall' ? 'pb-64' : dock ? 'pb-44' : 'pb-8'}`}>{children}</main>;
 }
 
 /** Bottom sheet: tucks secondary content away until it is needed. */

@@ -201,35 +201,6 @@ function PromptCard({ view }: { view: View }) {
   );
 }
 
-function HostSheet({ view, act, open, onClose }: { view: View; act: Act; open: boolean; onClose: () => void }) {
-  const r = view.round!;
-  const canSwap = view.phase === 'intro' || view.phase === 'discuss1';
-  const canPlan = r.kind !== 'secret' && (view.phase === 'discuss2' || view.phase === 'guess' || view.phase === 'verdict');
-  const canEasy = view.phase !== 'guess' && view.phase !== 'verdict';
-  const row = 'sticker-sm flex w-full items-center justify-between rounded-2xl bg-white px-4 py-3 text-left font-display text-lg font-semibold';
-  return (
-    <Sheet open={open} onClose={onClose} title="👑 Host tools">
-      <div className="space-y-2">
-        {canSwap && (
-          <button className={row} onClick={() => { act({ type: 'reroll' }); onClose(); }}>
-            🔄 Swap this prompt
-          </button>
-        )}
-        {canEasy && (
-          <button className={row} onClick={() => act({ type: 'setSettings', easy: !view.settings.easy })} data-testid="easy-toggle">
-            💡 Easy mode <span className={view.settings.easy ? 'text-teal' : 'opacity-50'}>{view.settings.easy ? 'On' : 'Off'}</span>
-          </button>
-        )}
-        {canPlan && (
-          <button className={row} onClick={() => act({ type: 'plan', value: !r.plan })}>
-            📋 The group made a plan <span className={r.plan ? 'text-teal' : 'opacity-50'}>{r.plan ? 'Yes!' : 'Not yet'}</span>
-          </button>
-        )}
-      </div>
-    </Sheet>
-  );
-}
-
 function InfoSheet({ view, open, onClose }: { view: View; open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="ℹ️ How to play">
@@ -241,50 +212,67 @@ function InfoSheet({ view, open, onClose }: { view: View; open: boolean; onClose
   );
 }
 
-/** Bottom bar: host action on top, then mission (left), your secret (centre), host tools (right). */
+/** Bottom bar: host controls on top (always visible), then mission (left) and your secret (centre). */
 function PlayDock({ view, act, skipLabel, secretLabel, onOpen }: { view: View; act: Act; skipLabel: string; secretLabel: string; onOpen: (s: SheetId) => void }) {
   const r = view.round!;
   const isHost = view.youId === view.hostId;
   const talking = view.phase === 'discuss1' || view.phase === 'discuss2';
   const hasMission = !!r.mission && r.mission.status === 'new';
+  const canSwap = view.phase === 'intro' || view.phase === 'discuss1';
+  const canPlan = r.kind !== 'secret' && (view.phase === 'discuss2' || view.phase === 'guess' || view.phase === 'verdict');
+  const canEasy = view.phase !== 'guess' && view.phase !== 'verdict';
   const slot = 'sticker-sm flex min-h-[3.25rem] flex-col items-center justify-center rounded-2xl bg-white px-1 py-1 text-center font-display text-sm font-semibold leading-tight active:translate-y-0.5';
+  const chip = 'sticker-sm flex-1 rounded-xl px-2 py-1.5 text-center font-display text-sm font-semibold leading-tight active:translate-y-0.5';
   if (!isHost && !talking) return null;
   return (
     <Dock>
       {isHost && (
-        <Btn tone="coral" className="w-full" onClick={() => act({ type: 'next' })} data-testid="skip">
-          👑 {skipLabel} ➜
-        </Btn>
+        <>
+          <Btn tone="coral" className="w-full" onClick={() => act({ type: 'next' })} data-testid="skip">
+            👑 {skipLabel} ➜
+          </Btn>
+          {(canSwap || canEasy || canPlan) && (
+            <div className="flex gap-2">
+              {canSwap && (
+                <button className={`${chip} bg-white`} onClick={() => act({ type: 'reroll' })} data-testid="swap">
+                  🔄 Swap prompt
+                </button>
+              )}
+              {canEasy && (
+                <button className={`${chip} ${view.settings.easy ? 'bg-sun' : 'bg-white'}`} onClick={() => act({ type: 'setSettings', easy: !view.settings.easy })} data-testid="easy-toggle">
+                  💡 Easy mode: {view.settings.easy ? 'on' : 'off'}
+                </button>
+              )}
+              {canPlan && (
+                <button className={`${chip} ${r.plan ? 'bg-teal text-white' : 'bg-white'}`} onClick={() => act({ type: 'plan', value: !r.plan })} data-testid="plan">
+                  {r.plan ? '✅ Plan made' : '📋 We made a plan'}
+                </button>
+              )}
+            </div>
+          )}
+        </>
       )}
-      <div className="grid grid-cols-3 gap-2">
-        {hasMission && talking ? (
-          <button className={slot} onClick={() => onOpen('mission')} data-testid="dock-mission">
-            <span className="text-xl">🕵️</span>My mission
-          </button>
-        ) : (
-          <span />
-        )}
-        {talking ? (
+      {talking && (
+        <div className="grid grid-cols-3 gap-2">
+          {hasMission ? (
+            <button className={slot} onClick={() => onOpen('mission')} data-testid="dock-mission">
+              <span className="text-xl">🕵️</span>My mission
+            </button>
+          ) : (
+            <span />
+          )}
           <button className={`${slot} !bg-teal text-white`} onClick={() => onOpen('secret')} data-testid="dock-secret">
             <span className="text-xl">🤫</span>
             {secretLabel === 'Role' ? 'My role' : 'My secret'}
           </button>
-        ) : (
           <span />
-        )}
-        {isHost ? (
-          <button className={slot} onClick={() => onOpen('host')} data-testid="dock-host">
-            <span className="text-xl">⚙️</span>Host tools
-          </button>
-        ) : (
-          <span />
-        )}
-      </div>
+        </div>
+      )}
     </Dock>
   );
 }
 
-type SheetId = 'secret' | 'mission' | 'spot' | 'info' | 'host' | null;
+type SheetId = 'secret' | 'mission' | 'spot' | 'info' | null;
 
 export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: number; onLeave: () => void }) {
   const r = view.round!;
@@ -310,7 +298,7 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
   }, [twist]);
 
   return (
-    <Screen dock={dock}>
+    <Screen dock={dock ? (isHost ? 'tall' : true) : false}>
       <Header view={view} now={now} onOpen={setSheet} />
       <AnimatePresence mode="wait">
         <motion.div
@@ -358,7 +346,6 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
       <MissionSheet view={view} act={act} open={sheet === 'mission'} onClose={() => setSheet(null)} />
       <AccuseSheet view={view} act={act} open={sheet === 'spot'} onClose={() => setSheet(null)} />
       <InfoSheet view={view} open={sheet === 'info'} onClose={() => setSheet(null)} />
-      {isHost && <HostSheet view={view} act={act} open={sheet === 'host'} onClose={() => setSheet(null)} />}
     </Screen>
   );
 }

@@ -4,9 +4,9 @@ export type Phase =
   | 'discuss1'
   | 'discuss2'
   | 'guess'
-  | 'vote'
   | 'verdict'
   | 'reveal'
+  | 'awards'
   | 'final';
 
 export type RoundKind = 'secret' | 'scenario' | 'hybrid';
@@ -47,12 +47,14 @@ export interface Assignment {
 
 export interface RoundResult {
   reveal: { playerId: string; title: string; how: string; guessedBy: string[] }[];
-  tallies: Record<string, Record<string, number>>; // category -> playerId -> votes
-  winners: Record<string, string[]>; // category -> winning player ids
   gained: Record<string, number>; // playerId -> points this round
   plan: boolean;
   verdicts: Record<string, { yes: number; total: number }>; // did they play their secret?
   missions: ResultMission[];
+}
+
+export interface AwardResult {
+  categories: { id: string; label: string; winners: string[]; tally: Record<string, number> }[];
 }
 
 export type MissionOutcome = 'success' | 'caught' | 'denied' | 'skipped';
@@ -73,7 +75,7 @@ export interface Mission {
   question: string; // asked to the target afterwards
   popAt: number; // when the pop-up appears
   popped: boolean;
-  status: 'new' | 'done' | 'skipped';
+  status: 'new' | 'skipped';
   answer: boolean | null; // the target's reply
 }
 
@@ -92,8 +94,6 @@ export interface Round {
   verdicts: Record<string, Record<string, boolean>>; // judge -> player -> played their secret?
   verdictDone: Record<string, boolean>;
   guessDone: Record<string, boolean>;
-  votes: Record<string, Record<string, string>>;
-  voteDone: Record<string, boolean>;
   plan: boolean;
   result: RoundResult | null;
 }
@@ -113,6 +113,9 @@ export interface Room {
   rounds: Round[];
   used: string[];
   groupPlans: number;
+  awardVotes: Record<string, Record<string, string>>; // voter -> category -> player
+  awardDone: Record<string, boolean>;
+  awardResult: AwardResult | null;
   phaseStartedAt: number;
   phaseEndsAt: number | null;
 }
@@ -125,9 +128,9 @@ export type Action =
   | { type: 'start' }
   | { type: 'ready' }
   | { type: 'guesses'; guesses: Record<string, string> }
-  | { type: 'votes'; votes: Record<string, string> }
+  | { type: 'awardVotes'; votes: Record<string, string> }
   | { type: 'plan'; value: boolean }
-  | { type: 'mission'; status: 'done' | 'skipped' }
+  | { type: 'mission'; status: 'skipped' }
   | { type: 'accuse'; suspectId: string }
   | { type: 'verdict'; verdicts: Record<string, boolean>; answers: Record<string, boolean> }
   | { type: 'reroll' }
@@ -163,12 +166,10 @@ export interface ViewRound {
   example: string; // a sample answer for the prompt
   mine: { title: string; how: string; example: string };
   options: { id: string; title: string; how: string }[]; // guessable secrets (not your own)
-  categories: { id: string; label: string }[];
   myGuesses: Record<string, string>;
-  myVotes: Record<string, string>;
   myVerdicts: Record<string, boolean>;
   secrets: { playerId: string; title: string; how: string }[] | null; // from the verdict step on
-  mission: { text: string; status: 'new' | 'done' | 'skipped' } | null; // yours, once it has popped up
+  mission: { text: string; status: 'new' | 'skipped' } | null; // yours, once it has popped up
   canAccuse: boolean;
   myAccusation: string | null;
   questions: { missionId: string; question: string; answer: boolean | null }[]; // missions aimed at you
@@ -195,8 +196,11 @@ export interface View {
   phaseEndsAt: number | null;
   groupPlans: number;
   awards: Award[] | null;
+  awardCategories: { id: string; label: string }[];
+  myAwardVotes: Record<string, string>;
+  awardResult: AwardResult | null;
 }
 
-export const MIN_PLAYERS = 2;
+export const MIN_PLAYERS = 1;
 export const MAX_PLAYERS = 10;
 export const AVATARS = ['🦊', '🐙', '🦄', '🐸', '🐼', '🦉', '🐯', '🐳', '🦖', '🐝'];

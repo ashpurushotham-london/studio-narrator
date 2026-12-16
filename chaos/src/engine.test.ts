@@ -35,6 +35,16 @@ describe('content', () => {
       expect(c.scenarios.length).toBeGreaterThanOrEqual(2);
       expect(c.hybrids.length).toBeGreaterThanOrEqual(2);
     }
+    // every prompt and card explains itself
+    for (const c of CONCEPTS) {
+      expect(c.world.blurb.length).toBeGreaterThan(40);
+      for (const p of [...c.secretTopics, ...c.scenarios, ...c.hybrids]) {
+        expect(p.example, p.id).toBeTruthy();
+        expect(p.twistNote, p.id).toBeTruthy();
+      }
+      for (const card of c.secretCards) expect(card.example, card.id).toBeTruthy();
+    }
+    for (const card of [...ROLES, ...AGENDAS]) expect(card.example, card.id).toBeTruthy();
     expect(ROLES.length).toBeGreaterThanOrEqual(10);
     expect(AGENDAS.length).toBeGreaterThanOrEqual(10);
   });

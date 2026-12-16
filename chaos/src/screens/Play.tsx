@@ -1,13 +1,75 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
+import { CONCEPTS } from '../shared/content';
 import type { Action, RoundKind, View } from '../shared/types';
 import { Avatar, Btn, Card, Chip, Pop, Screen, Timer } from '../ui';
 
-export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: string }> = {
-  secret: { name: 'Secret Personality', emoji: '🎭', blurb: 'Chat about the topic while secretly playing your personality. Can the others spot it?' },
-  scenario: { name: 'What On Earth?!', emoji: '🌍', blurb: 'Solve a silly challenge together. Everyone has a role to play up.' },
-  hybrid: { name: 'Secret Situation', emoji: '🕵️', blurb: 'Solve the situation as a team while secretly pushing your own agenda.' },
+export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: string; steps: string[] }> = {
+  secret: {
+    name: 'Secret Personality',
+    emoji: '🎭',
+    blurb: 'Chat about the topic while secretly playing your personality. Can the others spot it?',
+    steps: [
+      'Together: chat about the topic until the group agrees on an answer. Any silly answer counts.',
+      'Secretly: while you chat, play your personality in how you talk. Do not say what it is!',
+      'Afterwards: guess which personality each friend was playing.',
+    ],
+  },
+  scenario: {
+    name: 'What On Earth?!',
+    emoji: '🌍',
+    blurb: 'Solve a silly challenge together. Everyone has a role to play up.',
+    steps: [
+      'Together: come up with a silly idea or plan for the challenge.',
+      'Your role is not secret. Use it to shape how you chip in, and play it up!',
+      'Afterwards: vote for the funniest, most creative and best ideas.',
+    ],
+  },
+  hybrid: {
+    name: 'Secret Situation',
+    emoji: '🕵️',
+    blurb: 'Solve the situation as a team while secretly pushing your own agenda.',
+    steps: [
+      'Together: work out how to deal with the situation as a team.',
+      'Secretly: keep nudging the group towards your own agenda. Do not say what it is!',
+      'Afterwards: guess each friend\'s agenda, then vote for the best moments.',
+    ],
+  },
 };
+
+function HowTo({ kind, defaultOpen }: { kind: RoundKind; defaultOpen: boolean }) {
+  const info = KIND_INFO[kind];
+  return (
+    <details open={defaultOpen} className="sticker-sm rounded-2xl bg-white p-3">
+      <summary className="cursor-pointer font-display text-lg font-bold">
+        {info.emoji} How this round works
+      </summary>
+      <ol className="mt-2 list-decimal space-y-1 pl-5 font-bold">
+        {info.steps.map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+export function WorldCard({ conceptId, defaultOpen }: { conceptId: string | null; defaultOpen: boolean }) {
+  const c = CONCEPTS.find((x) => x.id === conceptId);
+  if (!c) return null;
+  return (
+    <details open={defaultOpen} className="sticker-sm rounded-2xl bg-teal-soft p-3" data-testid="world">
+      <summary className="cursor-pointer font-display text-lg font-bold">
+        {c.emoji} {c.world.title}
+      </summary>
+      <p className="mt-2 font-bold">{c.world.blurb}</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 font-bold">
+        {c.world.hints.map((h) => (
+          <li key={h}>{h}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 type Act = (a: Action) => Promise<string | null>;
 
@@ -54,6 +116,7 @@ function SecretPeek({ view, label }: { view: View; label: string }) {
             <p className="font-display text-sm font-semibold uppercase tracking-wider opacity-90">{label}</p>
             <p className="font-display text-3xl font-bold leading-tight" data-testid="secret-title">{r.mine.title}</p>
             <p className="mt-1 text-lg font-bold">{r.mine.how}</p>
+            {r.mine.example && <p className="mt-2 rounded-xl bg-white/20 px-3 py-2 font-bold">Might sound like: {r.mine.example}</p>}
             <button className="mt-3 rounded-full bg-white/25 px-3 py-1 font-display font-semibold" onClick={() => setOpen(false)}>
               Hide it again
             </button>
@@ -79,17 +142,30 @@ function SecretPeek({ view, label }: { view: View; label: string }) {
 
 function PromptCard({ view }: { view: View }) {
   const r = view.round!;
+  const [hint, setHint] = useState(false);
   return (
     <div className="space-y-3">
       <Card tone="sun">
-        <p className="font-display text-sm font-semibold uppercase tracking-wider">The topic</p>
+        <p className="font-display text-sm font-semibold uppercase tracking-wider">{r.kind === 'secret' ? 'The topic' : 'The challenge'}</p>
         <p className="font-display text-3xl font-bold leading-tight" data-testid="prompt">{r.prompt}</p>
+        {r.example && (
+          <div className="mt-2">
+            {hint ? (
+              <p className="rounded-xl bg-white px-3 py-2 font-bold" data-testid="example">💡 {r.example}</p>
+            ) : (
+              <button className="font-display font-semibold underline" onClick={() => setHint(true)} data-testid="need-idea">
+                💡 Need an idea?
+              </button>
+            )}
+          </div>
+        )}
       </Card>
       {r.twist && (
         <Pop>
           <Card tone="coral">
             <p className="font-display text-sm font-semibold uppercase tracking-wider text-coral">⚡ Plot twist!</p>
             <p className="font-display text-2xl font-bold leading-tight" data-testid="twist">{r.twist}</p>
+            {r.twistNote && <p className="mt-1 font-bold">What that means: {r.twistNote}</p>}
           </Card>
         </Pop>
       )}
@@ -141,12 +217,8 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
         >
           {view.phase === 'intro' && (
             <>
-              <Card tone="white">
-                <p className="font-display text-xl font-bold">
-                  {KIND_INFO[r.kind].emoji} {KIND_INFO[r.kind].name}
-                </p>
-                <p className="font-bold">{KIND_INFO[r.kind].blurb}</p>
-              </Card>
+              <WorldCard conceptId={view.conceptId} defaultOpen={view.roundIndex === 0} />
+              <HowTo kind={r.kind} defaultOpen={view.roundIndex === 0} />
               <PromptCard view={view} />
               <SecretPeek view={view} label={r.kind === 'scenario' ? 'Your role (feel free to share it!)' : 'Your secret'} />
               <Btn big tone="coral" disabled={me.done} onClick={() => act({ type: 'ready' })} data-testid="ready">
@@ -166,6 +238,8 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
                 </p>
               </Card>
               <SecretPeek view={view} label={r.kind === 'scenario' ? 'Your role' : 'Your secret'} />
+              <HowTo kind={r.kind} defaultOpen={false} />
+              <WorldCard conceptId={view.conceptId} defaultOpen={false} />
               <HostBar view={view} act={act} skipLabel={view.phase === 'discuss1' ? 'Reveal the twist ➜' : r.kind === 'scenario' ? 'Go to voting ➜' : 'Start guessing ➜'} />
             </>
           )}
@@ -269,8 +343,11 @@ function Guess({ view, act }: { view: View; act: Act }) {
                       data-testid={`opt-${o.title}`}
                       className={`sticker-sm flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left font-display text-xl font-semibold ${guesses[picking] === o.id ? 'bg-sun' : 'bg-white'}`}
                     >
-                      {o.title}
-                      {usedBy && <span className="text-sm font-bold opacity-60">picked for {usedBy.name}</span>}
+                      <span>
+                        {o.title}
+                        <span className="block text-sm font-bold opacity-70">{o.how}</span>
+                      </span>
+                      {usedBy && <span className="ml-2 shrink-0 text-sm font-bold opacity-60">picked for {usedBy.name}</span>}
                     </button>
                   );
                 })}

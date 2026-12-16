@@ -6,6 +6,7 @@ import {
   SCENARIO_CATEGORIES,
   SECRET_CATEGORIES,
   getConcept,
+  ideasFor,
   type Card,
   type Prompt,
 } from './content';
@@ -33,9 +34,9 @@ export const CONNECTED_MS = 25_000;
 export const TOUCH_MS = 8_000;
 
 export const PACES: Record<Pace, { label: string; blurb: string; secs: Record<'intro' | 'discuss1' | 'discuss2' | 'guess' | 'vote', number> }> = {
-  quick: { label: 'Quick', blurb: '~8 min', secs: { intro: 45, discuss1: 120, discuss2: 90, guess: 75, vote: 45 } },
-  standard: { label: 'Standard', blurb: '~12 min', secs: { intro: 60, discuss1: 180, discuss2: 120, guess: 120, vote: 75 } },
-  chatty: { label: 'Chatty', blurb: '~18 min', secs: { intro: 75, discuss1: 300, discuss2: 180, guess: 150, vote: 90 } },
+  quick: { label: 'Quick', blurb: '~8 min', secs: { intro: 90, discuss1: 120, discuss2: 90, guess: 75, vote: 45 } },
+  standard: { label: 'Standard', blurb: '~12 min', secs: { intro: 150, discuss1: 180, discuss2: 120, guess: 120, vote: 75 } },
+  chatty: { label: 'Chatty', blurb: '~18 min', secs: { intro: 210, discuss1: 300, discuss2: 180, guess: 150, vote: 90 } },
 };
 
 // ---------- helpers ----------
@@ -388,7 +389,8 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
     }
     case 'setSettings': {
       if (!isHost) return fail('Only the host can do that.');
-      if (room.phase !== 'lobby') return fail('The game has already started.');
+      if (typeof a.easy === 'boolean') room.settings.easy = a.easy; // can change at any time
+      if (room.phase !== 'lobby' && (a.pace || a.rounds)) return fail('The game has already started.');
       if (a.pace && PACES[a.pace]) room.settings.pace = a.pace;
       if (a.rounds === 2 || a.rounds === 3) {
         room.settings.rounds = a.rounds;
@@ -559,6 +561,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       prompt: r.prompt,
       twist: twistShown ? r.twist : null,
       twistNote: twistShown ? r.twistNote : null,
+      ideas: room.settings.easy ? ideasFor(room.conceptId, r.promptId) : null,
       example: r.example,
       mine: { title: mine.title, how: mine.how, example: mine.example },
       options:

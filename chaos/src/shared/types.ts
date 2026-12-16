@@ -14,6 +14,7 @@ export type Pace = 'quick' | 'standard' | 'chatty';
 export interface Settings {
   pace: Pace;
   rounds: 2 | 3;
+  easy?: boolean; // easy mode: show ready-made ideas for every prompt
 }
 
 export interface Stats {
@@ -88,7 +89,7 @@ export interface Room {
 
 export type Action =
   | { type: 'setConcept'; conceptId: string }
-  | { type: 'setSettings'; pace?: Pace; rounds?: 2 | 3 }
+  | { type: 'setSettings'; pace?: Pace; rounds?: 2 | 3; easy?: boolean }
   | { type: 'kick'; targetId: string }
   | { type: 'leave' }
   | { type: 'start' }
@@ -125,6 +126,7 @@ export interface ViewRound {
   prompt: string;
   twist: string | null; // null until it has been revealed
   twistNote: string | null;
+  ideas: { emoji: string; text: string }[] | null; // easy mode only
   example: string; // a sample answer for the prompt
   mine: { title: string; how: string; example: string };
   options: { id: string; title: string; how: string }[]; // guessable secrets (not your own)

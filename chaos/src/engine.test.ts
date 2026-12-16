@@ -42,6 +42,7 @@ describe('content', () => {
         expect(p.example, p.id).toBeTruthy();
         expect(p.twistNote, p.id).toBeTruthy();
       }
+      for (const p of [...c.secretTopics, ...c.scenarios, ...c.hybrids]) expect(p.ideas?.length ?? 0, p.id).toBeGreaterThanOrEqual(6);
       for (const card of c.secretCards) expect(card.example, card.id).toBeTruthy();
     }
     for (const card of [...ROLES, ...AGENDAS]) expect(card.example, card.id).toBeTruthy();
@@ -184,6 +185,21 @@ describe('a full session', () => {
       expect(back.player.token).not.toBe(oldToken);
     }
     expect(joinRoom(room, 'Stranger', now, rng).ok).toBe(false);
+  });
+});
+
+describe('easy mode', () => {
+  it('is host-only, works mid-game and shows ideas to everyone', () => {
+    const { room, ids, now, rng } = lobby(3);
+    act(room, ids[0], { type: 'setConcept', conceptId: 'town' }, now, rng);
+    expect(act(room, ids[1], { type: 'setSettings', easy: true }, now, rng).ok).toBe(false);
+    act(room, ids[0], { type: 'start' }, now, rng);
+    expect(viewFor(room, ids[1], now).round!.ideas).toBeNull();
+    expect(act(room, ids[0], { type: 'setSettings', easy: true }, now, rng).ok).toBe(true);
+    for (const id of ids) expect(viewFor(room, id, now).round!.ideas!.length).toBeGreaterThanOrEqual(6);
+    expect(act(room, ids[0], { type: 'setSettings', pace: 'quick' }, now, rng).ok).toBe(false); // pace is lobby-only
+    act(room, ids[0], { type: 'setSettings', easy: false }, now, rng);
+    expect(viewFor(room, ids[2], now).round!.ideas).toBeNull();
   });
 });
 

@@ -7,6 +7,17 @@
   # Chaos Club's multiplayer API (served at /api/chaos, rooms stored in Netlify Blobs)
   directory = "netlify/functions"
 
+# Always revalidate the Chaos Club page so players pick up new deploys straight away
+[[headers]]
+  for = "/chaos/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/chaos/"
+  [headers.values]
+    Cache-Control = "no-cache"
+
 [[redirects]]
   from = "/splurt"
   to = "/splurt/"

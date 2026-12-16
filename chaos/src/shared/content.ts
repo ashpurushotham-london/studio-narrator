@@ -13,6 +13,8 @@ export interface Prompt {
   example?: string;
   /** What the twist actually changes, in plain words. */
   twistNote?: string;
+  /** Easy mode: ready-made options, each "emoji|text". */
+  ideas?: string[];
 }
 export interface World {
   title: string;
@@ -247,6 +249,36 @@ const PROMPT_HELP: Record<string, [string, string]> = {
   't-h3': ['Decide how to welcome them. E.g. take the roof off, or turn the gift into a tourist attraction.', 'The gift will not fit through any door, so decide where it goes.'],
 };
 
+const PROMPT_IDEAS: Record<string, string[]> = {
+  'h-s1': ['🌋|A volcano island with a daily nap festival', '🚂|A sleeper train through ten tiny countries', '🏝️|A desert island with one very good hammock', '⛺|Camping with a fancy chef', '🚢|A cruise where the captain is a parrot', '🏔️|A mountain spa with llama butlers'],
+  'h-s2': ['🎩|One enormous hat', '🪗|A kazoo for emergencies', '🧦|A lucky sock', '🧴|Suncream for everyone', '🦆|A rubber duck', '🍫|A suitcase full of snacks'],
+  'h-s3': ['🦐|The Soggy Prawn', '🍕|A pizza van on the beach', '🍜|Noodle Hut on stilts', '🧁|A cake-only café', '🌮|The Taco Boat', '🥪|A picnic on a bus roof'],
+  'h-w1': ['🛸|Rooftop parking for flying saucers', '🛏️|Beds on the ceiling', '🟢|Glowing jelly for breakfast', '🔊|A quiet floor for telepathy', '🧲|Magnetic boots at reception', '🪐|A gravity dial in every room'],
+  'h-w2': ['🌙|Crater Cove beach', '🥏|Low-gravity limbo', '🧀|A moon-cheese buffet', '🚀|A shuttle-bus spa', '⭐|Stargazing hot tubs', '👩‍🚀|A spacesuit fashion show'],
+  'h-w3': ['🐌|The Slowest Race in the World', '🪨|A museum of one rock', '🌳|A giant hedge maze', '🎈|A balloon tower', '🧀|A giant cheese statue', '🧦|A lost-sock hall of fame'],
+  'h-h1': ['🎤|A deck-wide sing-along', '🕯️|A quiz by torchlight', '👗|A lifeboat fashion show', '🐬|A dolphin-spotting rota', '🍦|Free ice cream before it melts', '🎲|A board-game tournament'],
+  'h-h2': ['📅|A pool rota', '🤝|A peace treaty', '🔥|A joint barbecue', '🛋️|A sun-lounger lottery', '🏆|A games night', '🛏️|Swap rooms on alternate days'],
+  'h-h3': ['⛺|A fake airport in the garden', '🏖️|Sand in a paddling pool', '🎒|Pretend flight attendants', '🛋️|A holiday on the sofa', '🚌|A mystery bus ride to nowhere', '🎭|A travel-themed play'],
+  'o-s1': ['🛝|A slide instead of stairs', '🪴|One very hardworking pot plant', '🛏️|Nap pods on every floor', '🪂|Floating desks', '🎡|A meeting Ferris wheel', '🍕|A pizza-powered printer'],
+  'o-s2': ['🏎️|Go-karting', '🧺|A car-park picnic', '🧗|A climbing wall', '🎳|Bowling with spreadsheets', '🎤|Karaoke', '🎨|Pottery and fizzy pop'],
+  'o-s3': ['🐝|Pip & Bumble', '🍪|Mega Snack Solutions', '🦄|Unicorn Paperwork Ltd', '🌈|Rainbow Synergy', '🧃|Juice & Deadlines', '🐙|Eight Arms Consulting'],
+  'o-w1': ['📎|The Self-Pausing Stapler', '🖱️|A mouse that squeaks when you fib', '☕|A cup that cools on purpose', '🪑|A chair that applauds', '📞|A phone that only takes compliments', '🗂️|A folder that hides itself'],
+  'o-w2': ['🤧|Silence-the-Sneeze headphones', '🔔|A doorbell-delete button', '🐕|A mute-the-barking collar', '🥤|A slurp eraser', '⌨️|A silent keyboard', '🎻|No-more-squeaky-violin spray'],
+  'o-w3': ['🛶|Desks on rafts', '🥥|Coconut coffee', '🦜|A parrot receptionist', '🏝️|A hammock meeting room', '🐚|Seashell phones', '🌴|A palm-tree whiteboard'],
+  'o-h1': ['🎭|A puppet presentation', '🤸|Charades', '🖍️|Live flip-chart drawing', '🍪|Stall with snacks', '🎤|Sing the slides', '📻|A radio play'],
+  'o-h2': ['🥪|A sandwich conveyor belt', '⏱️|A twelve-minute lunch', '🍲|A cold-lunch picnic', '🧙|Call a ghost-buster', '🍜|A kettle-only menu', '🛋️|A nap-and-bite rota'],
+  'o-h3': ['🧾|Ask to see the receipt', '🎁|Offer a free replacement', '🙏|Apologise sincerely', '🕵️|Investigate the receipt', '☎️|Pass it to a manager who does not exist', '🍰|Send a cake of apology'],
+  't-s1': ['🦢|Wave at every goose', '🎶|Tuesdays are for singing', '🧢|Hats indoors only', '🚲|No cars on Wednesdays', '🍰|A cake break at 4pm', '🔦|Torches for foggy days'],
+  't-s2': ['🧀|The Great Cheese Roll', '🎩|The Hat Parade', '🛶|A bathtub regatta', '🐐|A goat beauty contest', '🥕|A giant vegetable show', '🌙|A midnight lantern walk'],
+  't-s3': ['🧜|The River Mermaid', '🦔|Barry the Giant Hedgehog', '🐐|Gerald the Goat', '🦉|The Thirteenth-Chime Owl', '🍪|The Biscuit Tin Knight', '🐸|Sir Hops-a-Lot'],
+  't-w1': ['🌧️|Chief Puddle Inspector', '👋|Head of Waving', '🎩|Hat Polisher', '🔔|Town Bell Tuner', '🧦|Sock Matcher', '🪁|Wind Official'],
+  't-w2': ['🍲|"Blip" means soup', '🍞|"Zonk" means more bread', '👋|Waving to order', '🔔|Ring a bell for the bill', '🎶|Order by humming', '🍽️|A menu written in riddles'],
+  't-w3': ['🥄|The Hall of Spoons', '🧦|The Great Sock Gallery', '🪨|The Rock That Looks Like Toast', '🔑|The Hall of Lost Keys', '🥾|The Boot Collection', '🧽|The Sponge Wing'],
+  't-h1': ['🥕|Paint a turnip to look like the prize', '⚖️|Put the goat on trial', '🕵️|Interview the goat', '🏆|Declare a draw', '📣|Blame the weather', '🎨|Hire an artist'],
+  't-h2': ['📜|Invent clues on the spot', '🧭|Everyone follows the mayor', '🍬|Hide sweets quickly', '🗺️|Draw a fake map', '🎙️|Ask the radio to help', '👯|The treasure is friendship'],
+  't-h3': ['🏠|Take the roof off', '🎡|Turn it into an attraction', '🧱|Remove a wall', '🌳|Keep it in the garden', '🎁|Give it away again', '🎂|Cut it up and eat it'],
+};
+
 const CARD_HELP: Record<string, string> = {
   'h-sun': '"Let\'s skip the plan and just lie on the beach."',
   'h-itin': '"Breakfast at 7:03, volcano at 7:45, nap at 8:10."',
@@ -305,7 +337,17 @@ const CARD_HELP: Record<string, string> = {
 for (const c of CONCEPTS) {
   for (const p of [...c.secretTopics, ...c.scenarios, ...c.hybrids]) {
     [p.example, p.twistNote] = PROMPT_HELP[p.id] ?? [];
+    p.ideas = PROMPT_IDEAS[p.id];
   }
   for (const card of c.secretCards) card.example = CARD_HELP[card.id];
 }
 for (const card of [...ROLES, ...AGENDAS]) card.example = CARD_HELP[card.id];
+
+export function ideasFor(conceptId: string | null, promptId: string): { emoji: string; text: string }[] {
+  const c = getConcept(conceptId);
+  const p = c && [...c.secretTopics, ...c.scenarios, ...c.hybrids].find((x) => x.id === promptId);
+  return (p?.ideas ?? []).map((i) => {
+    const [emoji, ...rest] = i.split('|');
+    return { emoji, text: rest.join('|') };
+  });
+}

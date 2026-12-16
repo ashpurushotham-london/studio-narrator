@@ -22,18 +22,18 @@ export function Verdict({ view, act }: { view: View; act: Act }) {
   return (
     <>
       <motion.div
-        initial={{ scale: 0.8, rotate: -2, opacity: 0 }}
-        animate={{ scale: 1, rotate: 0, opacity: 1 }}
+        initial={{ y: 10, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 280, damping: 16 }}
-        className="sticker rounded-3xl bg-teal p-5 text-center text-white"
+        className="sticker rounded-3xl bg-teal p-6 text-center text-white shadow-md"
         data-testid="my-secret-big"
       >
         <p className="font-display text-lg font-semibold uppercase tracking-wider opacity-90">
           {judging ? 'My secret was…' : 'My role was…'}
         </p>
-        <p className="font-display text-5xl font-bold leading-tight" data-testid="my-secret-title">{r.mine.title}</p>
+        <p className="font-display text-5xl font-semibold leading-tight" data-testid="my-secret-title">{r.mine.title}</p>
         <p className="mt-2 text-xl font-bold">{r.mine.how}</p>
-        <p className="mt-3 rounded-full bg-white/25 px-3 py-1 font-display font-semibold">📱 Show your phone to the others!</p>
+        <p className="mt-3 rounded-full bg-white/25 px-3 py-1 font-display font-semibold">Show your phone to the others</p>
       </motion.div>
 
       {judging && (
@@ -61,7 +61,7 @@ export function Verdict({ view, act }: { view: View; act: Act }) {
                       onClick={() => setVerdicts({ ...verdicts, [p.id]: true })}
                       className={`sticker-sm rounded-xl py-2 font-display text-lg font-semibold ${v === true ? 'bg-teal text-white' : 'bg-white'}`}
                     >
-                      👍 Played it
+                      Played it
                     </button>
                     <button
                       aria-pressed={v === false}
@@ -69,7 +69,7 @@ export function Verdict({ view, act }: { view: View; act: Act }) {
                       onClick={() => setVerdicts({ ...verdicts, [p.id]: false })}
                       className={`sticker-sm rounded-xl py-2 font-display text-lg font-semibold ${v === false ? 'bg-coral text-white' : 'bg-white'}`}
                     >
-                      👎 Not really
+                      Not really
                     </button>
                   </div>
                 </li>
@@ -81,7 +81,7 @@ export function Verdict({ view, act }: { view: View; act: Act }) {
 
       {r.questions.map((q) => (
         <Card key={q.missionId} tone="sun">
-          <p className="font-display text-sm font-semibold uppercase tracking-wider">🕵️ Secret mission check</p>
+          <p className="font-display text-sm font-semibold uppercase tracking-wider">Secret mission check</p>
           <p className="font-display text-2xl font-bold leading-tight" data-testid="mission-question">{q.question}</p>
           <p className="text-sm font-bold">Answer honestly. Did it really happen?</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -110,7 +110,7 @@ export function Verdict({ view, act }: { view: View; act: Act }) {
         <p className="sticker rounded-2xl bg-white p-3 text-center font-display text-xl font-semibold">Hang tight while the others finish up…</p>
       ) : (
         <Btn big tone={me.done ? 'teal' : 'coral'} onClick={async () => setErr((await act({ type: 'verdict', verdicts, answers })) ?? '')} data-testid="submit-verdict">
-          {me.done ? '✔ Locked in (tap to update)' : 'Lock in my answers'}
+          {me.done ? 'Locked in (tap to update)' : 'Lock in my answers'}
         </Btn>
       )}
     </>

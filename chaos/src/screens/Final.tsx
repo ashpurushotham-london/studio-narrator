@@ -29,8 +29,8 @@ export function Final({ view, act, onLeave }: { view: View; act: (a: Action) => 
           {concept?.emoji} {concept?.name} complete!
         </p>
         <motion.h2
-          initial={{ scale: 0.5, rotate: -6, opacity: 0 }}
-          animate={{ scale: 1, rotate: 0, opacity: 1 }}
+          initial={{ y: 12, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
           transition={{ type: 'spring', stiffness: 260, damping: 14 }}
           className="font-display text-5xl font-bold leading-tight"
           data-testid="winner"
@@ -45,7 +45,7 @@ export function Final({ view, act, onLeave }: { view: View; act: (a: Action) => 
             </div>
           ))}
         </div>
-        <p className="mt-2 font-bold">Everyone's a winner in Chaos Club. 🎉</p>
+        <p className="mt-2 font-bold">Everyone's a winner in Chaos Club.</p>
       </div>
 
       <Card>
@@ -59,7 +59,7 @@ export function Final({ view, act, onLeave }: { view: View; act: (a: Action) => 
               transition={{ delay: 0.15 + i * 0.08 }}
               className="flex items-center gap-3"
             >
-              <span className="w-6 text-center font-display text-xl font-bold">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</span>
+              <span className="w-6 text-center font-display text-xl font-bold">{i + 1}</span>
               <Avatar i={p.avatar} size={36} />
               <span className="flex-1 truncate font-bold">{p.name}</span>
               <span className="font-display text-2xl font-bold">{p.score}</span>
@@ -74,7 +74,7 @@ export function Final({ view, act, onLeave }: { view: View; act: (a: Action) => 
           <ul className="mt-2 space-y-2">
             {view.awards.map((a) => (
               <li key={a.id} className="sticker-sm rounded-2xl bg-white p-3">
-                <p className="font-display text-lg font-bold">🏅 {a.title}</p>
+                <p className="font-display text-lg font-bold">{a.title}</p>
                 <p className="font-bold">{a.playerIds.map((id) => byId[id]?.name).join(' & ')}</p>
                 <p className="text-sm font-semibold opacity-70">{a.blurb}</p>
               </li>
@@ -85,7 +85,7 @@ export function Final({ view, act, onLeave }: { view: View; act: (a: Action) => 
 
       {view.awardResult && (
         <Card>
-          <h3 className="font-display text-2xl font-bold">🏆 Awards night</h3>
+          <h3 className="font-display text-2xl font-bold">Awards night</h3>
           <ul className="mt-2 space-y-2">
             {view.awardResult.categories.map((c) => (
               <li key={c.id} className="sticker-sm rounded-2xl bg-cream p-3">
@@ -100,7 +100,7 @@ export function Final({ view, act, onLeave }: { view: View; act: (a: Action) => 
       )}
 
       <Card tone="teal" className="text-center">
-        <p className="font-display text-xl font-bold">📋 Group plans made: {view.groupPlans}</p>
+        <p className="font-display text-xl font-bold">Group plans made: {view.groupPlans}</p>
       </Card>
 
       <div className="space-y-3">

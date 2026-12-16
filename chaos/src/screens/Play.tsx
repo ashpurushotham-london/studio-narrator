@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CONCEPTS } from '../shared/content';
 import type { Action, RoundKind, View } from '../shared/types';
-import { Avatar, Btn, Card, Chip, Pop, Screen, Timer } from '../ui';
-import { AccuseCard, MissionPanel } from './Missions';
+import { Avatar, Btn, Card, Dock, DockBtn, Pop, Screen, Sheet, Timer } from '../ui';
+import { AccuseSheet, MissionPopup, MissionSheet } from './Missions';
 import { Verdict } from './Verdict';
 
 export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: string; steps: string[] }> = {
@@ -39,35 +39,34 @@ export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: 
   },
 };
 
-function HowTo({ kind, defaultOpen }: { kind: RoundKind; defaultOpen: boolean }) {
+function HowTo({ kind }: { kind: RoundKind }) {
   const info = KIND_INFO[kind];
   return (
-    <details open={defaultOpen} className="sticker-sm rounded-2xl bg-white p-3">
-      <summary className="cursor-pointer font-display text-lg font-bold">
-        {info.emoji} How this round works
-      </summary>
-      <ol className="mt-2 list-decimal space-y-1 pl-5 font-bold">
+    <div>
+      <p className="eyebrow">How this round works</p>
+      <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[0.95rem] font-medium">
         {info.steps.map((t) => (
           <li key={t}>{t}</li>
         ))}
       </ol>
-      <p className="mt-2 rounded-xl bg-sun-soft px-3 py-2 font-bold">
-        🕵️ Heads-up: during the chat, one or two players may get a secret mission, like handing someone something without anyone noticing. Spot one? Tap the 🚨 button!
+      <p className="mt-3 rounded-xl bg-sun-soft px-3 py-2 text-sm font-medium">
+        Heads-up: during the chat, one or two players may get a secret mission, such as handing someone something without anyone noticing. If you spot one, use Spot on the bottom bar.
       </p>
-    </details>
+    </div>
   );
 }
 
+/** The made-up world for this game. Collapsible, so later rounds can keep it out of the way. */
 export function WorldCard({ conceptId, defaultOpen }: { conceptId: string | null; defaultOpen: boolean }) {
   const c = CONCEPTS.find((x) => x.id === conceptId);
   if (!c) return null;
   return (
-    <details open={defaultOpen} className="sticker-sm rounded-2xl bg-teal-soft p-3" data-testid="world">
-      <summary className="cursor-pointer font-display text-lg font-bold">
+    <details open={defaultOpen} className="sticker-sm rounded-2xl bg-teal-soft p-4" data-testid="world">
+      <summary className="cursor-pointer font-display text-lg font-semibold">
         {c.emoji} {c.world.title}
       </summary>
-      <p className="mt-2 font-bold">{c.world.blurb}</p>
-      <ul className="mt-2 list-disc space-y-1 pl-5 font-bold">
+      <p className="mt-2 font-medium">{c.world.blurb}</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 font-medium">
         {c.world.hints.map((h) => (
           <li key={h}>{h}</li>
         ))}
@@ -84,64 +83,64 @@ function Header({ view, now }: { view: View; now: number }) {
   const connected = view.players.filter((p) => p.connected);
   const done = connected.filter((p) => p.done).length;
   const showDone = view.phase === 'intro' || view.phase === 'guess' || view.phase === 'verdict';
+  const stage = ({ intro: 'Get ready', discuss1: 'Discussion', discuss2: r.twist ? 'Twist in play' : 'Discussion', guess: 'Guessing', verdict: 'Judging' } as Record<string, string>)[view.phase] ?? '';
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <Chip tone="sun">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="eyebrow !opacity-80">
           Round {view.roundIndex + 1} of {view.totalRounds}
-        </Chip>
-        <Chip tone="white">
-          {info.emoji} {info.name}
-        </Chip>
+        </p>
+        <p className="text-sm font-semibold opacity-70">{info.name}</p>
       </div>
       <Timer now={now} startsAt={view.phaseStartedAt} endsAt={view.phaseEndsAt} />
-      {showDone && (
-        <p className="text-center text-sm font-bold" data-testid="done-count">
-          {done} of {connected.length} ready
-        </p>
-      )}
+      <div className="flex items-center justify-between text-xs font-semibold opacity-60">
+        <span>{stage}</span>
+        {showDone && <span data-testid="done-count">{done} of {connected.length} ready</span>}
+      </div>
     </div>
   );
 }
 
-function SecretPeek({ view, label }: { view: View; label: string }) {
-  const [open, setOpen] = useState(false);
+function SecretBody({ view, label }: { view: View; label: string }) {
   const r = view.round!;
   return (
-    <div>
-      <AnimatePresence mode="wait" initial={false}>
-        {open ? (
-          <motion.div
-            key="open"
-            initial={{ rotateX: 90, opacity: 0 }}
-            animate={{ rotateX: 0, opacity: 1 }}
-            exit={{ rotateX: 90, opacity: 0 }}
-            className="sticker rounded-3xl bg-teal p-4 text-white"
-          >
-            <p className="font-display text-sm font-semibold uppercase tracking-wider opacity-90">{label}</p>
-            <p className="font-display text-3xl font-bold leading-tight" data-testid="secret-title">{r.mine.title}</p>
-            <p className="mt-1 text-lg font-bold">{r.mine.how}</p>
-            {r.mine.example && <p className="mt-2 rounded-xl bg-white/20 px-3 py-2 font-bold">Might sound like: {r.mine.example}</p>}
-            <button className="mt-3 rounded-full bg-white/25 px-3 py-1 font-display font-semibold" onClick={() => setOpen(false)}>
-              Hide it again
-            </button>
-          </motion.div>
-        ) : (
-          <motion.button
-            key="closed"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setOpen(true)}
-            data-testid="peek"
-            className="sticker w-full rounded-3xl bg-teal p-4 text-left text-white active:scale-[0.99]"
-          >
-            <span className="font-display block text-2xl font-bold">🤫 Tap to peek</span>
-            <span className="block font-bold">{label} — keep your screen to yourself!</span>
-          </motion.button>
-        )}
-      </AnimatePresence>
+    <div className="rounded-2xl bg-teal p-5 text-white">
+      <p className="eyebrow !opacity-80">{label}</p>
+      <p className="mt-1 font-display text-3xl font-semibold leading-tight" data-testid="secret-title">{r.mine.title}</p>
+      <p className="mt-1 font-medium">{r.mine.how}</p>
+      {r.mine.example && <p className="mt-3 rounded-xl bg-white/15 px-3 py-2 text-sm font-medium">Might sound like: {r.mine.example}</p>}
     </div>
+  );
+}
+
+/** Intro screen: tap to peek at your secret. */
+function SecretPeek({ view, label }: { view: View; label: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      {open ? (
+        <motion.div key="open" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <SecretBody view={view} label={label} />
+          <button className="mt-2 w-full text-center text-sm font-semibold underline opacity-60" onClick={() => setOpen(false)}>
+            Hide it again
+          </button>
+        </motion.div>
+      ) : (
+        <motion.button
+          key="closed"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={() => setOpen(true)}
+          data-testid="peek"
+          className="w-full rounded-2xl bg-teal p-5 text-left text-white shadow-md active:scale-[0.99]"
+        >
+          <span className="eyebrow block !opacity-80">{label}</span>
+          <span className="mt-1 block font-display text-2xl font-semibold">Tap to reveal</span>
+          <span className="block text-sm font-medium opacity-85">Keep your screen to yourself.</span>
+        </motion.button>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -150,16 +149,16 @@ function PromptCard({ view }: { view: View }) {
   const [hint, setHint] = useState(false);
   return (
     <div className="space-y-3">
-      <Card tone="sun">
-        <p className="font-display text-sm font-semibold uppercase tracking-wider">{r.kind === 'secret' ? 'The topic' : 'The challenge'}</p>
-        <p className="font-display text-3xl font-bold leading-tight" data-testid="prompt">{r.prompt}</p>
+      <Card tone="sun" className="!p-5">
+        <p className="eyebrow">{r.kind === 'secret' ? 'The topic' : 'The challenge'}</p>
+        <p className="mt-1 font-display text-3xl font-semibold leading-tight" data-testid="prompt">{r.prompt}</p>
         {r.example && !r.ideas && (
-          <div className="mt-2">
+          <div className="mt-3">
             {hint ? (
-              <p className="rounded-xl bg-white px-3 py-2 font-bold" data-testid="example">💡 {r.example}</p>
+              <p className="rounded-xl bg-white px-3 py-2 text-sm font-medium" data-testid="example">Idea: {r.example}</p>
             ) : (
-              <button className="font-display font-semibold underline" onClick={() => setHint(true)} data-testid="need-idea">
-                💡 Need an idea?
+              <button className="text-sm font-semibold underline opacity-75" onClick={() => setHint(true)} data-testid="need-idea">
+                Need an idea?
               </button>
             )}
           </div>
@@ -167,12 +166,12 @@ function PromptCard({ view }: { view: View }) {
       </Card>
       {r.ideas && (
         <Card tone="teal">
-          <p className="font-display text-sm font-semibold uppercase tracking-wider">💡 Easy mode: ideas to pick from (or mix!)</p>
+          <p className="eyebrow">Easy mode: ideas to pick from, or mix</p>
           <ul className="mt-2 grid grid-cols-2 gap-2" data-testid="ideas">
             {r.ideas.map((i) => (
-              <li key={i.text} className="sticker-sm flex flex-col items-center gap-1 rounded-2xl bg-white p-2 text-center">
-                <span className="text-4xl" aria-hidden>{i.emoji}</span>
-                <span className="font-display text-base font-semibold leading-tight">{i.text}</span>
+              <li key={i.text} className="sticker-sm flex flex-col items-center gap-1 rounded-xl bg-white p-2 text-center">
+                <span className="text-3xl" aria-hidden>{i.emoji}</span>
+                <span className="text-sm font-semibold leading-tight">{i.text}</span>
               </li>
             ))}
           </ul>
@@ -180,10 +179,10 @@ function PromptCard({ view }: { view: View }) {
       )}
       {r.twist && (
         <Pop>
-          <Card tone="coral">
-            <p className="font-display text-sm font-semibold uppercase tracking-wider text-coral">⚡ Plot twist!</p>
-            <p className="font-display text-2xl font-bold leading-tight" data-testid="twist">{r.twist}</p>
-            {r.twistNote && <p className="mt-1 font-bold">What that means: {r.twistNote}</p>}
+          <Card tone="coral" className="!p-5">
+            <p className="eyebrow !opacity-80">Plot twist</p>
+            <p className="mt-1 font-display text-2xl font-semibold leading-tight" data-testid="twist">{r.twist}</p>
+            {r.twistNote && <p className="mt-2 text-sm font-medium">What that means: {r.twistNote}</p>}
           </Card>
         </Pop>
       )}
@@ -191,100 +190,157 @@ function PromptCard({ view }: { view: View }) {
   );
 }
 
-function HostBar({ view, act, skipLabel }: { view: View; act: Act; skipLabel: string }) {
-  if (view.youId !== view.hostId) return null;
+function HostSheet({ view, act, open, onClose }: { view: View; act: Act; open: boolean; onClose: () => void }) {
   const r = view.round!;
   const canSwap = view.phase === 'intro' || view.phase === 'discuss1';
   const canPlan = r.kind !== 'secret' && (view.phase === 'discuss2' || view.phase === 'guess' || view.phase === 'verdict');
+  const canEasy = view.phase !== 'guess' && view.phase !== 'verdict';
+  const row = 'sticker-sm flex w-full items-center justify-between rounded-xl bg-white px-4 py-3 text-left font-semibold';
   return (
-    <div className="sticker-sm space-y-2 rounded-2xl bg-white p-3">
-      <p className="font-display text-sm font-semibold uppercase tracking-wider opacity-70">👑 Host controls</p>
-      <div className="flex flex-wrap gap-2">
+    <Sheet open={open} onClose={onClose} title="Host tools">
+      <div className="space-y-2">
         {canSwap && (
-          <Btn tone="white" className="!px-3 !py-1.5 !text-base" onClick={() => act({ type: 'reroll' })}>
-            🔄 Swap prompt
-          </Btn>
+          <button className={row} onClick={() => { act({ type: 'reroll' }); onClose(); }}>
+            Swap this prompt <span className="opacity-50">↻</span>
+          </button>
         )}
-        {view.phase !== 'guess' && view.phase !== 'verdict' && (
-          <Btn tone={view.settings.easy ? 'teal' : 'white'} className="!px-3 !py-1.5 !text-base" onClick={() => act({ type: 'setSettings', easy: !view.settings.easy })} data-testid="easy-toggle">
-            {view.settings.easy ? '💡 Easy mode: on' : '💡 Easy mode: off'}
-          </Btn>
+        {canEasy && (
+          <button className={row} onClick={() => act({ type: 'setSettings', easy: !view.settings.easy })} data-testid="easy-toggle">
+            Easy mode <span className={view.settings.easy ? 'text-teal' : 'opacity-50'}>{view.settings.easy ? 'On' : 'Off'}</span>
+          </button>
         )}
         {canPlan && (
-          <Btn tone={r.plan ? 'teal' : 'white'} className="!px-3 !py-1.5 !text-base" onClick={() => act({ type: 'plan', value: !r.plan })}>
-            {r.plan ? '✅ We made a plan!' : '📋 We made a plan'}
-          </Btn>
+          <button className={row} onClick={() => act({ type: 'plan', value: !r.plan })}>
+            The group made a plan <span className={r.plan ? 'text-teal' : 'opacity-50'}>{r.plan ? 'Yes' : 'Not yet'}</span>
+          </button>
         )}
-        <Btn tone="sun" className="!px-3 !py-1.5 !text-base" onClick={() => act({ type: 'next' })} data-testid="skip">
-          {skipLabel}
-        </Btn>
       </div>
-    </div>
+    </Sheet>
   );
 }
+
+function InfoSheet({ view, open, onClose }: { view: View; open: boolean; onClose: () => void }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Round info">
+      <div className="space-y-4">
+        <WorldCard conceptId={view.conceptId} defaultOpen />
+        <HowTo kind={view.round!.kind} />
+      </div>
+    </Sheet>
+  );
+}
+
+/** Everything you might need mid-discussion lives in one slim bar, so the screen stays clear. */
+function PlayDock({ view, act, skipLabel, secretLabel, onOpen }: { view: View; act: Act; skipLabel: string; secretLabel: string; onOpen: (s: SheetId) => void }) {
+  const r = view.round!;
+  const isHost = view.youId === view.hostId;
+  const live = view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess';
+  const hasMission = !!r.mission && r.mission.status === 'new';
+  const canSpot = r.canAccuse || !!r.myAccusation;
+  if (!isHost && !live) return null;
+  return (
+    <Dock>
+      {isHost && (
+        <Btn tone="coral" className="w-full" onClick={() => act({ type: 'next' })} data-testid="skip">
+          {skipLabel}
+        </Btn>
+      )}
+      {live && (
+        <div className="flex gap-2">
+          {view.phase !== 'guess' && <DockBtn onClick={() => onOpen('secret')} data-testid="dock-secret">{secretLabel}</DockBtn>}
+          {hasMission && <DockBtn onClick={() => onOpen('mission')} data-testid="dock-mission">Mission</DockBtn>}
+          {canSpot && <DockBtn onClick={() => onOpen('spot')} data-testid="accuse">{r.myAccusation ? 'Spotted' : 'Spot'}</DockBtn>}
+          <DockBtn onClick={() => onOpen('info')} data-testid="dock-info">Info</DockBtn>
+          {isHost && <DockBtn onClick={() => onOpen('host')} data-testid="dock-host">Host</DockBtn>}
+        </div>
+      )}
+      {!live && isHost && (
+        <DockBtn onClick={() => onOpen('host')} data-testid="dock-host">Host tools</DockBtn>
+      )}
+    </Dock>
+  );
+}
+
+type SheetId = 'secret' | 'mission' | 'spot' | 'info' | 'host' | null;
 
 export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: number; onLeave: () => void }) {
   const r = view.round!;
   const me = view.players.find((p) => p.id === view.youId)!;
+  const [sheet, setSheet] = useState<SheetId>(null);
+  const isHost = view.youId === view.hostId;
+  const secretLabel = r.kind === 'scenario' ? 'Role' : 'Secret';
+  const roleLabel = r.kind === 'scenario' ? 'Your role (feel free to share it)' : 'Your secret';
+  const live = view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess';
+  const dock = isHost || live;
+  const skipLabel = {
+    intro: 'Start discussing',
+    discuss1: 'Reveal the twist',
+    discuss2: r.kind === 'scenario' ? 'Finish the round' : 'Start guessing',
+    guess: 'Show the secrets',
+    verdict: 'Show results',
+  }[view.phase as 'intro' | 'discuss1' | 'discuss2' | 'guess' | 'verdict'];
+
+  // A face-down phone should still tell you when the twist lands.
+  const twist = r.twist;
+  useEffect(() => {
+    if (twist && navigator.userActivation?.hasBeenActive) navigator.vibrate?.([120, 80, 120]);
+  }, [twist]);
+
   return (
-    <Screen>
+    <Screen dock={dock}>
       <Header view={view} now={now} />
       <AnimatePresence mode="wait">
         <motion.div
           key={view.phase}
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -16 }}
+          exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.18 }}
           className="flex flex-col gap-4"
         >
           {view.phase === 'intro' && (
             <>
-              <WorldCard conceptId={view.conceptId} defaultOpen={view.roundIndex === 0} />
-              <HowTo kind={r.kind} defaultOpen={view.roundIndex === 0} />
+              {view.roundIndex === 0 && (
+                <>
+                  <WorldCard conceptId={view.conceptId} defaultOpen />
+                  <Card className="!p-4">
+                    <HowTo kind={r.kind} />
+                  </Card>
+                </>
+              )}
               <PromptCard view={view} />
-              <SecretPeek view={view} label={r.kind === 'scenario' ? 'Your role (feel free to share it!)' : 'Your secret'} />
+              <SecretPeek view={view} label={roleLabel} />
               <Btn big tone="coral" disabled={me.done} onClick={() => act({ type: 'ready' })} data-testid="ready">
-                {me.done ? 'Waiting for others…' : "Got it – I'm ready!"}
+                {me.done ? 'Waiting for the others' : "I'm ready"}
               </Btn>
-              <HostBar view={view} act={act} skipLabel="Start discussing ➜" />
+              {view.roundIndex > 0 && (
+                <button className="text-center text-sm font-semibold underline opacity-60" onClick={() => setSheet('info')}>
+                  Round info
+                </button>
+              )}
             </>
           )}
 
-          {(view.phase === 'discuss1' || view.phase === 'discuss2') && (
-            <>
-              <PromptCard view={view} />
-              <Card tone="teal" className="text-center">
-                <p className="font-display text-2xl font-bold">💬 Phones down, talk it out!</p>
-                <p className="font-bold">
-                  {view.phase === 'discuss1' ? 'A twist is coming soon…' : r.kind === 'scenario' ? 'Fold the twist into your idea.' : 'Work the twist in, and stay in character.'}
-                </p>
-              </Card>
-              <MissionPanel view={view} act={act} />
-              <AccuseCard view={view} act={act} />
-              <SecretPeek view={view} label={r.kind === 'scenario' ? 'Your role' : 'Your secret'} />
-              <HowTo kind={r.kind} defaultOpen={false} />
-              <WorldCard conceptId={view.conceptId} defaultOpen={false} />
-              <HostBar view={view} act={act} skipLabel={view.phase === 'discuss1' ? 'Reveal the twist ➜' : r.kind === 'scenario' ? 'Finish the round ➜' : 'Start guessing ➜'} />
-            </>
-          )}
-
-          {view.phase === 'guess' && (
-            <>
-              <MissionPanel view={view} act={act} />
-              <AccuseCard view={view} act={act} />
-            </>
-          )}
+          {(view.phase === 'discuss1' || view.phase === 'discuss2') && <PromptCard view={view} />}
           {view.phase === 'guess' && <Guess view={view} act={act} />}
           {view.phase === 'verdict' && <Verdict view={view} act={act} />}
-          {(view.phase === 'guess' || view.phase === 'verdict') && (
-            <HostBar view={view} act={act} skipLabel={view.phase === 'guess' ? 'Show the secrets ➜' : 'Show results ➜'} />
-          )}
         </motion.div>
       </AnimatePresence>
-      <button className="mx-auto mt-2 text-sm font-bold underline opacity-60" onClick={onLeave}>
+
+      <button className="mx-auto mt-2 text-xs font-semibold underline opacity-50" onClick={onLeave}>
         Leave this device's game
       </button>
+
+      {dock && <PlayDock view={view} act={act} skipLabel={skipLabel} secretLabel={secretLabel} onOpen={setSheet} />}
+
+      <MissionPopup view={view} act={act} />
+      <Sheet open={sheet === 'secret'} onClose={() => setSheet(null)} title={roleLabel}>
+        <SecretBody view={view} label={roleLabel} />
+      </Sheet>
+      <MissionSheet view={view} act={act} open={sheet === 'mission'} onClose={() => setSheet(null)} />
+      <AccuseSheet view={view} act={act} open={sheet === 'spot'} onClose={() => setSheet(null)} />
+      <InfoSheet view={view} open={sheet === 'info'} onClose={() => setSheet(null)} />
+      {isHost && <HostSheet view={view} act={act} open={sheet === 'host'} onClose={() => setSheet(null)} />}
     </Screen>
   );
 }
@@ -302,7 +358,7 @@ function Guess({ view, act }: { view: View; act: Act }) {
   return (
     <>
       <Card tone="sun">
-        <p className="font-display text-2xl font-bold">🔍 Who is secretly who?</p>
+        <p className="font-display text-2xl font-bold">Who is secretly who?</p>
         <p className="font-bold">Match each player to their secret. +1 for every right guess!</p>
       </Card>
       {others.length === 0 && <p className="sticker-sm rounded-2xl bg-white p-3 font-bold">Solo preview: there is nobody to guess. With friends, you would match each of them to a secret here.</p>}
@@ -319,7 +375,7 @@ function Guess({ view, act }: { view: View; act: Act }) {
                 <span className="block truncate font-display text-xl font-bold">{p.name}</span>
                 <span className={`block truncate font-bold ${guesses[p.id] ? '' : 'opacity-50'}`}>{titleOf(guesses[p.id]) ?? 'Tap to guess…'}</span>
               </span>
-              <span className="text-xl">{guesses[p.id] ? '✏️' : '👉'}</span>
+              <span className="text-sm font-semibold opacity-60">{guesses[p.id] ? 'Edit' : 'Pick'}</span>
             </button>
           </li>
         ))}
@@ -332,7 +388,7 @@ function Guess({ view, act }: { view: View; act: Act }) {
         onClick={async () => setErr((await act({ type: 'guesses', guesses })) ?? '')}
         data-testid="submit-guesses"
       >
-        {me.done ? '✔ Locked in (tap to update)' : `Lock in guesses (${chosen}/${others.length})`}
+        {me.done ? 'Locked in (tap to update)' : `Lock in guesses (${chosen}/${others.length})`}
       </Btn>
 
       <AnimatePresence>

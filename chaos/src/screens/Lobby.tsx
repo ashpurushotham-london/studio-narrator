@@ -77,7 +77,7 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
                 {p.name}
                 {p.id === view.youId && <span className="opacity-60"> (you)</span>}
               </span>
-              {p.isHost && <span title="Host">👑</span>}
+              {p.isHost && <span title="Host" className="text-xs font-semibold opacity-60">Host</span>}
               {isHost && !p.isHost && (
                 <button aria-label={`Remove ${p.name}`} className="px-1 text-lg font-bold opacity-60" onClick={() => run({ type: 'kick', targetId: p.id })}>
                   ✕

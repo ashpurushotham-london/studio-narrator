@@ -9,7 +9,6 @@ export function Reveal({ view, act }: { view: View; act: (a: Action) => Promise<
   const isHost = view.youId === view.hostId;
   const byId = Object.fromEntries(view.players.map((p) => [p.id, p]));
   const last = view.roundIndex + 1 >= view.totalRounds;
-  const ranked = [...view.players].sort((a, b) => b.score - a.score);
 
   return (
     <Screen>
@@ -26,7 +25,6 @@ export function Reveal({ view, act }: { view: View; act: (a: Action) => Promise<
       <ul className="space-y-2">
         {res.reveal.map((x, i) => {
           const p = byId[x.playerId];
-          const gained = res.gained[x.playerId] ?? 0;
           return (
             <motion.li
               key={x.playerId}
@@ -41,7 +39,6 @@ export function Reveal({ view, act }: { view: View; act: (a: Action) => Promise<
                   <p className="truncate font-display text-xl font-bold leading-tight">{p.name}</p>
                   <p className="font-display text-lg font-semibold text-teal">{x.title}</p>
                 </div>
-                {gained > 0 && <Chip tone="teal">+{gained}</Chip>}
               </div>
               <p className="mt-1 text-sm font-bold opacity-80">{x.how}</p>
               {r.kind !== 'scenario' && (
@@ -67,8 +64,8 @@ export function Reveal({ view, act }: { view: View; act: (a: Action) => Promise<
               <li key={i} className="font-bold" data-testid="mission-result">
                 <span className="font-display text-lg font-semibold">{byId[m.performerId]?.name}</span>: "{m.text}"
                 <span className="block text-sm">
-                  {m.outcome === 'success' && '✅ Pulled off unnoticed! +1'}
-                  {m.outcome === 'caught' && `🚨 Caught by ${m.caughtBy.map((id) => byId[id]?.name).join(' & ')}! +1 for them`}
+                  {m.outcome === 'success' && '✅ Pulled off unnoticed!'}
+                  {m.outcome === 'caught' && `🚨 Caught by ${m.caughtBy.map((id) => byId[id]?.name).join(' & ')}!`}
                   {m.outcome === 'denied' && `🤷 ${byId[m.targetId]?.name} said it did not happen`}
                   {m.outcome === 'skipped' && '⏭️ Not attempted'}
                 </span>
@@ -78,25 +75,13 @@ export function Reveal({ view, act }: { view: View; act: (a: Action) => Promise<
         </Card>
       )}
 
+      <p className="text-center font-bold opacity-70">🤐 Points are a secret until the very end of the game!</p>
+
       {r.kind !== 'secret' && (
         <Card tone="sun">
           <p className="font-bold">{res.plan ? '📋 The group made a plan! Everyone celebrates.' : '📋 No plan this time. Chaos reigns!'}</p>
         </Card>
       )}
-
-      <Card>
-        <h3 className="font-display text-xl font-bold">Scoreboard</h3>
-        <ol className="mt-2 space-y-1">
-          {ranked.map((p, i) => (
-            <li key={p.id} className="flex items-center gap-2 font-bold">
-              <span className="w-5 text-center">{i + 1}</span>
-              <Avatar i={p.avatar} size={30} />
-              <span className="flex-1 truncate">{p.name}</span>
-              <span className="font-display text-xl font-bold">{p.score}</span>
-            </li>
-          ))}
-        </ol>
-      </Card>
 
       {isHost ? (
         <Btn big onClick={() => act({ type: 'next' })} data-testid="next-round">

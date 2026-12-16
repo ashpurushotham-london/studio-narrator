@@ -165,6 +165,10 @@ describe('a full session', () => {
         expect(res.reveal.find((x) => x.playerId === ids[0])!.guessedBy).toContain(ids[1]);
       }
       expect(viewFor(room, ids[2], now).round!.result).not.toBeNull();
+      // points stay hidden until the final screen
+      const rv = viewFor(room, ids[2], now);
+      expect(rv.players.every((p) => p.score === 0)).toBe(true);
+      expect(rv.round!.result!.gained).toEqual({});
       act(room, host, { type: 'next' }, now, rng);
     }
     // one awards vote for the whole game
@@ -177,6 +181,7 @@ describe('a full session', () => {
     const scoresBefore = room.players.map((p) => p.score);
     expect(scoresBefore.length).toBe(5);
     const v = viewFor(room, host, now);
+    expect(v.players.some((p) => p.score > 0)).toBe(true); // ...and shown at the end
     const funny = v.awardResult!.categories.find((c) => c.id === 'funny')!;
     expect(funny.winners).toEqual([ids[4]]);
     expect(v.awardResult!.categories.find((c) => c.id === 'creative')!.winners).toEqual([ids[0]]);

@@ -753,14 +753,15 @@ export function viewFor(room: Room, playerId: string, now: number): View {
           : [],
       needsVerdict: needsVerdict(r, playerId),
       plan: r.plan,
-      result: revealed ? r.result : null,
+      // points stay hidden until the final screen
+      result: revealed && r.result ? (room.phase === 'final' ? r.result : { ...r.result, gained: {} }) : null,
     };
   }
   const players: ViewPlayer[] = room.players.map((p) => ({
     id: p.id,
     name: p.name,
     avatar: p.avatar,
-    score: p.score,
+    score: room.phase === 'final' ? p.score : 0, // scores are only shown at the very end
     connected: isConnected(p, now),
     isHost: p.id === room.hostId,
     done: doneFor(room, r, p.id),

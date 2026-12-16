@@ -52,11 +52,11 @@ describe('lobby', () => {
     expect(joinRoom(room, 'Late', now, rng).ok).toBe(false);
   });
 
-  it('needs 4 players and a concept to start', () => {
-    const { room, ids, now, rng } = lobby(3);
+  it('needs 2 players and a concept to start', () => {
+    const { room, ids, now, rng } = lobby(1);
     expect(act(room, ids[0], { type: 'setConcept', conceptId: 'holiday' }, now, rng).ok).toBe(true);
     expect(act(room, ids[0], { type: 'start' }, now, rng).ok).toBe(false);
-    joinRoom(room, 'Fourth', now, rng);
+    joinRoom(room, 'Second', now, rng);
     expect(act(room, ids[1], { type: 'start' }, now, rng).ok).toBe(false); // not host
     expect(act(room, ids[0], { type: 'start' }, now, rng).ok).toBe(true);
     expect(room.phase).toBe('intro');
@@ -174,6 +174,34 @@ describe('a full session', () => {
       expect(back.player.token).not.toBe(oldToken);
     }
     expect(joinRoom(room, 'Stranger', now, rng).ok).toBe(false);
+  });
+});
+
+describe('two players', () => {
+  it('can play a whole game', () => {
+    const { room, ids, now: t0, rng } = lobby(2);
+    let now = t0;
+    act(room, ids[0], { type: 'setConcept', conceptId: 'holiday' }, now, rng);
+    expect(act(room, ids[0], { type: 'start' }, now, rng).ok).toBe(true);
+    for (let round = 0; round < 3; round++) {
+      const r = room.rounds[round];
+      for (const id of ids) act(room, id, { type: 'ready' }, now, rng);
+      act(room, ids[0], { type: 'next' }, now, rng);
+      act(room, ids[0], { type: 'next' }, now, rng);
+      if (r.kind !== 'scenario') {
+        expect(viewFor(room, ids[0], now).round!.options).toHaveLength(1);
+        act(room, ids[0], { type: 'guesses', guesses: { [ids[1]]: r.assignments[ids[1]].id }, selfCheck: true }, now, rng);
+        act(room, ids[1], { type: 'guesses', guesses: {}, selfCheck: false }, now, rng);
+      }
+      const cat = viewFor(room, ids[0], now).round!.categories[0].id;
+      act(room, ids[0], { type: 'votes', votes: { [cat]: ids[1] } }, now, rng);
+      act(room, ids[1], { type: 'votes', votes: { [cat]: ids[0] } }, now, rng);
+      expect(room.phase).toBe('reveal');
+      act(room, ids[0], { type: 'next' }, now, rng);
+      now += 1000;
+    }
+    expect(room.phase).toBe('final');
+    expect(viewFor(room, ids[1], now).awards).not.toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 # Chaos Club
 
-A party game for 4 to 10 players, each on their own phone. One player creates a room and shares a
+A party game for 2 to 10 players, each on their own phone. One player creates a room and shares a
 4-digit code (or QR code); everyone else joins in their browser. One session plays one **concept**:
 
 | Concept | Theme |

@@ -40,7 +40,7 @@ export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (
             <span className="sticker -rotate-2 mt-1 inline-block rounded-2xl bg-sun px-4 py-1">CLUB</span>
           </h1>
         </motion.div>
-        <p className="mt-5 text-lg font-bold">Secret personalities. Silly situations. 4 to 10 friends, one phone each.</p>
+        <p className="mt-5 text-lg font-bold">Secret personalities. Silly situations. 2 to 10 friends, one phone each.</p>
       </div>
 
       <Card className="mt-2 space-y-3">

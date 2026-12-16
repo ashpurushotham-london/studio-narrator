@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { CONCEPTS } from '../shared/content';
 import type { Action, RoundKind, View } from '../shared/types';
-import { Avatar, Btn, Card, Chip, Dock, Pop, Screen, Sheet, Timer } from '../ui';
+import { Avatar, Btn, Card, Dock, Pop, Screen, Sheet, Timer } from '../ui';
 import { themeOf } from '../theme';
 import { AccuseSheet, MissionPopup, MissionSheet } from './Missions';
 import { Verdict } from './Verdict';
@@ -14,7 +14,7 @@ export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: 
     blurb: 'Chat about the topic while secretly playing your personality. Can the others spot it?',
     steps: [
       'Together: chat about the topic until the group agrees on an answer. Any silly answer counts.',
-      'Secretly: while you chat, play your personality in how you talk. Do not say what it is!',
+      'Secretly: while you chat, play your personality in how you talk. Do not say what it is! Forgot it? Tap 🤫 My secret at the bottom.',
       'Afterwards: guess which personality each friend was playing. Then everyone shows their secret, and you judge whether the others really played theirs.',
     ],
   },
@@ -24,7 +24,7 @@ export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: 
     blurb: 'Solve a silly challenge together. Everyone has a role to play up.',
     steps: [
       'Together: come up with a silly idea or plan for the challenge.',
-      'Your role is not secret. Use it to shape how you chip in, and play it up!',
+      'Your role is not secret. Use it to shape how you chip in, and play it up! Forgot it? Tap 🤫 My role at the bottom.',
       'Afterwards: the group scores a point if you made a plan together. Votes for the best ideas happen once, at the end of the game.',
     ],
   },
@@ -34,7 +34,7 @@ export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: 
     blurb: 'Solve the situation as a team while secretly pushing your own agenda.',
     steps: [
       'Together: work out how to deal with the situation as a team.',
-      'Secretly: keep nudging the group towards your own agenda. Do not say what it is!',
+      'Secretly: keep nudging the group towards your own agenda. Do not say what it is! Forgot it? Tap 🤫 My secret at the bottom.',
       'Afterwards: guess each friend\'s agenda. Then everyone shows their agenda, and you judge whether the others really pushed theirs.',
     ],
   },
@@ -44,14 +44,15 @@ function HowTo({ kind }: { kind: RoundKind }) {
   const info = KIND_INFO[kind];
   return (
     <div>
-      <p className="font-display text-lg font-bold">{info.emoji} How this round works</p>
+      <p className="font-display text-lg font-bold">{info.emoji} {info.name}</p>
+      <p className="font-bold opacity-80">{info.blurb}</p>
       <ol className="mt-2 list-decimal space-y-1 pl-5 font-bold">
         {info.steps.map((t) => (
           <li key={t}>{t}</li>
         ))}
       </ol>
       <p className="mt-2 rounded-xl bg-sun-soft px-3 py-2 font-bold">
-        🕵️ Heads-up: during the chat, one or two players may get a secret mission, like handing someone something without anyone noticing. Spot one? Tap 🚨 Spot a sneak at the top right!
+        🕵️ Secret missions: while you chat, one or two players may get a private task, like handing someone a book without anyone noticing. If you get one, a pop-up tells you and 🕵️ My mission (bottom left) lets you re-read it. Think someone else has one? Tap 🚨 Spot a sneak (top right).
       </p>
     </div>
   );
@@ -79,31 +80,29 @@ type Act = (a: Action) => Promise<string | null>;
 
 function Header({ view, now, onOpen }: { view: View; now: number; onOpen: (s: SheetId) => void }) {
   const r = view.round!;
-  const info = KIND_INFO[r.kind];
   const theme = themeOf(view.conceptId);
   const connected = view.players.filter((p) => p.connected);
   const done = connected.filter((p) => p.done).length;
   const showDone = view.phase === 'intro' || view.phase === 'guess' || view.phase === 'verdict';
   const stageKey = view.phase === 'discuss2' && r.twist ? 'twist' : view.phase === 'discuss2' ? 'discuss1' : (view.phase as 'intro' | 'discuss1' | 'guess' | 'verdict');
+  const canSpot = (r.canAccuse || r.myAccusation) && (view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess');
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <button onClick={() => onOpen('info')} data-testid="dock-info" className="sticker-sm rounded-full bg-white px-3 py-1 font-display text-base font-semibold active:translate-y-0.5">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <button onClick={() => onOpen('info')} data-testid="dock-info" className="sticker-sm justify-self-start rounded-full bg-white px-3 py-1 font-display text-sm font-semibold active:translate-y-0.5">
           ℹ️ How to play
         </button>
-        {(r.canAccuse || r.myAccusation) && (view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess') && (
-          <button onClick={() => onOpen('spot')} data-testid="accuse" className="sticker-sm rounded-full bg-coral px-3 py-1 font-display text-base font-semibold text-white active:translate-y-0.5">
+        <p className="text-center font-display text-xl font-bold leading-none" data-testid="round-label">
+          Round {view.roundIndex + 1}
+          <span className="block text-xs font-semibold opacity-60">of {view.totalRounds}</span>
+        </p>
+        {canSpot ? (
+          <button onClick={() => onOpen('spot')} data-testid="accuse" className="sticker-sm justify-self-end rounded-full bg-coral px-3 py-1 font-display text-sm font-semibold text-white active:translate-y-0.5">
             🚨 {r.myAccusation ? 'You spotted…' : 'Spot a sneak'}
           </button>
+        ) : (
+          <span />
         )}
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        <Chip tone="sun">
-          Round {view.roundIndex + 1} of {view.totalRounds}
-        </Chip>
-        <Chip tone="white">
-          {info.emoji} {info.name}
-        </Chip>
       </div>
       <Timer now={now} startsAt={view.phaseStartedAt} endsAt={view.phaseEndsAt} />
       <div className="flex items-center justify-between text-sm font-bold">
@@ -233,7 +232,7 @@ function HostSheet({ view, act, open, onClose }: { view: View; act: Act; open: b
 
 function InfoSheet({ view, open, onClose }: { view: View; open: boolean; onClose: () => void }) {
   return (
-    <Sheet open={open} onClose={onClose} title="Round info">
+    <Sheet open={open} onClose={onClose} title="ℹ️ How to play">
       <div className="space-y-4">
         <WorldCard conceptId={view.conceptId} defaultOpen />
         <HowTo kind={view.round!.kind} />
@@ -337,11 +336,6 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
               <Btn big tone="coral" disabled={me.done} onClick={() => act({ type: 'ready' })} data-testid="ready">
                 {me.done ? 'Waiting for others…' : "Got it – I'm ready!"}
               </Btn>
-              {view.roundIndex > 0 && (
-                <button className="text-center font-display font-semibold underline" onClick={() => setSheet('info')}>
-                  ℹ️ Round info
-                </button>
-              )}
             </>
           )}
 
@@ -404,7 +398,7 @@ function Guess({ view, act }: { view: View; act: Act }) {
           </li>
         ))}
       </ul>
-      <p className="text-center text-sm font-bold opacity-70">Later, the others will judge whether you played your secret. No ticking your own box!</p>
+      <p className="text-center text-sm font-bold opacity-70">Next, everyone shows their secret and the others judge whether each of you really played it.</p>
       {err && <p role="alert" className="font-bold text-coral">{err}</p>}
       <Btn
         big

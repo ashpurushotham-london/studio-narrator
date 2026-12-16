@@ -58,7 +58,7 @@ export function MissionPopup({ view, act }: { view: View; act: Act }) {
               <>
                 <p className="mt-3 rounded-2xl bg-white p-3 font-display text-2xl font-bold leading-snug" data-testid="mission-text">{m.text}</p>
                 <p className="mt-2 text-sm font-bold">
-                  Do it without anyone noticing. At the end of the round the target will be asked whether it happened. If another player spots you first, they score instead.
+                  Do it without anyone noticing. You can re-read it any time with 🕵️ My mission (bottom left). At the end of the round the target is asked whether it happened. You score if nobody caught you; if another player spots you first, they score instead.
                 </p>
                 <div className="mt-5 space-y-2">
                   <Btn tone="teal" className="w-full" onClick={() => setOpen(false)} data-testid="mission-accept">
@@ -118,7 +118,7 @@ export function AccuseSheet({ view, act, open, onClose }: { view: View; act: Act
         </p>
       ) : (
         <>
-          <p className="mb-3 font-medium opacity-80">Someone may have a secret mission. You get one accusation per round, so be sure.</p>
+          <p className="mb-3 font-medium opacity-80">Someone may have a secret mission, such as quietly handing another player something. Pick who you suspect. You get one go per round, so be sure.</p>
           <div className="grid grid-cols-3 gap-2">
             {others.map((p) => (
               <button

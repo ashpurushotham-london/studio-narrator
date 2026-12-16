@@ -1,7 +1,11 @@
 [build]
-  # Builds the Studio Narrator app, then the SPLURT game, which is served at /splurt/
-  command = "npm run build && npm run build:splurt"
+  # Builds the Studio Narrator app, then the SPLURT games (/splurt/) and Chaos Club (/chaos/)
+  command = "npm run build && npm run build:splurt && npm run build:chaos"
   publish = "dist"
+
+[functions]
+  # Chaos Club's multiplayer API (served at /api/chaos, rooms stored in Netlify Blobs)
+  directory = "netlify/functions"
 
 [[redirects]]
   from = "/splurt"
@@ -11,6 +15,21 @@
 [[redirects]]
   from = "/splurt/*"
   to = "/splurt/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/api/chaos"
+  to = "/.netlify/functions/chaos"
+  status = 200
+
+[[redirects]]
+  from = "/chaos"
+  to = "/chaos/"
+  status = 301
+
+[[redirects]]
+  from = "/chaos/*"
+  to = "/chaos/index.html"
   status = 200
 
 [[redirects]]

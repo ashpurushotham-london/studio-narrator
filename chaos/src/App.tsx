@@ -9,6 +9,7 @@ import { Final } from './screens/Final';
 import { Awards } from './screens/Awards';
 import { Screen } from './ui';
 import { useUpdateCheck } from './useUpdate';
+import { ThemeRoot } from './theme';
 
 function Game({ session, onLeave }: { session: Session; onLeave: () => void }) {
   const { view, offline, act, serverNow } = useGame(session, onLeave);
@@ -20,13 +21,15 @@ function Game({ session, onLeave }: { session: Session; onLeave: () => void }) {
   };
   if (!view) {
     return (
+      <ThemeRoot conceptId={null}>
       <Screen>
         <p className="mt-20 text-center font-display text-3xl font-bold">Getting the chaos ready…</p>
       </Screen>
+      </ThemeRoot>
     );
   }
   return (
-    <>
+    <ThemeRoot conceptId={view.conceptId}>
       {offline && (
         <div role="status" className="sticky top-0 z-30 bg-coral px-3 py-1 text-center text-sm font-bold text-white">
           Connection wobbly… trying to reconnect
@@ -39,7 +42,7 @@ function Game({ session, onLeave }: { session: Session; onLeave: () => void }) {
       {view.phase === 'awards' && <Awards view={view} act={act} now={now} />}
       {view.phase === 'reveal' && view.round?.result && <Reveal view={view} act={act} />}
       {view.phase === 'final' && <Final view={view} act={act} onLeave={leave} />}
-    </>
+    </ThemeRoot>
   );
 }
 
@@ -51,7 +54,7 @@ export function App() {
     document.title = 'Chaos Club';
   }, []);
 
-  if (!session) return <Home initialCode={code} onEnter={setSession} />;
+  if (!session) return <ThemeRoot conceptId={null}><Home initialCode={code} onEnter={setSession} /></ThemeRoot>;
   return (
     <Game
       session={session}

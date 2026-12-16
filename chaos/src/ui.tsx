@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { AVATARS } from './shared/types';
 
@@ -84,6 +84,57 @@ export function Pop({ children, className = '' }: { children: ReactNode; classNa
   );
 }
 
-export function Screen({ children }: { children: ReactNode }) {
-  return <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 pb-8 pt-5">{children}</main>;
+export function Screen({ children, dock }: { children: ReactNode; dock?: boolean | 'tall' }) {
+  return <main className={`relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 pt-5 ${dock === 'tall' ? 'pb-64' : dock ? 'pb-44' : 'pb-8'}`}>{children}</main>;
+}
+
+/** Bottom sheet: tucks secondary content away until it is needed. */
+export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title?: string; children: ReactNode }) {
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="fixed inset-0 z-40 flex items-end justify-center bg-ink/50"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ y: 420 }}
+            animate={{ y: 0 }}
+            exit={{ y: 420 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+            className="sticker max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-cream p-4 pb-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-display text-2xl font-bold">{title}</h3>
+              <button onClick={onClose} aria-label="Close" className="sticker-sm rounded-full bg-white px-3 py-1 font-display text-lg font-bold">
+                ✕
+              </button>
+            </div>
+            {children}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/** Slim bottom bar for the few things you may need while talking. */
+export function Dock({ children }: { children: ReactNode }) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t-[3px] border-ink bg-sun-soft">
+      <div className="mx-auto flex max-w-md flex-col gap-2 px-4 pb-4 pt-3">{children}</div>
+    </div>
+  );
+}
+
+export function DockBtn({ children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button {...rest} className="sticker-sm flex-1 rounded-2xl bg-white px-1 py-2 font-display text-base font-semibold active:translate-y-0.5">
+      {children}
+    </button>
+  );
 }

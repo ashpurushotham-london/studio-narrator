@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 export interface Theme {
   id: string;
   place: string;
+  sub: string; // what the world is, shown under the place name
+  tint: 'teal' | 'sun' | 'coral';
   emoji: string;
   scatter: string[];
   stages: Record<'intro' | 'discuss1' | 'twist' | 'guess' | 'verdict', string>;
@@ -13,6 +15,8 @@ export const THEMES: Record<string, Theme> = {
   town: {
     id: 'town',
     place: 'Wobbleford',
+    sub: 'the weird town',
+    tint: 'teal',
     emoji: '🏘️',
     scatter: ['🧜‍♀️', '🕰️', '🐸', '🍄', '🌙', '🧀', '🦆', '🎪', '🍪', '👻', '🦔', '🫧'],
     stages: {
@@ -26,6 +30,8 @@ export const THEMES: Record<string, Theme> = {
   office: {
     id: 'office',
     place: 'Bumble & Pip Ltd',
+    sub: 'the chaotic office',
+    tint: 'sun',
     emoji: '🏢',
     scatter: ['📎', '☕', '🖨️', '📊', '🗂️', '🪴', '📌', '💼', '🖇️', '📆', '🗑️', '✏️'],
     stages: {
@@ -39,6 +45,8 @@ export const THEMES: Record<string, Theme> = {
   holiday: {
     id: 'holiday',
     place: 'Holiday Havoc',
+    sub: 'the holiday gone wrong',
+    tint: 'coral',
     emoji: '🏖️',
     scatter: ['🌴', '🍹', '🕶️', '🧳', '🐚', '☀️', '🏄', '🍦', '🦀', '⛵', '🍉', '🛟'],
     stages: {

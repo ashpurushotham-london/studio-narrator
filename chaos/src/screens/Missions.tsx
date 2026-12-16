@@ -36,35 +36,35 @@ export function MissionPopup({ view, act }: { view: View; act: Act }) {
       {open && m.status === 'new' && (
         <motion.div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
           <motion.div
-            initial={{ scale: 0.92, y: 12 }}
-            animate={{ scale: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-            className="w-full max-w-sm rounded-3xl bg-cream p-6 text-center shadow-2xl"
+            initial={{ scale: 0.7, rotate: -4 }}
+            animate={{ scale: 1, rotate: 0 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 15 }}
+            className="sticker w-full max-w-sm rounded-3xl bg-sun p-5 text-center"
             data-testid="mission-popup"
           >
-            <p className="eyebrow">Confidential</p>
-            <h3 className="mt-1 font-display text-3xl font-semibold">Secret mission</h3>
+            <p className="text-5xl">🕵️</p>
+            <h3 className="font-display text-3xl font-bold">Secret mission!</h3>
             {!shown ? (
               <>
-                <p className="mt-2 font-medium opacity-80">Check that nobody is looking, then reveal it.</p>
+                <p className="mt-2 font-bold">Check nobody is looking, then reveal it.</p>
                 <Btn big className="mt-5 w-full" onClick={() => setShown(true)} data-testid="mission-reveal">
                   Show my mission
                 </Btn>
-                <button className="mt-3 text-sm font-semibold underline opacity-70" onClick={() => setOpen(false)}>
+                <button className="mt-3 font-bold underline" onClick={() => setOpen(false)}>
                   Later
                 </button>
               </>
             ) : (
               <>
-                <p className="mt-4 rounded-2xl bg-sun-soft p-4 font-display text-xl font-semibold leading-snug" data-testid="mission-text">{m.text}</p>
-                <p className="mt-3 text-sm font-medium opacity-75">
+                <p className="mt-3 rounded-2xl bg-white p-3 font-display text-2xl font-bold leading-snug" data-testid="mission-text">{m.text}</p>
+                <p className="mt-2 text-sm font-bold">
                   Do it without anyone noticing. At the end of the round the target will be asked whether it happened. If another player spots you first, they score instead.
                 </p>
                 <div className="mt-5 space-y-2">
                   <Btn tone="teal" className="w-full" onClick={() => setOpen(false)} data-testid="mission-accept">
-                    On it
+                    On it! 🤫
                   </Btn>
-                  <button className="text-sm font-semibold underline opacity-70" onClick={skip} data-testid="mission-skip">
+                  <button className="font-bold underline" onClick={skip} data-testid="mission-skip">
                     Skip, I can't do this one
                   </button>
                 </div>
@@ -82,10 +82,10 @@ export function MissionSheet({ view, act, open, onClose }: { view: View; act: Ac
   const m = view.round?.mission;
   if (!m) return null;
   return (
-    <Sheet open={open} onClose={onClose} title="Your secret mission">
+    <Sheet open={open} onClose={onClose} title="🕵️ Your secret mission">
       {m.status === 'new' ? (
         <>
-          <p className="rounded-2xl bg-sun-soft p-4 font-display text-xl font-semibold leading-snug" data-testid="mission-sheet-text">{m.text}</p>
+          <p className="rounded-2xl bg-white p-3 font-display text-xl font-bold leading-snug" data-testid="mission-sheet-text">{m.text}</p>
           <Btn
             tone="white"
             className="mt-4 w-full"
@@ -98,7 +98,7 @@ export function MissionSheet({ view, act, open, onClose }: { view: View; act: Ac
           </Btn>
         </>
       ) : (
-        <p className="font-medium">Skipped. Nothing to do, enjoy the chat.</p>
+        <p className="font-bold">Skipped. Nothing to do, enjoy the chat.</p>
       )}
     </Sheet>
   );
@@ -111,7 +111,7 @@ export function AccuseSheet({ view, act, open, onClose }: { view: View; act: Act
   const others = view.players.filter((p) => p.id !== view.youId);
   const accused = view.players.find((p) => p.id === r.myAccusation);
   return (
-    <Sheet open={open} onClose={onClose} title="Spotted something?">
+    <Sheet open={open} onClose={onClose} title="🚨 Spotted something?">
       {accused ? (
         <p className="font-medium">
           You suspect <b>{accused.name}</b> of a secret mission. If you are right, you score at the end of the round.

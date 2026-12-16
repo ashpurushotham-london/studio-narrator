@@ -29,18 +29,18 @@ export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (
     <Screen>
       <div className="mt-6 text-center">
         <motion.div
-          initial={{ y: 10, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.4 }}
+          initial={{ rotate: -8, scale: 0.7, opacity: 0 }}
+          animate={{ rotate: -3, scale: 1, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 14 }}
           className="inline-block"
         >
-          <h1 className="font-display text-6xl font-semibold leading-none tracking-tight">
-            Chaos
+          <h1 className="font-display text-6xl font-bold leading-none tracking-tight">
+            <span className="text-coral">CHAOS</span>
             <br />
-            <span className="italic text-coral">Club</span>
+            <span className="sticker -rotate-2 mt-1 inline-block rounded-2xl bg-sun px-4 py-1">CLUB</span>
           </h1>
         </motion.div>
-        <p className="mx-auto mt-5 max-w-xs text-base font-medium opacity-75">Secret personalities and silly situations for 2 to 10 friends, one phone each.</p>
+        <p className="mt-5 text-lg font-bold">Secret personalities. Silly situations. 2 to 10 friends, one phone each.</p>
       </div>
 
       <Card className="mt-2 space-y-3">
@@ -91,7 +91,7 @@ export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (
       </Card>
 
       <p className="text-center text-sm font-bold opacity-70">
-        One game per session. Everyone needs a phone and a browser.
+        One game per session. Everyone just needs a phone and a browser.
       </p>
     </Screen>
   );

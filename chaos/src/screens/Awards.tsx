@@ -21,7 +21,8 @@ export function Awards({ view, act, now }: { view: View; act: Act; now: number }
   return (
     <Screen>
       <div className="space-y-2 text-center">
-                <h2 className="font-display text-4xl font-bold leading-tight">Awards night</h2>
+        <p className="text-5xl">🏆</p>
+        <h2 className="font-display text-4xl font-bold leading-tight">Awards night!</h2>
         <p className="font-bold">Think back over the whole game. Each award is voted on once. Winners get +2 points.</p>
       </div>
       <Timer now={now} startsAt={view.phaseStartedAt} endsAt={view.phaseEndsAt} />
@@ -64,7 +65,7 @@ export function Awards({ view, act, now }: { view: View; act: Act; now: number }
                     >
                       <Avatar i={p.avatar} size={40} />
                       <span className="flex-1 truncate font-display text-xl font-bold">{p.name}</span>
-                      <span className="text-2xl">{on ? '✓' : ''}</span>
+                      <span className="text-2xl">{on ? '🏆' : ''}</span>
                     </button>
                   </li>
                 );
@@ -85,13 +86,13 @@ export function Awards({ view, act, now }: { view: View; act: Act; now: number }
           </Btn>
         ) : (
           <Btn tone={me.done ? 'teal' : 'coral'} onClick={async () => setErr((await act({ type: 'awardVotes', votes })) ?? '')} data-testid="submit-awards">
-            {me.done ? 'Locked in' : 'Lock in votes'}
+            {me.done ? '✔ Locked in' : 'Lock in votes'}
           </Btn>
         )}
       </div>
       {view.youId === view.hostId && (
         <Btn tone="sun" className="!text-base" onClick={() => act({ type: 'next' })} data-testid="skip-awards">
-          Skip to the results
+          Skip to the results ➜
         </Btn>
       )}
     </Screen>

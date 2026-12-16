@@ -6,6 +6,7 @@ import { CONCEPTS } from '../shared/content';
 import { MAX_PLAYERS, MIN_PLAYERS, type Action, type View } from '../shared/types';
 import { joinUrl, playedConcepts } from '../net';
 import { Avatar, Btn, Card, Chip, Screen } from '../ui';
+import { WorldCard } from './Play';
 
 export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => Promise<string | null>; onLeave: () => void }) {
   const isHost = view.youId === view.hostId;
@@ -113,6 +114,11 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
             );
           })}
         </div>
+        {view.conceptId && (
+          <div className="mt-3">
+            <WorldCard conceptId={view.conceptId} defaultOpen />
+          </div>
+        )}
       </Card>
 
       {isHost && (

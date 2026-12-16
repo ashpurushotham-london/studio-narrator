@@ -38,6 +38,7 @@ export interface Assignment {
   id: string;
   title: string;
   how: string;
+  example: string;
 }
 
 export interface RoundResult {
@@ -53,6 +54,8 @@ export interface Round {
   promptId: string;
   prompt: string;
   twist: string;
+  example: string;
+  twistNote: string;
   assignments: Record<string, Assignment>;
   ready: Record<string, boolean>;
   guesses: Record<string, Record<string, string>>;
@@ -121,8 +124,10 @@ export interface ViewRound {
   kind: RoundKind;
   prompt: string;
   twist: string | null; // null until it has been revealed
-  mine: { title: string; how: string };
-  options: { id: string; title: string }[]; // guessable secrets (not your own)
+  twistNote: string | null;
+  example: string; // a sample answer for the prompt
+  mine: { title: string; how: string; example: string };
+  options: { id: string; title: string; how: string }[]; // guessable secrets (not your own)
   categories: { id: string; label: string }[];
   myGuesses: Record<string, string>;
   mySelfCheck: boolean | null;

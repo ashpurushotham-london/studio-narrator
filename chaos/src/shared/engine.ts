@@ -185,13 +185,15 @@ function startRound(room: Room, now: number, rng: Rng) {
   const assignments: Round['assignments'] = {};
   room.players.forEach((p, i) => {
     const c = deck[i % deck.length];
-    assignments[p.id] = { id: c.id, title: c.title, how: c.how };
+    assignments[p.id] = { id: c.id, title: c.title, how: c.how, example: c.example ?? '' };
   });
   const round: Round = {
     kind,
     promptId: prompt.id,
     prompt: prompt.prompt,
     twist: prompt.twist,
+    example: prompt.example ?? '',
+    twistNote: prompt.twistNote ?? '',
     assignments,
     ready: {},
     guesses: {},
@@ -473,6 +475,8 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
       r.promptId = prompt.id;
       r.prompt = prompt.prompt;
       r.twist = prompt.twist;
+      r.example = prompt.example ?? '';
+      r.twistNote = prompt.twistNote ?? '';
       room.used.push(prompt.id);
       bump(room, now);
       return { ok: true };
@@ -548,19 +552,21 @@ export function viewFor(room: Room, playerId: string, now: number): View {
   const revealed = room.phase === 'reveal' || room.phase === 'final';
   let round: ViewRound | null = null;
   if (r && room.phase !== 'lobby') {
-    const mine = r.assignments[playerId] ?? { title: '', how: '' };
+    const mine = r.assignments[playerId] ?? { title: '', how: '', example: '' };
     const twistShown = room.phase !== 'intro' && room.phase !== 'discuss1';
     round = {
       kind: r.kind,
       prompt: r.prompt,
       twist: twistShown ? r.twist : null,
-      mine: { title: mine.title, how: mine.how },
+      twistNote: twistShown ? r.twistNote : null,
+      example: r.example,
+      mine: { title: mine.title, how: mine.how, example: mine.example },
       options:
         room.phase === 'guess'
           ? shuffleStable(
               Object.entries(r.assignments)
                 .filter(([pid]) => pid !== playerId)
-                .map(([, a]) => ({ id: a.id, title: a.title })),
+                .map(([, a]) => ({ id: a.id, title: a.title, how: a.how })),
               room.code + r.promptId,
             )
           : [],

@@ -6,13 +6,14 @@ import { Lobby } from './screens/Lobby';
 import { Play } from './screens/Play';
 import { Reveal } from './screens/Reveal';
 import { Final } from './screens/Final';
+import { Awards } from './screens/Awards';
 import { Screen } from './ui';
 import { useUpdateCheck } from './useUpdate';
 
 function Game({ session, onLeave }: { session: Session; onLeave: () => void }) {
   const { view, offline, act, serverNow } = useGame(session, onLeave);
   const now = useNow(serverNow);
-  useUpdateCheck(view?.phase === 'guess' || view?.phase === 'vote'); // never reload mid-answer
+  useUpdateCheck(view?.phase === 'guess' || view?.phase === 'verdict' || view?.phase === 'awards'); // never reload mid-answer
   const leave = () => {
     clearSession();
     onLeave();
@@ -32,9 +33,10 @@ function Game({ session, onLeave }: { session: Session; onLeave: () => void }) {
         </div>
       )}
       {view.phase === 'lobby' && <Lobby view={view} act={act} onLeave={leave} />}
-      {(view.phase === 'intro' || view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess' || view.phase === 'vote' || view.phase === 'verdict') && (
+      {(view.phase === 'intro' || view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess' || view.phase === 'verdict') && (
         <Play view={view} act={act} now={now} onLeave={leave} />
       )}
+      {view.phase === 'awards' && <Awards view={view} act={act} now={now} />}
       {view.phase === 'reveal' && view.round?.result && <Reveal view={view} act={act} />}
       {view.phase === 'final' && <Final view={view} act={act} onLeave={leave} />}
     </>

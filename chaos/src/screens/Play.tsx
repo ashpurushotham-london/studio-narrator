@@ -14,7 +14,7 @@ export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: 
     steps: [
       'Together: chat about the topic until the group agrees on an answer. Any silly answer counts.',
       'Secretly: while you chat, play your personality in how you talk. Do not say what it is!',
-      'Afterwards: guess which personality each friend was playing and vote for the funniest moment. Then everyone shows their secret, and you judge whether the others really played theirs.',
+      'Afterwards: guess which personality each friend was playing. Then everyone shows their secret, and you judge whether the others really played theirs.',
     ],
   },
   scenario: {
@@ -24,7 +24,7 @@ export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: 
     steps: [
       'Together: come up with a silly idea or plan for the challenge.',
       'Your role is not secret. Use it to shape how you chip in, and play it up!',
-      'Afterwards: vote for the funniest, most creative and best ideas.',
+      'Afterwards: the group scores a point if you made a plan together. Votes for the best ideas happen once, at the end of the game.',
     ],
   },
   hybrid: {
@@ -34,7 +34,7 @@ export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: 
     steps: [
       'Together: work out how to deal with the situation as a team.',
       'Secretly: keep nudging the group towards your own agenda. Do not say what it is!',
-      'Afterwards: guess each friend\'s agenda and vote. Then everyone shows their agenda, and you judge whether the others really pushed theirs.',
+      'Afterwards: guess each friend\'s agenda. Then everyone shows their agenda, and you judge whether the others really pushed theirs.',
     ],
   },
 };
@@ -83,7 +83,7 @@ function Header({ view, now }: { view: View; now: number }) {
   const info = KIND_INFO[r.kind];
   const connected = view.players.filter((p) => p.connected);
   const done = connected.filter((p) => p.done).length;
-  const showDone = view.phase === 'intro' || view.phase === 'guess' || view.phase === 'vote' || view.phase === 'verdict';
+  const showDone = view.phase === 'intro' || view.phase === 'guess' || view.phase === 'verdict';
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -195,7 +195,7 @@ function HostBar({ view, act, skipLabel }: { view: View; act: Act; skipLabel: st
   if (view.youId !== view.hostId) return null;
   const r = view.round!;
   const canSwap = view.phase === 'intro' || view.phase === 'discuss1';
-  const canPlan = r.kind !== 'secret' && (view.phase === 'discuss2' || view.phase === 'guess' || view.phase === 'vote');
+  const canPlan = r.kind !== 'secret' && (view.phase === 'discuss2' || view.phase === 'guess' || view.phase === 'verdict');
   return (
     <div className="sticker-sm space-y-2 rounded-2xl bg-white p-3">
       <p className="font-display text-sm font-semibold uppercase tracking-wider opacity-70">👑 Host controls</p>
@@ -205,7 +205,7 @@ function HostBar({ view, act, skipLabel }: { view: View; act: Act; skipLabel: st
             🔄 Swap prompt
           </Btn>
         )}
-        {view.phase !== 'guess' && view.phase !== 'vote' && (
+        {view.phase !== 'guess' && view.phase !== 'verdict' && (
           <Btn tone={view.settings.easy ? 'teal' : 'white'} className="!px-3 !py-1.5 !text-base" onClick={() => act({ type: 'setSettings', easy: !view.settings.easy })} data-testid="easy-toggle">
             {view.settings.easy ? '💡 Easy mode: on' : '💡 Easy mode: off'}
           </Btn>
@@ -265,25 +265,20 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
               <SecretPeek view={view} label={r.kind === 'scenario' ? 'Your role' : 'Your secret'} />
               <HowTo kind={r.kind} defaultOpen={false} />
               <WorldCard conceptId={view.conceptId} defaultOpen={false} />
-              <HostBar view={view} act={act} skipLabel={view.phase === 'discuss1' ? 'Reveal the twist ➜' : r.kind === 'scenario' ? 'Go to voting ➜' : 'Start guessing ➜'} />
+              <HostBar view={view} act={act} skipLabel={view.phase === 'discuss1' ? 'Reveal the twist ➜' : r.kind === 'scenario' ? 'Finish the round ➜' : 'Start guessing ➜'} />
             </>
           )}
 
-          {(view.phase === 'guess' || view.phase === 'vote') && (
+          {view.phase === 'guess' && (
             <>
               <MissionPanel view={view} act={act} />
               <AccuseCard view={view} act={act} />
             </>
           )}
           {view.phase === 'guess' && <Guess view={view} act={act} />}
-          {view.phase === 'vote' && <Vote view={view} act={act} />}
           {view.phase === 'verdict' && <Verdict view={view} act={act} />}
-          {(view.phase === 'guess' || view.phase === 'vote' || view.phase === 'verdict') && (
-            <HostBar
-              view={view}
-              act={act}
-              skipLabel={view.phase === 'guess' ? 'Skip to voting ➜' : view.phase === 'vote' ? 'Show the secrets ➜' : 'Show results ➜'}
-            />
+          {(view.phase === 'guess' || view.phase === 'verdict') && (
+            <HostBar view={view} act={act} skipLabel={view.phase === 'guess' ? 'Show the secrets ➜' : 'Show results ➜'} />
           )}
         </motion.div>
       </AnimatePresence>
@@ -310,6 +305,7 @@ function Guess({ view, act }: { view: View; act: Act }) {
         <p className="font-display text-2xl font-bold">🔍 Who is secretly who?</p>
         <p className="font-bold">Match each player to their secret. +1 for every right guess!</p>
       </Card>
+      {others.length === 0 && <p className="sticker-sm rounded-2xl bg-white p-3 font-bold">Solo preview: there is nobody to guess. With friends, you would match each of them to a secret here.</p>}
       <ul className="space-y-2">
         {others.map((p) => (
           <li key={p.id}>
@@ -398,48 +394,6 @@ function Guess({ view, act }: { view: View; act: Act }) {
           </motion.div>
         )}
       </AnimatePresence>
-    </>
-  );
-}
-
-function Vote({ view, act }: { view: View; act: Act }) {
-  const r = view.round!;
-  const others = view.players.filter((p) => p.id !== view.youId);
-  const [votes, setVotes] = useState<Record<string, string>>(r.myVotes);
-  const [err, setErr] = useState('');
-  const me = view.players.find((p) => p.id === view.youId)!;
-  return (
-    <>
-      <Card tone="coral">
-        <p className="font-display text-2xl font-bold">🗳️ Time to vote!</p>
-        <p className="font-bold">Winners earn +1 point. You can't vote for yourself.</p>
-      </Card>
-      {r.categories.map((cat) => (
-        <Card key={cat.id}>
-          <h3 className="font-display text-xl font-bold">{cat.label}</h3>
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            {others.map((p) => {
-              const on = votes[cat.id] === p.id;
-              return (
-                <button
-                  key={p.id}
-                  aria-pressed={on}
-                  data-testid={`vote-${cat.id}-${p.name}`}
-                  onClick={() => setVotes({ ...votes, [cat.id]: p.id })}
-                  className={`sticker-sm flex flex-col items-center gap-1 rounded-2xl p-2 transition active:scale-95 ${on ? 'bg-sun' : 'bg-cream'}`}
-                >
-                  <Avatar i={p.avatar} size={40} />
-                  <span className="w-full truncate text-center text-sm font-bold">{p.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-      ))}
-      {err && <p role="alert" className="font-bold text-coral">{err}</p>}
-      <Btn big tone={me.done ? 'teal' : 'coral'} onClick={async () => setErr((await act({ type: 'votes', votes })) ?? '')} data-testid="submit-votes">
-        {me.done ? '✔ Votes in (tap to update)' : 'Lock in my votes'}
-      </Btn>
     </>
   );
 }

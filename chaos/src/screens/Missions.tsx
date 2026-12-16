@@ -26,8 +26,8 @@ export function MissionPanel({ view, act }: { view: View; act: Act }) {
   }, [arrived]);
 
   if (!m) return null;
-  const answer = async (status: 'done' | 'skipped') => {
-    await act({ type: 'mission', status });
+  const skip = async () => {
+    await act({ type: 'mission', status: 'skipped' });
     setOpen(false);
     setShown(false);
     setPeek(false);
@@ -60,15 +60,14 @@ export function MissionPanel({ view, act }: { view: View; act: Act }) {
               ) : (
                 <>
                   <p className="font-display mt-3 rounded-2xl bg-white p-3 text-2xl font-bold leading-snug" data-testid="mission-text">{m.text}</p>
-                  <p className="mt-2 text-sm font-bold">Do it without anyone noticing. If another player spots you, they score instead.</p>
+                  <p className="mt-2 text-sm font-bold">
+                    Do it without anyone noticing. At the end of the round, {`they'll`} be asked whether it happened. If another player spots you first, they score instead.
+                  </p>
                   <div className="mt-4 space-y-2">
-                    <Btn tone="teal" className="w-full" onClick={() => answer('done')} data-testid="mission-done">
-                      ✅ I did it
+                    <Btn tone="teal" className="w-full" onClick={() => setOpen(false)} data-testid="mission-accept">
+                      On it! 🤫
                     </Btn>
-                    <Btn tone="white" className="w-full" onClick={() => setOpen(false)}>
-                      Not yet, I'm on it
-                    </Btn>
-                    <button className="font-bold underline" onClick={() => answer('skipped')} data-testid="mission-skip">
+                    <button className="font-bold underline" onClick={skip} data-testid="mission-skip">
                       Skip, I can't do this one
                     </button>
                   </div>
@@ -82,7 +81,6 @@ export function MissionPanel({ view, act }: { view: View; act: Act }) {
       <Card tone="sun">
         <div className="flex items-center justify-between gap-2">
           <p className="font-display text-xl font-bold">🕵️ Your secret mission</p>
-          {m.status === 'done' && <span className="font-display font-bold">✅ Done</span>}
           {m.status === 'skipped' && <span className="font-display font-bold opacity-70">Skipped</span>}
         </div>
         {m.status === 'new' ? (
@@ -91,10 +89,7 @@ export function MissionPanel({ view, act }: { view: View; act: Act }) {
               <>
                 <p className="mt-1 font-bold">{m.text}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <Btn tone="teal" className="!px-3 !py-1.5 !text-base" onClick={() => answer('done')}>
-                    ✅ I did it
-                  </Btn>
-                  <Btn tone="white" className="!px-3 !py-1.5 !text-base" onClick={() => answer('skipped')}>
+                  <Btn tone="white" className="!px-3 !py-1.5 !text-base" onClick={skip}>
                     Skip it
                   </Btn>
                   <Btn tone="white" className="!px-3 !py-1.5 !text-base" onClick={() => setPeek(false)}>
@@ -109,7 +104,7 @@ export function MissionPanel({ view, act }: { view: View; act: Act }) {
             )}
           </>
         ) : (
-          <p className="mt-1 font-bold">{m.status === 'done' ? 'Now act completely natural. 😇' : 'No problem, enjoy the chat!'}</p>
+          <p className="mt-1 font-bold">No problem, enjoy the chat!</p>
         )}
       </Card>
     </>

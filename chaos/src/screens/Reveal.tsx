@@ -78,25 +78,11 @@ export function Reveal({ view, act }: { view: View; act: (a: Action) => Promise<
         </Card>
       )}
 
-      <Card tone="sun">
-        <h3 className="font-display text-xl font-bold">🏆 Vote winners</h3>
-        <ul className="mt-2 space-y-1">
-          {r.categories.map((c) => {
-            const w = res.winners[c.id] ?? [];
-            return (
-              <li key={c.id} className="flex items-center justify-between gap-2 font-bold">
-                <span>{c.label}</span>
-                <span className="font-display text-lg font-semibold">
-                  {w.length ? w.map((id) => byId[id]?.name).join(' & ') : '—'}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-        {r.kind !== 'secret' && (
-          <p className="mt-2 font-bold">{res.plan ? '📋 The group made a plan! Everyone celebrates.' : '📋 No plan this time. Chaos reigns!'}</p>
-        )}
-      </Card>
+      {r.kind !== 'secret' && (
+        <Card tone="sun">
+          <p className="font-bold">{res.plan ? '📋 The group made a plan! Everyone celebrates.' : '📋 No plan this time. Chaos reigns!'}</p>
+        </Card>
+      )}
 
       <Card>
         <h3 className="font-display text-xl font-bold">Scoreboard</h3>

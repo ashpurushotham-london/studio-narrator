@@ -65,15 +65,11 @@ export const AGENDAS: Card[] = [
   { id: 'quiet', title: 'Quiet Expert', how: 'Say very little, then deliver one confident verdict.' },
 ];
 
-export const SECRET_CATEGORIES = [{ id: 'funny', label: 'Funniest moment' }];
-export const SCENARIO_CATEGORIES = [
-  { id: 'funny', label: 'Funniest idea' },
+/** Voted on once, at the end of the game ("awards night"). */
+export const AWARD_CATEGORIES = [
+  { id: 'funny', label: 'Funniest moment of the game' },
   { id: 'creative', label: 'Most creative idea' },
-  { id: 'twist', label: 'Best answer to the twist' },
-];
-export const HYBRID_CATEGORIES = [
-  { id: 'funny', label: 'Funniest moment' },
-  { id: 'creative', label: 'Most creative idea' },
+  { id: 'twist', label: 'Best at rolling with the twists' },
 ];
 
 // The three concepts ---------------------------------------------------------

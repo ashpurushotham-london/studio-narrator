@@ -87,6 +87,11 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
           ))}
         </ul>
         {need > 0 && <p className="mt-3 text-center font-bold">Waiting for {need} more player{need === 1 ? '' : 's'}…</p>}
+        {view.players.length === 1 && (
+          <p className="mt-3 rounded-xl bg-sun-soft px-3 py-2 text-center text-sm font-bold">
+            Solo preview: you can start alone to look around. Guessing, judging, missions and awards need friends.
+          </p>
+        )}
       </Card>
 
       <Card tone="teal">

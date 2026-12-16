@@ -83,6 +83,22 @@ export function Final({ view, act, onLeave }: { view: View; act: (a: Action) => 
         </Card>
       )}
 
+      {view.awardResult && (
+        <Card>
+          <h3 className="font-display text-2xl font-bold">🏆 Awards night</h3>
+          <ul className="mt-2 space-y-2">
+            {view.awardResult.categories.map((c) => (
+              <li key={c.id} className="sticker-sm rounded-2xl bg-cream p-3">
+                <p className="font-display text-base font-semibold opacity-80">{c.label}</p>
+                <p className="font-display text-xl font-bold" data-testid={`award-winner-${c.id}`}>
+                  {c.winners.length ? c.winners.map((id) => byId[id]?.name).join(' & ') + '  (+2)' : 'No votes'}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card tone="teal" className="text-center">
         <p className="font-display text-xl font-bold">📋 Group plans made: {view.groupPlans}</p>
       </Card>

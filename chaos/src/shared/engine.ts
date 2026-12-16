@@ -1,11 +1,9 @@
 import {
   AGENDAS,
   CONCEPTS,
-  HYBRID_CATEGORIES,
+  AWARD_CATEGORIES,
   MISSIONS,
   ROLES,
-  SCENARIO_CATEGORIES,
-  SECRET_CATEGORIES,
   getConcept,
   ideasFor,
   type Card,
@@ -16,6 +14,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   type Action,
+  type AwardResult,
   type ResultMission,
   type Award,
   type Pace,
@@ -35,10 +34,10 @@ export type Rng = () => number;
 export const CONNECTED_MS = 25_000;
 export const TOUCH_MS = 8_000;
 
-export const PACES: Record<Pace, { label: string; blurb: string; secs: Record<'intro' | 'discuss1' | 'discuss2' | 'guess' | 'vote' | 'verdict', number> }> = {
-  quick: { label: 'Quick', blurb: '~8 min', secs: { intro: 90, discuss1: 120, discuss2: 90, guess: 75, vote: 45, verdict: 75 } },
-  standard: { label: 'Standard', blurb: '~12 min', secs: { intro: 150, discuss1: 180, discuss2: 120, guess: 120, vote: 75, verdict: 100 } },
-  chatty: { label: 'Chatty', blurb: '~18 min', secs: { intro: 210, discuss1: 300, discuss2: 180, guess: 150, vote: 90, verdict: 130 } },
+export const PACES: Record<Pace, { label: string; blurb: string; secs: Record<'intro' | 'discuss1' | 'discuss2' | 'guess' | 'verdict' | 'awards', number> }> = {
+  quick: { label: 'Quick', blurb: '~8 min', secs: { intro: 90, discuss1: 120, discuss2: 90, guess: 75, verdict: 75, awards: 45 } },
+  standard: { label: 'Standard', blurb: '~12 min', secs: { intro: 150, discuss1: 180, discuss2: 120, guess: 120, verdict: 100, awards: 60 } },
+  chatty: { label: 'Chatty', blurb: '~18 min', secs: { intro: 210, discuss1: 300, discuss2: 180, guess: 150, verdict: 130, awards: 90 } },
 };
 
 // ---------- helpers ----------
@@ -68,10 +67,6 @@ function bump(room: Room, now: number) {
   room.updatedAt = now;
 }
 
-export function categoriesFor(kind: RoundKind) {
-  return kind === 'secret' ? SECRET_CATEGORIES : kind === 'scenario' ? SCENARIO_CATEGORIES : HYBRID_CATEGORIES;
-}
-
 export function kindsFor(rounds: 2 | 3): RoundKind[] {
   return rounds === 3 ? ['secret', 'scenario', 'hybrid'] : ['secret', 'hybrid'];
 }
@@ -99,6 +94,9 @@ export function newRoom(code: string, hostName: string, now: number, rng: Rng): 
     rounds: [],
     used: [],
     groupPlans: 0,
+    awardVotes: {},
+    awardDone: {},
+    awardResult: null,
     phaseStartedAt: now,
     phaseEndsAt: null,
   };
@@ -209,8 +207,6 @@ function startRound(room: Room, now: number, rng: Rng) {
     verdicts: {},
     verdictDone: {},
     guessDone: {},
-    votes: {},
-    voteDone: {},
     plan: false,
     result: null,
   };
@@ -223,7 +219,7 @@ function setPhase(room: Room, phase: Phase, now: number) {
   room.phaseStartedAt = now;
   const secs = PACES[room.settings.pace].secs;
   room.phaseEndsAt =
-    phase === 'intro' || phase === 'discuss1' || phase === 'discuss2' || phase === 'guess' || phase === 'vote' || phase === 'verdict'
+    phase === 'intro' || phase === 'discuss1' || phase === 'discuss2' || phase === 'guess' || phase === 'verdict' || phase === 'awards'
       ? now + secs[phase] * 1000
       : null;
   bump(room, now);
@@ -254,8 +250,8 @@ function shouldAdvance(room: Room, now: number): boolean {
       return timeUp;
     case 'guess':
       return timeUp || allDone(room, r.guessDone, now);
-    case 'vote':
-      return timeUp || allDone(room, r.voteDone, now);
+    case 'awards':
+      return timeUp || allDone(room, room.awardDone, now);
     case 'verdict': {
       if (timeUp) return true;
       const needed = connectedIds(room, now).filter((id) => needsVerdict(r, id, room));
@@ -275,19 +271,21 @@ function advance(room: Room, now: number, rng: Rng) {
     case 'discuss1':
       return setPhase(room, 'discuss2', now);
     case 'discuss2':
-      return setPhase(room, hasGuessing(r.kind) ? 'guess' : 'vote', now);
+      if (hasGuessing(r.kind)) return setPhase(room, 'guess', now);
+      return finishDiscussion(room, r, now);
     case 'guess':
-      return setPhase(room, 'vote', now);
-    case 'vote':
-      voidUnpoppedMissions(r);
-      if (r.kind !== 'scenario' || r.missions.some((m) => m.status === 'done')) return setPhase(room, 'verdict', now);
-      scoreRound(room);
-      return setPhase(room, 'reveal', now);
+      return finishDiscussion(room, r, now);
     case 'verdict':
       scoreRound(room);
       return setPhase(room, 'reveal', now);
+    case 'awards':
+      scoreAwards(room);
+      return setPhase(room, 'final', now);
     case 'reveal':
-      if (room.roundIndex + 1 >= room.kinds.length) return setPhase(room, 'final', now);
+      if (room.roundIndex + 1 >= room.kinds.length) {
+        // one awards vote for the whole game (needs someone to vote for)
+        return setPhase(room, room.players.length >= 2 ? 'awards' : 'final', now);
+      }
       room.roundIndex += 1;
       return startRound(room, now, rng);
     default:
@@ -334,7 +332,40 @@ function voidUnpoppedMissions(r: Round) {
 /** Does this player have anything to answer in the verdict step? */
 function needsVerdict(r: Round, id: string, _room?: Room): boolean {
   if (r.kind !== 'scenario') return true;
-  return r.missions.some((m) => m.status === 'done' && m.targetId === id);
+  return r.missions.some((m) => m.status !== 'skipped' && m.targetId === id);
+}
+
+/** After the chat (and guessing): the secrets come out in the verdict step, unless there is nothing to answer. */
+function finishDiscussion(room: Room, r: Round, now: number) {
+  voidUnpoppedMissions(r);
+  if (r.kind !== 'scenario' || r.missions.some((m) => m.status !== 'skipped')) return setPhase(room, 'verdict', now);
+  scoreRound(room);
+  return setPhase(room, 'reveal', now);
+}
+
+function scoreAwards(room: Room) {
+  const categories: AwardResult['categories'] = AWARD_CATEGORIES.map((cat) => {
+    const tally: Record<string, number> = {};
+    for (const [voterId, v] of Object.entries(room.awardVotes)) {
+      const target = v[cat.id];
+      if (target && target !== voterId && room.players.some((p) => p.id === target)) tally[target] = (tally[target] ?? 0) + 1;
+    }
+    const max = Math.max(0, ...Object.values(tally));
+    const winners = max > 0 ? Object.keys(tally).filter((id) => tally[id] === max) : [];
+    for (const [id, n] of Object.entries(tally)) {
+      const p = room.players.find((x) => x.id === id);
+      if (p) {
+        p.stats.votes += n;
+        if (cat.id === 'funny') p.stats.funny += n;
+      }
+    }
+    for (const id of winners) {
+      const p = room.players.find((x) => x.id === id);
+      if (p) p.score += 2;
+    }
+    return { id: cat.id, label: cat.label, winners, tally };
+  });
+  room.awardResult = { categories };
 }
 
 // ---------- scoring ----------
@@ -387,7 +418,7 @@ function scoreRound(room: Room) {
   for (const m of r.missions) {
     let outcome: ResultMission['outcome'] = 'skipped';
     let caughtBy: string[] = [];
-    if (m.status === 'done') {
+    if (m.status !== 'skipped') {
       if (m.answer !== true) outcome = 'denied';
       else {
         caughtBy = Object.entries(r.accusations)
@@ -407,30 +438,6 @@ function scoreRound(room: Room) {
     missionResults.push({ performerId: m.performerId, targetId: m.targetId, text: m.text, outcome, caughtBy });
   }
 
-  const cats = categoriesFor(r.kind);
-  const tallies: RoundResult['tallies'] = {};
-  const winners: RoundResult['winners'] = {};
-  for (const cat of cats) {
-    const tally: Record<string, number> = {};
-    for (const [voterId, v] of Object.entries(r.votes)) {
-      const target = v[cat.id];
-      if (target && target !== voterId && room.players.some((p) => p.id === target)) {
-        tally[target] = (tally[target] ?? 0) + 1;
-      }
-    }
-    tallies[cat.id] = tally;
-    const max = Math.max(0, ...Object.values(tally));
-    winners[cat.id] = max > 0 ? Object.keys(tally).filter((id) => tally[id] === max) : [];
-    for (const [id, n] of Object.entries(tally)) {
-      const p = room.players.find((x) => x.id === id);
-      if (p) {
-        p.stats.votes += n;
-        if (cat.id === 'funny') p.stats.funny += n;
-      }
-    }
-    for (const id of winners[cat.id]) gained[id] += 1;
-  }
-
   if (r.plan) room.groupPlans += 1;
   for (const p of room.players) p.score += gained[p.id] ?? 0;
 
@@ -441,8 +448,6 @@ function scoreRound(room: Room) {
       how: r.assignments[p.id].how,
       guessedBy: guessedBy[p.id],
     })),
-    tallies,
-    winners,
     gained,
     plan: r.plan,
     verdicts: verdictTally,
@@ -537,6 +542,9 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
       room.rounds = [];
       room.used = [];
       room.groupPlans = 0;
+      room.awardVotes = {};
+      room.awardDone = {};
+      room.awardResult = null;
       room.kinds = kindsFor(room.settings.rounds);
       startRound(room, now, rng);
       return { ok: true };
@@ -561,15 +569,15 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
       if (shouldAdvance(room, now)) advance(room, now, rng);
       return { ok: true };
     }
-    case 'votes': {
-      if (!r || room.phase !== 'vote') return fail('Voting is closed.');
-      const cats = new Set(categoriesFor(r.kind).map((c) => c.id));
+    case 'awardVotes': {
+      if (room.phase !== 'awards') return fail('Voting is closed.');
+      const cats = new Set(AWARD_CATEGORIES.map((c) => c.id));
       const clean: Record<string, string> = {};
       for (const [cat, target] of Object.entries(a.votes ?? {})) {
         if (cats.has(cat) && target !== playerId && room.players.some((p) => p.id === target)) clean[cat] = target;
       }
-      r.votes[playerId] = clean;
-      r.voteDone[playerId] = true;
+      room.awardVotes[playerId] = clean;
+      room.awardDone[playerId] = true;
       bump(room, now);
       if (shouldAdvance(room, now)) advance(room, now, rng);
       return { ok: true };
@@ -578,12 +586,12 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
       const m = r?.missions.find((x) => x.performerId === playerId);
       if (!r || !m || !m.popped) return fail('You have no mission right now.');
       if (room.phase !== 'discuss1' && room.phase !== 'discuss2' && room.phase !== 'guess') return fail('Too late for that.');
-      m.status = a.status === 'done' ? 'done' : 'skipped';
+      m.status = 'skipped';
       bump(room, now);
       return { ok: true };
     }
     case 'accuse': {
-      if (!r || !['discuss1', 'discuss2', 'guess', 'vote'].includes(room.phase)) return fail('Too late to accuse anyone.');
+      if (!r || !['discuss1', 'discuss2', 'guess'].includes(room.phase)) return fail('Too late to accuse anyone.');
       if (playerId in r.accusations) return fail('You have already used your accusation this round.');
       if (a.suspectId === playerId || !room.players.some((p) => p.id === a.suspectId)) return fail('Pick another player.');
       r.accusations[playerId] = a.suspectId;
@@ -600,7 +608,7 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
       }
       r.verdicts[playerId] = clean;
       for (const m of r.missions) {
-        if (m.targetId === playerId && m.status === 'done' && m.id in (a.answers ?? {})) m.answer = !!a.answers[m.id];
+        if (m.targetId === playerId && m.status !== 'skipped' && m.id in (a.answers ?? {})) m.answer = !!a.answers[m.id];
       }
       r.verdictDone[playerId] = true;
       bump(room, now);
@@ -609,7 +617,7 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
     }
     case 'plan': {
       if (!isHost) return fail('Only the host can mark the group plan.');
-      if (!r || r.kind === 'secret' || (room.phase !== 'vote' && room.phase !== 'discuss2' && room.phase !== 'guess')) {
+      if (!r || r.kind === 'secret' || (room.phase !== 'verdict' && room.phase !== 'discuss2' && room.phase !== 'guess')) {
         return fail('Not now.');
       }
       r.plan = !!a.value;
@@ -644,6 +652,9 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
       room.roundIndex = 0;
       room.used = [];
       room.groupPlans = 0;
+      room.awardVotes = {};
+      room.awardDone = {};
+      room.awardResult = null;
       room.phaseEndsAt = null;
       room.phaseStartedAt = now;
       for (const p of room.players) {
@@ -664,7 +675,7 @@ function doneFor(room: Room, r: Round | null, id: string): boolean {
   if (!r) return false;
   if (room.phase === 'intro') return !!r.ready[id];
   if (room.phase === 'guess') return !!r.guessDone[id];
-  if (room.phase === 'vote') return !!r.voteDone[id];
+  if (room.phase === 'awards') return !!room.awardDone[id];
   if (room.phase === 'verdict') return !needsVerdict(r, id) || !!r.verdictDone[id];
   return false;
 }
@@ -687,10 +698,6 @@ export function awardsFor(room: Room): Award[] {
     if (poker.ids.length < names.length) {
       awards.push({ id: 'poker', title: 'Poker Face', blurb: 'Hardest secret to catch', playerIds: poker.ids, value: poker.best });
     }
-  }
-  const funny = top((p) => p.stats.funny, 'max');
-  if (funny.best > 0) {
-    awards.push({ id: 'funny', title: 'Funniest', blurb: 'Got the most laughs', playerIds: funny.ids, value: funny.best });
   }
   const disguise = top((p) => p.stats.stuck, 'max');
   if (disguise.best > 0) {
@@ -729,7 +736,6 @@ export function viewFor(room: Room, playerId: string, now: number): View {
               room.code + r.promptId,
             )
           : [],
-      categories: categoriesFor(r.kind),
       myGuesses: r.guesses[playerId] ?? {},
       myVerdicts: r.verdicts[playerId] ?? {},
       secrets: secretsOut ? room.players.map((p) => ({ playerId: p.id, title: r.assignments[p.id].title, how: r.assignments[p.id].how })) : null,
@@ -737,16 +743,15 @@ export function viewFor(room: Room, playerId: string, now: number): View {
         const m = r.missions.find((x) => x.performerId === playerId && x.popped);
         return m ? { text: m.text, status: m.status } : null;
       })(),
-      canAccuse: ['discuss1', 'discuss2', 'guess', 'vote'].includes(room.phase) && !(playerId in r.accusations),
+      canAccuse: ['discuss1', 'discuss2', 'guess'].includes(room.phase) && !(playerId in r.accusations),
       myAccusation: r.accusations[playerId] ?? null,
       questions:
         room.phase === 'verdict'
           ? r.missions
-              .filter((m) => m.targetId === playerId && m.status === 'done')
+              .filter((m) => m.targetId === playerId && m.status !== 'skipped')
               .map((m) => ({ missionId: m.id, question: m.question, answer: m.answer }))
           : [],
       needsVerdict: needsVerdict(r, playerId),
-      myVotes: r.votes[playerId] ?? {},
       plan: r.plan,
       result: revealed ? r.result : null,
     };
@@ -778,6 +783,9 @@ export function viewFor(room: Room, playerId: string, now: number): View {
     phaseEndsAt: room.phaseEndsAt,
     groupPlans: room.groupPlans,
     awards: room.phase === 'final' ? awardsFor(room) : null,
+    awardCategories: AWARD_CATEGORIES,
+    myAwardVotes: room.awardVotes[playerId] ?? {},
+    awardResult: room.phase === 'final' ? room.awardResult : null,
   };
 }
 

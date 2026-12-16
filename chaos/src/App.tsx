@@ -7,10 +7,12 @@ import { Play } from './screens/Play';
 import { Reveal } from './screens/Reveal';
 import { Final } from './screens/Final';
 import { Screen } from './ui';
+import { useUpdateCheck } from './useUpdate';
 
 function Game({ session, onLeave }: { session: Session; onLeave: () => void }) {
   const { view, offline, act, serverNow } = useGame(session, onLeave);
   const now = useNow(serverNow);
+  useUpdateCheck(view?.phase === 'guess' || view?.phase === 'vote'); // never reload mid-answer
   const leave = () => {
     clearSession();
     onLeave();

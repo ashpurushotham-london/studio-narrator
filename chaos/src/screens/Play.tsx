@@ -148,7 +148,7 @@ function PromptCard({ view }: { view: View }) {
       <Card tone="sun">
         <p className="font-display text-sm font-semibold uppercase tracking-wider">{r.kind === 'secret' ? 'The topic' : 'The challenge'}</p>
         <p className="font-display text-3xl font-bold leading-tight" data-testid="prompt">{r.prompt}</p>
-        {r.example && (
+        {r.example && !r.ideas && (
           <div className="mt-2">
             {hint ? (
               <p className="rounded-xl bg-white px-3 py-2 font-bold" data-testid="example">💡 {r.example}</p>
@@ -160,6 +160,19 @@ function PromptCard({ view }: { view: View }) {
           </div>
         )}
       </Card>
+      {r.ideas && (
+        <Card tone="teal">
+          <p className="font-display text-sm font-semibold uppercase tracking-wider">💡 Easy mode: ideas to pick from (or mix!)</p>
+          <ul className="mt-2 grid grid-cols-2 gap-2" data-testid="ideas">
+            {r.ideas.map((i) => (
+              <li key={i.text} className="sticker-sm flex flex-col items-center gap-1 rounded-2xl bg-white p-2 text-center">
+                <span className="text-4xl" aria-hidden>{i.emoji}</span>
+                <span className="font-display text-base font-semibold leading-tight">{i.text}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       {r.twist && (
         <Pop>
           <Card tone="coral">
@@ -185,6 +198,11 @@ function HostBar({ view, act, skipLabel }: { view: View; act: Act; skipLabel: st
         {canSwap && (
           <Btn tone="white" className="!px-3 !py-1.5 !text-base" onClick={() => act({ type: 'reroll' })}>
             🔄 Swap prompt
+          </Btn>
+        )}
+        {view.phase !== 'guess' && view.phase !== 'vote' && (
+          <Btn tone={view.settings.easy ? 'teal' : 'white'} className="!px-3 !py-1.5 !text-base" onClick={() => act({ type: 'setSettings', easy: !view.settings.easy })} data-testid="easy-toggle">
+            {view.settings.easy ? '💡 Easy mode: on' : '💡 Easy mode: off'}
           </Btn>
         )}
         {canPlan && (

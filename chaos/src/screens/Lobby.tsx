@@ -138,6 +138,18 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
               </button>
             ))}
           </div>
+          <button
+            onClick={() => run({ type: 'setSettings', easy: !view.settings.easy })}
+            aria-pressed={!!view.settings.easy}
+            data-testid="easy-lobby"
+            className={`sticker-sm mt-3 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${view.settings.easy ? 'bg-sun' : 'bg-white'}`}
+          >
+            <span className="text-2xl">💡</span>
+            <span className="flex-1">
+              <span className="font-display block font-semibold">Easy mode: {view.settings.easy ? 'on' : 'off'}</span>
+              <span className="block text-xs font-bold opacity-70">Shows ready-made ideas for each topic. Great for first-timers. You can switch it during the game.</span>
+            </span>
+          </button>
           <p className="mt-3 text-sm font-bold">Rounds</p>
           <div className="mt-1 grid grid-cols-2 gap-2">
             {([3, 2] as const).map((n) => (

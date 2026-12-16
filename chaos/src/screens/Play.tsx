@@ -1,0 +1,339 @@
+import { AnimatePresence, motion } from 'framer-motion';
+import { useState } from 'react';
+import type { Action, RoundKind, View } from '../shared/types';
+import { Avatar, Btn, Card, Chip, Pop, Screen, Timer } from '../ui';
+
+export const KIND_INFO: Record<RoundKind, { name: string; emoji: string; blurb: string }> = {
+  secret: { name: 'Secret Personality', emoji: '🎭', blurb: 'Chat about the topic while secretly playing your personality. Can the others spot it?' },
+  scenario: { name: 'What On Earth?!', emoji: '🌍', blurb: 'Solve a silly challenge together. Everyone has a role to play up.' },
+  hybrid: { name: 'Secret Situation', emoji: '🕵️', blurb: 'Solve the situation as a team while secretly pushing your own agenda.' },
+};
+
+type Act = (a: Action) => Promise<string | null>;
+
+function Header({ view, now }: { view: View; now: number }) {
+  const r = view.round!;
+  const info = KIND_INFO[r.kind];
+  const connected = view.players.filter((p) => p.connected);
+  const done = connected.filter((p) => p.done).length;
+  const showDone = view.phase === 'intro' || view.phase === 'guess' || view.phase === 'vote';
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <Chip tone="sun">
+          Round {view.roundIndex + 1} of {view.totalRounds}
+        </Chip>
+        <Chip tone="white">
+          {info.emoji} {info.name}
+        </Chip>
+      </div>
+      <Timer now={now} startsAt={view.phaseStartedAt} endsAt={view.phaseEndsAt} />
+      {showDone && (
+        <p className="text-center text-sm font-bold" data-testid="done-count">
+          {done} of {connected.length} ready
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SecretPeek({ view, label }: { view: View; label: string }) {
+  const [open, setOpen] = useState(false);
+  const r = view.round!;
+  return (
+    <div>
+      <AnimatePresence mode="wait" initial={false}>
+        {open ? (
+          <motion.div
+            key="open"
+            initial={{ rotateX: 90, opacity: 0 }}
+            animate={{ rotateX: 0, opacity: 1 }}
+            exit={{ rotateX: 90, opacity: 0 }}
+            className="sticker rounded-3xl bg-teal p-4 text-white"
+          >
+            <p className="font-display text-sm font-semibold uppercase tracking-wider opacity-90">{label}</p>
+            <p className="font-display text-3xl font-bold leading-tight" data-testid="secret-title">{r.mine.title}</p>
+            <p className="mt-1 text-lg font-bold">{r.mine.how}</p>
+            <button className="mt-3 rounded-full bg-white/25 px-3 py-1 font-display font-semibold" onClick={() => setOpen(false)}>
+              Hide it again
+            </button>
+          </motion.div>
+        ) : (
+          <motion.button
+            key="closed"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setOpen(true)}
+            data-testid="peek"
+            className="sticker w-full rounded-3xl bg-teal p-4 text-left text-white active:scale-[0.99]"
+          >
+            <span className="font-display block text-2xl font-bold">🤫 Tap to peek</span>
+            <span className="block font-bold">{label} — keep your screen to yourself!</span>
+          </motion.button>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function PromptCard({ view }: { view: View }) {
+  const r = view.round!;
+  return (
+    <div className="space-y-3">
+      <Card tone="sun">
+        <p className="font-display text-sm font-semibold uppercase tracking-wider">The topic</p>
+        <p className="font-display text-3xl font-bold leading-tight" data-testid="prompt">{r.prompt}</p>
+      </Card>
+      {r.twist && (
+        <Pop>
+          <Card tone="coral">
+            <p className="font-display text-sm font-semibold uppercase tracking-wider text-coral">⚡ Plot twist!</p>
+            <p className="font-display text-2xl font-bold leading-tight" data-testid="twist">{r.twist}</p>
+          </Card>
+        </Pop>
+      )}
+    </div>
+  );
+}
+
+function HostBar({ view, act, skipLabel }: { view: View; act: Act; skipLabel: string }) {
+  if (view.youId !== view.hostId) return null;
+  const r = view.round!;
+  const canSwap = view.phase === 'intro' || view.phase === 'discuss1';
+  const canPlan = r.kind !== 'secret' && (view.phase === 'discuss2' || view.phase === 'guess' || view.phase === 'vote');
+  return (
+    <div className="sticker-sm space-y-2 rounded-2xl bg-white p-3">
+      <p className="font-display text-sm font-semibold uppercase tracking-wider opacity-70">👑 Host controls</p>
+      <div className="flex flex-wrap gap-2">
+        {canSwap && (
+          <Btn tone="white" className="!px-3 !py-1.5 !text-base" onClick={() => act({ type: 'reroll' })}>
+            🔄 Swap prompt
+          </Btn>
+        )}
+        {canPlan && (
+          <Btn tone={r.plan ? 'teal' : 'white'} className="!px-3 !py-1.5 !text-base" onClick={() => act({ type: 'plan', value: !r.plan })}>
+            {r.plan ? '✅ We made a plan!' : '📋 We made a plan'}
+          </Btn>
+        )}
+        <Btn tone="sun" className="!px-3 !py-1.5 !text-base" onClick={() => act({ type: 'next' })} data-testid="skip">
+          {skipLabel}
+        </Btn>
+      </div>
+    </div>
+  );
+}
+
+export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: number; onLeave: () => void }) {
+  const r = view.round!;
+  const me = view.players.find((p) => p.id === view.youId)!;
+  return (
+    <Screen>
+      <Header view={view} now={now} />
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={view.phase}
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -16 }}
+          transition={{ duration: 0.18 }}
+          className="flex flex-col gap-4"
+        >
+          {view.phase === 'intro' && (
+            <>
+              <Card tone="white">
+                <p className="font-display text-xl font-bold">
+                  {KIND_INFO[r.kind].emoji} {KIND_INFO[r.kind].name}
+                </p>
+                <p className="font-bold">{KIND_INFO[r.kind].blurb}</p>
+              </Card>
+              <PromptCard view={view} />
+              <SecretPeek view={view} label={r.kind === 'scenario' ? 'Your role (feel free to share it!)' : 'Your secret'} />
+              <Btn big tone="coral" disabled={me.done} onClick={() => act({ type: 'ready' })} data-testid="ready">
+                {me.done ? 'Waiting for others…' : "Got it – I'm ready!"}
+              </Btn>
+              <HostBar view={view} act={act} skipLabel="Start discussing ➜" />
+            </>
+          )}
+
+          {(view.phase === 'discuss1' || view.phase === 'discuss2') && (
+            <>
+              <PromptCard view={view} />
+              <Card tone="teal" className="text-center">
+                <p className="font-display text-2xl font-bold">💬 Phones down, talk it out!</p>
+                <p className="font-bold">
+                  {view.phase === 'discuss1' ? 'A twist is coming soon…' : r.kind === 'scenario' ? 'Fold the twist into your idea.' : 'Work the twist in, and stay in character.'}
+                </p>
+              </Card>
+              <SecretPeek view={view} label={r.kind === 'scenario' ? 'Your role' : 'Your secret'} />
+              <HostBar view={view} act={act} skipLabel={view.phase === 'discuss1' ? 'Reveal the twist ➜' : r.kind === 'scenario' ? 'Go to voting ➜' : 'Start guessing ➜'} />
+            </>
+          )}
+
+          {view.phase === 'guess' && <Guess view={view} act={act} />}
+          {view.phase === 'vote' && <Vote view={view} act={act} />}
+          {(view.phase === 'guess' || view.phase === 'vote') && (
+            <HostBar view={view} act={act} skipLabel={view.phase === 'guess' ? 'Skip to voting ➜' : 'Show results ➜'} />
+          )}
+        </motion.div>
+      </AnimatePresence>
+      <button className="mx-auto mt-2 text-sm font-bold underline opacity-60" onClick={onLeave}>
+        Leave this device's game
+      </button>
+    </Screen>
+  );
+}
+
+function Guess({ view, act }: { view: View; act: Act }) {
+  const r = view.round!;
+  const others = view.players.filter((p) => p.id !== view.youId);
+  const [guesses, setGuesses] = useState<Record<string, string>>(r.myGuesses);
+  const [stuck, setStuck] = useState(r.mySelfCheck ?? true);
+  const [picking, setPicking] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const me = view.players.find((p) => p.id === view.youId)!;
+  const titleOf = (id?: string) => r.options.find((o) => o.id === id)?.title;
+  const chosen = Object.keys(guesses).length;
+
+  return (
+    <>
+      <Card tone="sun">
+        <p className="font-display text-2xl font-bold">🔍 Who is secretly who?</p>
+        <p className="font-bold">Match each player to their secret. +1 for every right guess!</p>
+      </Card>
+      <ul className="space-y-2">
+        {others.map((p) => (
+          <li key={p.id}>
+            <button
+              onClick={() => setPicking(p.id)}
+              data-testid={`guess-${p.name}`}
+              className="sticker-sm flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left active:scale-[0.99]"
+            >
+              <Avatar i={p.avatar} size={42} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-display text-xl font-bold">{p.name}</span>
+                <span className={`block truncate font-bold ${guesses[p.id] ? '' : 'opacity-50'}`}>{titleOf(guesses[p.id]) ?? 'Tap to guess…'}</span>
+              </span>
+              <span className="text-xl">{guesses[p.id] ? '✏️' : '👉'}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <label className="sticker-sm flex items-center gap-3 rounded-2xl bg-white p-3 font-bold">
+        <input type="checkbox" checked={stuck} onChange={(e) => setStuck(e.target.checked)} className="h-6 w-6 accent-teal" />
+        <span>
+          I honestly stuck to my secret
+          <span className="block text-sm font-semibold opacity-70">+1 point for playing it straight ({r.mine.title})</span>
+        </span>
+      </label>
+      {err && <p role="alert" className="font-bold text-coral">{err}</p>}
+      <Btn
+        big
+        tone={me.done ? 'teal' : 'coral'}
+        onClick={async () => setErr((await act({ type: 'guesses', guesses, selfCheck: stuck })) ?? '')}
+        data-testid="submit-guesses"
+      >
+        {me.done ? '✔ Locked in (tap to update)' : `Lock in guesses (${chosen}/${others.length})`}
+      </Btn>
+
+      <AnimatePresence>
+        {picking && (
+          <motion.div
+            className="fixed inset-0 z-20 flex items-end justify-center bg-ink/50"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setPicking(null)}
+          >
+            <motion.div
+              initial={{ y: 400 }}
+              animate={{ y: 0 }}
+              exit={{ y: 400 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+              className="sticker max-h-[80dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-cream p-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="mb-3 font-display text-2xl font-bold">
+                Who is {view.players.find((p) => p.id === picking)?.name}?
+              </h3>
+              <div className="space-y-2">
+                {r.options.map((o) => {
+                  const usedBy = others.find((p) => p.id !== picking && guesses[p.id] === o.id);
+                  return (
+                    <button
+                      key={o.id}
+                      onClick={() => {
+                        setGuesses({ ...guesses, [picking]: o.id });
+                        setPicking(null);
+                      }}
+                      data-testid={`opt-${o.title}`}
+                      className={`sticker-sm flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left font-display text-xl font-semibold ${guesses[picking] === o.id ? 'bg-sun' : 'bg-white'}`}
+                    >
+                      {o.title}
+                      {usedBy && <span className="text-sm font-bold opacity-60">picked for {usedBy.name}</span>}
+                    </button>
+                  );
+                })}
+                {guesses[picking] && (
+                  <button
+                    className="w-full py-2 font-bold underline"
+                    onClick={() => {
+                      const next = { ...guesses };
+                      delete next[picking];
+                      setGuesses(next);
+                      setPicking(null);
+                    }}
+                  >
+                    Clear my guess
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+function Vote({ view, act }: { view: View; act: Act }) {
+  const r = view.round!;
+  const others = view.players.filter((p) => p.id !== view.youId);
+  const [votes, setVotes] = useState<Record<string, string>>(r.myVotes);
+  const [err, setErr] = useState('');
+  const me = view.players.find((p) => p.id === view.youId)!;
+  return (
+    <>
+      <Card tone="coral">
+        <p className="font-display text-2xl font-bold">🗳️ Time to vote!</p>
+        <p className="font-bold">Winners earn +1 point. You can't vote for yourself.</p>
+      </Card>
+      {r.categories.map((cat) => (
+        <Card key={cat.id}>
+          <h3 className="font-display text-xl font-bold">{cat.label}</h3>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {others.map((p) => {
+              const on = votes[cat.id] === p.id;
+              return (
+                <button
+                  key={p.id}
+                  aria-pressed={on}
+                  data-testid={`vote-${cat.id}-${p.name}`}
+                  onClick={() => setVotes({ ...votes, [cat.id]: p.id })}
+                  className={`sticker-sm flex flex-col items-center gap-1 rounded-2xl p-2 transition active:scale-95 ${on ? 'bg-sun' : 'bg-cream'}`}
+                >
+                  <Avatar i={p.avatar} size={40} />
+                  <span className="w-full truncate text-center text-sm font-bold">{p.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+      ))}
+      {err && <p role="alert" className="font-bold text-coral">{err}</p>}
+      <Btn big tone={me.done ? 'teal' : 'coral'} onClick={async () => setErr((await act({ type: 'votes', votes })) ?? '')} data-testid="submit-votes">
+        {me.done ? '✔ Votes in (tap to update)' : 'Lock in my votes'}
+      </Btn>
+    </>
+  );
+}

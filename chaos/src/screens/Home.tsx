@@ -1,0 +1,98 @@
+import { motion } from 'framer-motion';
+import { useState } from 'react';
+import { createRoom, joinRoom, saveSession, type Session } from '../net';
+import { Btn, Card, Screen } from '../ui';
+
+export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (s: Session) => void }) {
+  const [name, setName] = useState(() => localStorage.getItem('chaos.name') ?? '');
+  const [code, setCode] = useState(initialCode);
+  const [joining, setJoining] = useState(!!initialCode);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const go = async (mode: 'create' | 'join') => {
+    setError('');
+    if (!name.trim()) return setError('Type your name first.');
+    if (mode === 'join' && !/^\d{4}$/.test(code)) return setError('The room code is 4 digits.');
+    setBusy(true);
+    localStorage.setItem('chaos.name', name.trim());
+    const r = mode === 'create' ? await createRoom(name) : await joinRoom(code, name);
+    setBusy(false);
+    if (!r.ok || r.unchanged || !r.playerId || !r.token) return setError(r.ok ? 'Try again.' : r.error);
+    const s = { code: r.view.code, playerId: r.playerId, token: r.token };
+    saveSession(s);
+    history.replaceState(null, '', import.meta.env.BASE_URL);
+    onEnter(s);
+  };
+
+  return (
+    <Screen>
+      <div className="mt-6 text-center">
+        <motion.div
+          initial={{ rotate: -8, scale: 0.7, opacity: 0 }}
+          animate={{ rotate: -3, scale: 1, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 14 }}
+          className="inline-block"
+        >
+          <h1 className="font-display text-6xl font-bold leading-none tracking-tight">
+            <span className="text-coral">CHAOS</span>
+            <br />
+            <span className="sticker -rotate-2 mt-1 inline-block rounded-2xl bg-sun px-4 py-1">CLUB</span>
+          </h1>
+        </motion.div>
+        <p className="mt-5 text-lg font-bold">Secret personalities. Silly situations. 4 to 10 friends, one phone each.</p>
+      </div>
+
+      <Card className="mt-2 space-y-3">
+        <label className="block">
+          <span className="font-display text-lg font-semibold">Your name</span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value.slice(0, 14))}
+            placeholder="e.g. Alex"
+            maxLength={14}
+            autoComplete="off"
+            className="sticker-sm mt-1 w-full rounded-xl bg-cream px-3 py-3 text-xl font-bold outline-none focus:bg-white"
+          />
+        </label>
+
+        {!joining ? (
+          <div className="space-y-3 pt-1">
+            <Btn big className="w-full" disabled={busy} onClick={() => go('create')}>
+              Start a new game
+            </Btn>
+            <Btn tone="white" className="w-full" onClick={() => setJoining(true)}>
+              I have a room code
+            </Btn>
+          </div>
+        ) : (
+          <div className="space-y-3 pt-1">
+            <label className="block">
+              <span className="font-display text-lg font-semibold">4-digit room code</span>
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                placeholder="1234"
+                autoComplete="off"
+                className="sticker-sm mt-1 w-full rounded-xl bg-cream px-3 py-3 text-center font-display text-4xl font-bold tracking-[0.4em] outline-none focus:bg-white"
+              />
+            </label>
+            <Btn tone="teal" big className="w-full" disabled={busy} onClick={() => go('join')}>
+              Join the game
+            </Btn>
+            <Btn tone="white" className="w-full" onClick={() => setJoining(false)}>
+              Back
+            </Btn>
+          </div>
+        )}
+        {error && <p role="alert" className="rounded-xl bg-coral-soft px-3 py-2 font-bold text-coral">{error}</p>}
+      </Card>
+
+      <p className="text-center text-sm font-bold opacity-70">
+        One game per session. Everyone just needs a phone and a browser.
+      </p>
+    </Screen>
+  );
+}

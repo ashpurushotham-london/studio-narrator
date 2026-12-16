@@ -1,0 +1,224 @@
+import { describe, expect, it } from 'vitest';
+import { handle, type ApiRequest } from './shared/api';
+import { MemoryStore } from './shared/memoryStore';
+import { CONCEPTS, AGENDAS, ROLES } from './shared/content';
+import { act, joinRoom, newRoom, tick, viewFor } from './shared/engine';
+import type { Room } from './shared/types';
+
+function seeded(seed = 7) {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+}
+
+function lobby(n: number, rng = seeded()) {
+  const now = 1_000_000;
+  const { room, player } = newRoom('1234', 'Host', now, rng);
+  const ids = [player.id];
+  for (let i = 1; i < n; i++) {
+    const r = joinRoom(room, `P${i}`, now, rng);
+    if (!r.ok) throw new Error(r.error);
+    ids.push(r.player.id);
+  }
+  return { room, ids, now, rng };
+}
+
+describe('content', () => {
+  it('has at least three concepts with enough cards for 10 players', () => {
+    expect(CONCEPTS.length).toBeGreaterThanOrEqual(3);
+    for (const c of CONCEPTS) {
+      expect(c.secretCards.length).toBeGreaterThanOrEqual(10);
+      expect(new Set(c.secretCards.map((x) => x.id)).size).toBe(c.secretCards.length);
+      expect(c.secretTopics.length).toBeGreaterThanOrEqual(2);
+      expect(c.scenarios.length).toBeGreaterThanOrEqual(2);
+      expect(c.hybrids.length).toBeGreaterThanOrEqual(2);
+    }
+    expect(ROLES.length).toBeGreaterThanOrEqual(10);
+    expect(AGENDAS.length).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe('lobby', () => {
+  it('rejects duplicate names, long names and a full room', () => {
+    const { room, now, rng } = lobby(1);
+    expect(joinRoom(room, 'host', now, rng).ok).toBe(false);
+    expect(joinRoom(room, 'x'.repeat(15), now, rng).ok).toBe(false);
+    expect(joinRoom(room, '   ', now, rng).ok).toBe(false);
+    for (let i = 0; i < 9; i++) expect(joinRoom(room, `Q${i}`, now, rng).ok).toBe(true);
+    expect(room.players).toHaveLength(10);
+    expect(new Set(room.players.map((p) => p.avatar)).size).toBe(10);
+    expect(joinRoom(room, 'Late', now, rng).ok).toBe(false);
+  });
+
+  it('needs 4 players and a concept to start', () => {
+    const { room, ids, now, rng } = lobby(3);
+    expect(act(room, ids[0], { type: 'setConcept', conceptId: 'holiday' }, now, rng).ok).toBe(true);
+    expect(act(room, ids[0], { type: 'start' }, now, rng).ok).toBe(false);
+    joinRoom(room, 'Fourth', now, rng);
+    expect(act(room, ids[1], { type: 'start' }, now, rng).ok).toBe(false); // not host
+    expect(act(room, ids[0], { type: 'start' }, now, rng).ok).toBe(true);
+    expect(room.phase).toBe('intro');
+  });
+});
+
+describe('a full session', () => {
+  it('plays 3 rounds, scores correctly and never leaks secrets early', () => {
+    const { room, ids, now: t0, rng } = lobby(5);
+    const host = ids[0];
+    let now = t0;
+    act(room, host, { type: 'setConcept', conceptId: 'office' }, now, rng);
+    act(room, host, { type: 'start' }, now, rng);
+
+    for (let round = 0; round < 3; round++) {
+      const r = room.rounds[round];
+      // privacy: no view before reveal exposes another player's assignment
+      for (const id of ids) {
+        const v = viewFor(room, id, now);
+        const json = JSON.stringify(v);
+        for (const other of ids.filter((x) => x !== id)) {
+          const secret = r.assignments[other];
+          if (secret.id !== r.assignments[id].id) expect(json).not.toContain(secret.how);
+        }
+        expect(v.round!.twist).toBeNull(); // twist hidden until discuss2
+      }
+      // everyone ready -> auto advance
+      for (const id of ids) act(room, id, { type: 'ready' }, now, rng);
+      expect(room.phase).toBe('discuss1');
+      now += 200_000;
+      tick(room, now, rng);
+      expect(room.phase).toBe('discuss2');
+      expect(viewFor(room, host, now).round!.twist).toBeTruthy();
+      now += 200_000;
+      tick(room, now, rng);
+      // keep everyone "connected"
+      room.players.forEach((p) => (p.lastSeen = now));
+      if (r.kind !== 'scenario') {
+        expect(room.phase).toBe('guess');
+        const opts = viewFor(room, ids[1], now).round!.options;
+        expect(opts.length).toBe(ids.length - 1);
+        expect(opts.some((o) => o.id === r.assignments[ids[1]].id)).toBe(false); // own secret not offered
+        // p1 guesses everyone right, p2 guesses all wrong, others skip
+        const right: Record<string, string> = {};
+        const wrong: Record<string, string> = {};
+        for (const o of ids) {
+          if (o !== ids[1]) right[o] = r.assignments[o].id;
+          if (o !== ids[2]) wrong[o] = r.assignments[ids[0]].id === r.assignments[o].id ? r.assignments[ids[3]].id : r.assignments[ids[0]].id;
+        }
+        delete right[ids[1]];
+        act(room, ids[1], { type: 'guesses', guesses: right, selfCheck: true }, now, rng);
+        act(room, ids[2], { type: 'guesses', guesses: wrong, selfCheck: false }, now, rng);
+        now += 200_000;
+        room.players.forEach((p) => (p.lastSeen = now));
+        tick(room, now, rng);
+      }
+      expect(room.phase).toBe('vote');
+      // votes: p1 and p2 and p3 all vote for p4 in the first category; self votes ignored
+      const cat = r.kind === 'secret' ? 'fav' : r.kind === 'scenario' ? 'funny' : 'solution';
+      for (const id of [ids[1], ids[2], ids[3]]) act(room, id, { type: 'votes', votes: { [cat]: ids[4] } }, now, rng);
+      act(room, ids[4], { type: 'votes', votes: { [cat]: ids[4] } }, now, rng); // self vote ignored
+      now += 200_000;
+      room.players.forEach((p) => (p.lastSeen = now));
+      tick(room, now, rng);
+      expect(room.phase).toBe('reveal');
+      const res = room.rounds[round].result!;
+      expect(res.winners[cat]).toEqual([ids[4]]);
+      if (r.kind !== 'scenario') {
+        expect(res.reveal.find((x) => x.playerId === ids[0])!.guessedBy).toContain(ids[1]);
+      }
+      // reveal exposes everything
+      expect(viewFor(room, ids[2], now).round!.result).not.toBeNull();
+      act(room, host, { type: 'next' }, now, rng);
+    }
+    expect(room.phase).toBe('final');
+    const p1 = room.players.find((p) => p.id === ids[1])!;
+    expect(p1.stats.guessesRight).toBe(4 * 2); // 4 other players x 2 guessing rounds
+    expect(p1.stats.stuck).toBe(2);
+    expect(room.players.find((p) => p.id === ids[4])!.stats.votes).toBe(3 * 3);
+    const v = viewFor(room, host, now);
+    expect(v.awards!.find((a) => a.id === 'sleuth')!.playerIds).toEqual([ids[1]]);
+    // play again resets
+    act(room, host, { type: 'again' }, now, rng);
+    expect(room.phase).toBe('lobby');
+    expect(room.players.every((p) => p.score === 0)).toBe(true);
+  });
+
+  it('does not wait for disconnected players and hands over the host', () => {
+    const { room, ids, now: t0, rng } = lobby(4);
+    act(room, ids[0], { type: 'setConcept', conceptId: 'town' }, t0, rng);
+    act(room, ids[0], { type: 'start' }, t0, rng);
+    const now = t0 + 30_000;
+    // only players 1 and 2 are still around
+    room.players.forEach((p) => (p.lastSeen = ids.indexOf(p.id) === 1 || ids.indexOf(p.id) === 2 ? now : t0));
+    act(room, ids[1], { type: 'ready' }, now, rng);
+    expect(room.phase).toBe('intro');
+    act(room, ids[2], { type: 'ready' }, now, rng);
+    expect(room.phase).toBe('discuss1');
+    tick(room, now, rng);
+    expect(room.hostId).toBe(ids[1]);
+  });
+
+  it('lets a dropped player reclaim their seat by name', () => {
+    const { room, ids, now: t0, rng } = lobby(4);
+    act(room, ids[0], { type: 'setConcept', conceptId: 'town' }, t0, rng);
+    act(room, ids[0], { type: 'start' }, t0, rng);
+    const now = t0 + 30_000;
+    const oldToken = room.players[1].token;
+    room.players[2].lastSeen = now; // P2 is still connected
+    expect(joinRoom(room, 'P2', now, rng).ok).toBe(false);
+    const back = joinRoom(room, 'p1', now, rng); // P1 dropped: same name takes the seat back
+    expect(back.ok).toBe(true);
+    if (back.ok) {
+      expect(back.player.id).toBe(ids[1]);
+      expect(back.player.token).not.toBe(oldToken);
+    }
+    expect(joinRoom(room, 'Stranger', now, rng).ok).toBe(false);
+  });
+});
+
+describe('api', () => {
+  const run = async (store: MemoryStore, body: ApiRequest, now = 5_000_000, rng = seeded(3)) => handle(store, body, now, rng);
+
+  it('creates, joins, rejects bad tokens and keeps views private', async () => {
+    const store = new MemoryStore();
+    const rng = seeded(11);
+    const created = await run(store, { op: 'create', name: 'Alex' }, 5_000_000, rng);
+    expect(created.status).toBe(200);
+    const c = (created as any).json;
+    expect(c.view.code).toMatch(/^\d{4}$/);
+
+    const joined = await run(store, { op: 'join', code: c.view.code, name: 'Sam' }, 5_000_000, rng);
+    expect(joined.status).toBe(200);
+    const j = (joined as any).json;
+
+    expect((await run(store, { op: 'join', code: c.view.code, name: 'sam' })).status).toBe(409);
+    expect((await run(store, { op: 'join', code: '0000', name: 'Zed' })).status).toBe(404);
+    expect((await run(store, { op: 'join', code: 'abcd', name: 'Zed' })).status).toBe(400);
+
+    const bad = await run(store, { op: 'state', code: c.view.code, playerId: j.playerId, token: 'nope' });
+    expect(bad.status).toBe(403);
+
+    const st = await run(store, { op: 'state', code: c.view.code, playerId: j.playerId, token: j.token });
+    expect((st as any).json.view.players).toHaveLength(2);
+    const same = await run(store, { op: 'state', code: c.view.code, playerId: j.playerId, token: j.token, since: (st as any).json.view.version });
+    expect((same as any).json.unchanged).toBe(true);
+
+    // a non-host cannot pick the concept
+    const denied = await run(store, { op: 'act', code: c.view.code, playerId: j.playerId, token: j.token, action: { type: 'setConcept', conceptId: 'holiday' } });
+    expect(denied.status).toBe(400);
+  });
+
+  it('survives many simultaneous joins without losing anyone', async () => {
+    const store = new MemoryStore();
+    const created = (await handle(store, { op: 'create', name: 'Host' }, 1_000, seeded(5))) as any;
+    const code = created.json.view.code;
+    const results = await Promise.all(
+      Array.from({ length: 9 }, (_, i) => handle(store, { op: 'join', code, name: `Guest${i}` }, 1_000, seeded(100 + i))),
+    );
+    expect(results.every((r) => r.status === 200)).toBe(true);
+    const room = (await store.get(`room-${code}`))!.room as Room;
+    expect(room.players).toHaveLength(10);
+    expect(new Set(room.players.map((p) => p.id)).size).toBe(10);
+  });
+});

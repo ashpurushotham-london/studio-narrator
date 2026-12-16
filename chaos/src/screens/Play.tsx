@@ -2,8 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { CONCEPTS } from '../shared/content';
 import type { Action, RoundKind, View } from '../shared/types';
-import { Avatar, Btn, Card, Chip, Dock, DockBtn, Pop, Screen, Sheet, Timer } from '../ui';
-import { Scene, themeOf } from '../theme';
+import { Avatar, Btn, Card, Chip, Dock, Pop, Screen, Sheet, Timer } from '../ui';
+import { themeOf } from '../theme';
 import { AccuseSheet, MissionPopup, MissionSheet } from './Missions';
 import { Verdict } from './Verdict';
 
@@ -51,7 +51,7 @@ function HowTo({ kind }: { kind: RoundKind }) {
         ))}
       </ol>
       <p className="mt-2 rounded-xl bg-sun-soft px-3 py-2 font-bold">
-        🕵️ Heads-up: during the chat, one or two players may get a secret mission, like handing someone something without anyone noticing. Spot one? Tap 🚨 Spot on the bottom bar!
+        🕵️ Heads-up: during the chat, one or two players may get a secret mission, like handing someone something without anyone noticing. Spot one? Tap 🚨 Spot a sneak at the top right!
       </p>
     </div>
   );
@@ -77,7 +77,7 @@ export function WorldCard({ conceptId, defaultOpen }: { conceptId: string | null
 
 type Act = (a: Action) => Promise<string | null>;
 
-function Header({ view, now }: { view: View; now: number }) {
+function Header({ view, now, onOpen }: { view: View; now: number; onOpen: (s: SheetId) => void }) {
   const r = view.round!;
   const info = KIND_INFO[r.kind];
   const theme = themeOf(view.conceptId);
@@ -87,7 +87,16 @@ function Header({ view, now }: { view: View; now: number }) {
   const stageKey = view.phase === 'discuss2' && r.twist ? 'twist' : view.phase === 'discuss2' ? 'discuss1' : (view.phase as 'intro' | 'discuss1' | 'guess' | 'verdict');
   return (
     <div className="space-y-2">
-      <Scene conceptId={view.conceptId} />
+      <div className="flex items-center justify-between gap-2">
+        <button onClick={() => onOpen('info')} data-testid="dock-info" className="sticker-sm rounded-full bg-white px-3 py-1 font-display text-base font-semibold active:translate-y-0.5">
+          ℹ️ How to play
+        </button>
+        {(r.canAccuse || r.myAccusation) && (view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess') && (
+          <button onClick={() => onOpen('spot')} data-testid="accuse" className="sticker-sm rounded-full bg-coral px-3 py-1 font-display text-base font-semibold text-white active:translate-y-0.5">
+            🚨 {r.myAccusation ? 'You spotted…' : 'Spot a sneak'}
+          </button>
+        )}
+      </div>
       <div className="flex items-center justify-between gap-2">
         <Chip tone="sun">
           Round {view.roundIndex + 1} of {view.totalRounds}
@@ -233,31 +242,45 @@ function InfoSheet({ view, open, onClose }: { view: View; open: boolean; onClose
   );
 }
 
-/** Everything you might need mid-discussion lives in one slim bar, so the screen stays clear. */
+/** Bottom bar: host action on top, then mission (left), your secret (centre), host tools (right). */
 function PlayDock({ view, act, skipLabel, secretLabel, onOpen }: { view: View; act: Act; skipLabel: string; secretLabel: string; onOpen: (s: SheetId) => void }) {
   const r = view.round!;
   const isHost = view.youId === view.hostId;
-  const live = view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess';
+  const talking = view.phase === 'discuss1' || view.phase === 'discuss2';
   const hasMission = !!r.mission && r.mission.status === 'new';
-  const canSpot = r.canAccuse || !!r.myAccusation;
-  if (!isHost && !live) return null;
+  const slot = 'sticker-sm flex min-h-[3.25rem] flex-col items-center justify-center rounded-2xl bg-white px-1 py-1 text-center font-display text-sm font-semibold leading-tight active:translate-y-0.5';
+  if (!isHost && !talking) return null;
   return (
     <Dock>
       {isHost && (
         <Btn tone="coral" className="w-full" onClick={() => act({ type: 'next' })} data-testid="skip">
-          {skipLabel} ➜
+          👑 {skipLabel} ➜
         </Btn>
       )}
-      {live && (
-        <div className="flex gap-2">
-          {view.phase !== 'guess' && <DockBtn onClick={() => onOpen('secret')} data-testid="dock-secret">🤫 {secretLabel}</DockBtn>}
-          {hasMission && <DockBtn onClick={() => onOpen('mission')} data-testid="dock-mission">🕵️ Mission</DockBtn>}
-          {canSpot && <DockBtn onClick={() => onOpen('spot')} data-testid="accuse">🚨 {r.myAccusation ? 'Spotted' : 'Spot'}</DockBtn>}
-          <DockBtn onClick={() => onOpen('info')} data-testid="dock-info">ℹ️ Info</DockBtn>
-          {isHost && <DockBtn onClick={() => onOpen('host')} data-testid="dock-host">👑 Host</DockBtn>}
-        </div>
-      )}
-      {!live && isHost && <DockBtn onClick={() => onOpen('host')} data-testid="dock-host">👑 Host tools</DockBtn>}
+      <div className="grid grid-cols-3 gap-2">
+        {hasMission && talking ? (
+          <button className={slot} onClick={() => onOpen('mission')} data-testid="dock-mission">
+            <span className="text-xl">🕵️</span>My mission
+          </button>
+        ) : (
+          <span />
+        )}
+        {talking ? (
+          <button className={`${slot} !bg-teal text-white`} onClick={() => onOpen('secret')} data-testid="dock-secret">
+            <span className="text-xl">🤫</span>
+            {secretLabel === 'Role' ? 'My role' : 'My secret'}
+          </button>
+        ) : (
+          <span />
+        )}
+        {isHost ? (
+          <button className={slot} onClick={() => onOpen('host')} data-testid="dock-host">
+            <span className="text-xl">⚙️</span>Host tools
+          </button>
+        ) : (
+          <span />
+        )}
+      </div>
     </Dock>
   );
 }
@@ -271,8 +294,8 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
   const isHost = view.youId === view.hostId;
   const secretLabel = r.kind === 'scenario' ? 'Role' : 'Secret';
   const roleLabel = r.kind === 'scenario' ? 'Your role (feel free to share it!)' : 'Your secret';
-  const live = view.phase === 'discuss1' || view.phase === 'discuss2' || view.phase === 'guess';
-  const dock = isHost || live;
+  const talking = view.phase === 'discuss1' || view.phase === 'discuss2';
+  const dock = isHost || talking;
   const skipLabel = {
     intro: 'Start discussing',
     discuss1: 'Reveal the twist',
@@ -289,7 +312,7 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
 
   return (
     <Screen dock={dock}>
-      <Header view={view} now={now} />
+      <Header view={view} now={now} onOpen={setSheet} />
       <AnimatePresence mode="wait">
         <motion.div
           key={view.phase}

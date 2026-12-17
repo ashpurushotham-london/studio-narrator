@@ -204,6 +204,7 @@ function startRound(room: Room, now: number, rng: Rng) {
     guesses: {},
     missions: [],
     accusations: {},
+    sirens: 0,
     verdicts: {},
     verdictDone: {},
     guessDone: {},
@@ -595,6 +596,7 @@ export function act(room: Room, playerId: string, a: Action, now: number, rng: R
       if (playerId in r.accusations) return fail('You have already used your accusation this round.');
       if (a.suspectId === playerId || !room.players.some((p) => p.id === a.suspectId)) return fail('Pick another player.');
       r.accusations[playerId] = a.suspectId;
+      r.sirens = (r.sirens ?? 0) + 1;
       bump(room, now);
       return { ok: true };
     }
@@ -743,6 +745,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
         const m = r.missions.find((x) => x.performerId === playerId && x.popped);
         return m ? { text: m.text, status: m.status } : null;
       })(),
+      sirens: r.sirens ?? 0,
       canAccuse: ['discuss1', 'discuss2', 'guess'].includes(room.phase) && !(playerId in r.accusations),
       myAccusation: r.accusations[playerId] ?? null,
       questions:

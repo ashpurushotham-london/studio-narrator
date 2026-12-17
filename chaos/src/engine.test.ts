@@ -121,6 +121,8 @@ describe('a full session', () => {
       if (round === 0) {
         const spotter = ids.find((id) => id !== m0.performerId && id !== m0.targetId)!;
         expect(act(room, spotter, { type: 'accuse', suspectId: m0.performerId }, now, rng).ok).toBe(true);
+        // everyone hears the siren, and it does not say who was accused
+        expect(viewFor(room, ids[0], now).round!.sirens).toBeGreaterThan(0);
         expect(act(room, spotter, { type: 'accuse', suspectId: ids[0] }, now, rng).ok).toBe(false); // one per round
         spotterId = spotter;
       }

@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { CONCEPTS } from '../shared/content';
 import type { Action, RoundKind, View } from '../shared/types';
 import { Avatar, Btn, Card, Dock, Pop, Screen, Sheet, Timer } from '../ui';
-import { themeOf } from '../theme';
+import { themeOf, WorldScene } from '../theme';
+import { isMuted, setMuted, unlockAudio } from '../sound';
 import { AccuseSheet, MissionPopup, MissionSheet } from './Missions';
 import { Verdict } from './Verdict';
 
@@ -58,14 +59,15 @@ function HowTo({ kind }: { kind: RoundKind }) {
   );
 }
 
-export function WorldCard({ conceptId, defaultOpen }: { conceptId: string | null; defaultOpen: boolean }) {
+export function WorldCard({ conceptId, defaultOpen, scene }: { conceptId: string | null; defaultOpen: boolean; scene?: boolean }) {
   const c = CONCEPTS.find((x) => x.id === conceptId);
   if (!c) return null;
   return (
-    <details open={defaultOpen} className="sticker-sm rounded-2xl bg-teal-soft p-3" data-testid="world">
+    <details open={defaultOpen} className="sticker-sm rounded-2xl bg-[var(--world-soft,var(--color-teal-soft))] p-3" data-testid="world">
       <summary className="cursor-pointer font-display text-lg font-bold">
         {c.emoji} {c.world.title}
       </summary>
+      {scene && <WorldScene conceptId={conceptId} />}
       <p className="mt-2 font-bold">{c.world.blurb}</p>
       <ul className="mt-2 list-disc space-y-1 pl-5 font-bold">
         {c.world.hints.map((h) => (
@@ -105,8 +107,8 @@ function Header({ view, now, onOpen }: { view: View; now: number; onOpen: (s: Sh
         )}
       </div>
       <Timer now={now} startsAt={view.phaseStartedAt} endsAt={view.phaseEndsAt} />
-      {theme ? (
-        <div className={`sticker-sm rounded-2xl px-3 py-1.5 ${{ teal: 'bg-teal-soft', sun: 'bg-sun-soft', coral: 'bg-coral-soft' }[theme.tint]}`} data-testid="world-banner">
+      {theme && view.phase === 'intro' ? (
+        <div className="sticker-sm rounded-2xl bg-[var(--world-soft)] px-3 py-1.5" data-testid="world-banner">
           <div className="flex items-center justify-center gap-3 text-center">
             <span className="text-4xl" aria-hidden>{theme.emoji}</span>
             <p className="font-display leading-tight">
@@ -115,6 +117,16 @@ function Header({ view, now, onOpen }: { view: View; now: number; onOpen: (s: Sh
             </p>
           </div>
           <p className="mt-1 border-t-2 border-dashed border-ink/20 pt-1 text-center text-xs font-bold uppercase tracking-wider opacity-80">
+            {theme.stages[stageKey]}
+            {showDone && <span data-testid="done-count"> · {done} of {connected.length} ready</span>}
+          </p>
+        </div>
+      ) : theme ? (
+        <div className="sticker-sm rounded-xl bg-[var(--world-soft)] px-3 py-1" data-testid="world-banner">
+          <p className="text-center font-display text-sm font-bold leading-tight">
+            <span aria-hidden>{theme.emoji}</span> {theme.place}, <span className="font-semibold italic opacity-80">{theme.sub}</span>
+          </p>
+          <p className="border-t border-dashed border-ink/20 text-center text-[0.65rem] font-bold uppercase tracking-wider opacity-80">
             {theme.stages[stageKey]}
             {showDone && <span data-testid="done-count"> · {done} of {connected.length} ready</span>}
           </p>
@@ -203,7 +215,7 @@ function PromptCard({ view }: { view: View }) {
       )}
       {r.twist && (
         <Pop>
-          <Card tone="coral">
+          <Card tone="coral" className="shake-in">
             <p className="font-display text-sm font-semibold uppercase tracking-wider text-coral">⚡ Plot twist!</p>
             <p className="font-display text-2xl font-bold leading-tight" data-testid="twist">{r.twist}</p>
             {r.twistNote && <p className="mt-1 font-bold">What that means: {r.twistNote}</p>}
@@ -291,6 +303,7 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
   const r = view.round!;
   const me = view.players.find((p) => p.id === view.youId)!;
   const [sheet, setSheet] = useState<SheetId>(null);
+  const [muted, setMutedState] = useState(isMuted());
   const isHost = view.youId === view.hostId;
   const secretLabel = r.kind === 'scenario' ? 'Role' : 'Secret';
   const roleLabel = r.kind === 'scenario' ? 'Your role (feel free to share it!)' : 'Your secret';
@@ -326,7 +339,7 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
             <>
               {view.roundIndex === 0 && (
                 <>
-                  <WorldCard conceptId={view.conceptId} defaultOpen />
+                  <WorldCard conceptId={view.conceptId} defaultOpen scene />
                   <Card className="!p-3">
                     <HowTo kind={r.kind} />
                   </Card>
@@ -334,7 +347,7 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
               )}
               <PromptCard view={view} />
               <SecretPeek view={view} label={roleLabel} />
-              <Btn big tone="coral" disabled={me.done} onClick={() => act({ type: 'ready' })} data-testid="ready">
+              <Btn big tone="coral" className={me.done ? '' : 'nudge'} disabled={me.done} onClick={() => act({ type: 'ready' })} data-testid="ready">
                 {me.done ? 'Waiting for others…' : "Got it – I'm ready!"}
               </Btn>
             </>
@@ -346,9 +359,22 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
         </motion.div>
       </AnimatePresence>
 
-      <button className="mx-auto mt-2 text-sm font-bold underline opacity-60" onClick={onLeave}>
-        Leave this device's game
-      </button>
+      <div className="mx-auto mt-2 flex items-center gap-4 text-sm font-bold opacity-70">
+        <button
+          className="underline"
+          onClick={() => {
+            setMuted(!muted);
+            setMutedState(!muted);
+            if (muted) unlockAudio();
+          }}
+          data-testid="sound-toggle"
+        >
+          {muted ? '🔇 Sound off' : '🔊 Sound on'}
+        </button>
+        <button className="underline" onClick={onLeave}>
+          Leave this device's game
+        </button>
+      </div>
 
       {dock && <PlayDock view={view} act={act} skipLabel={skipLabel} secretLabel={secretLabel} onOpen={setSheet} />}
 

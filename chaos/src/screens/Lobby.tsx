@@ -7,6 +7,7 @@ import { MAX_PLAYERS, MIN_PLAYERS, type Action, type View } from '../shared/type
 import { joinUrl, playedConcepts } from '../net';
 import { Avatar, Btn, Card, Chip, Screen } from '../ui';
 import { WorldCard } from './Play';
+import { worldVars } from '../theme';
 
 export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => Promise<string | null>; onLeave: () => void }) {
   const isHost = view.youId === view.hostId;
@@ -70,7 +71,7 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
               key={p.id}
               initial={{ scale: 0.6, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="sticker-sm flex items-center gap-2 rounded-2xl bg-cream p-2"
+              className="sticker-sm lift flex items-center gap-2 rounded-2xl bg-cream p-2"
             >
               <Avatar i={p.avatar} size={38} dim={!p.connected} />
               <span className="min-w-0 flex-1 truncate font-bold">
@@ -94,20 +95,20 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
         )}
       </Card>
 
-      <Card tone="teal">
+      <Card className="!bg-[var(--world-soft,var(--color-teal-soft))]">
         <h2 className="font-display text-2xl font-bold">Tonight's concept</h2>
         <p className="mb-3 text-sm font-bold">{isHost ? 'Pick one. Each session plays a single concept.' : `${host?.name ?? 'The host'} is choosing…`}</p>
         <div className="space-y-2">
           {CONCEPTS.map((c) => {
             const on = view.conceptId === c.id;
             return (
+              <div key={c.id} className="space-y-2" style={on ? worldVars(c.id) : undefined}>
               <button
-                key={c.id}
                 disabled={!isHost}
                 onClick={() => run({ type: 'setConcept', conceptId: c.id })}
                 data-testid={`concept-${c.id}`}
                 aria-pressed={on}
-                className={`sticker-sm flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${on ? 'bg-sun' : 'bg-white'} ${isHost ? 'active:scale-[0.98]' : ''}`}
+                className={`sticker-sm flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${on ? 'bg-[var(--world)] text-[var(--world-ink)]' : 'bg-white'} ${isHost ? 'active:scale-[0.98]' : ''}`}
               >
                 <span className="text-4xl">{c.emoji}</span>
                 <span className="flex-1">
@@ -116,14 +117,15 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
                 </span>
                 {played.includes(c.id) && <Chip tone="white">Played</Chip>}
               </button>
+              {on && (
+                <div className="pop">
+                  <WorldCard conceptId={c.id} defaultOpen scene />
+                </div>
+              )}
+              </div>
             );
           })}
         </div>
-        {view.conceptId && (
-          <div className="mt-3">
-            <WorldCard conceptId={view.conceptId} defaultOpen />
-          </div>
-        )}
       </Card>
 
       {isHost && (

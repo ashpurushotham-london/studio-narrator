@@ -91,6 +91,7 @@ export interface Round {
   guesses: Record<string, Record<string, string>>;
   missions: Mission[];
   accusations: Record<string, string>; // accuser -> suspect
+  sirens: number; // how many times someone has raised the alarm this round (everyone hears it)
   verdicts: Record<string, Record<string, boolean>>; // judge -> player -> played their secret?
   verdictDone: Record<string, boolean>;
   guessDone: Record<string, boolean>;
@@ -170,6 +171,7 @@ export interface ViewRound {
   myVerdicts: Record<string, boolean>;
   secrets: { playerId: string; title: string; how: string }[] | null; // from the verdict step on
   mission: { text: string; status: 'new' | 'skipped' } | null; // yours, once it has popped up
+  sirens: number; // rises each time anyone spots a sneak; clients play the siren when it changes
   canAccuse: boolean;
   myAccusation: string | null;
   questions: { missionId: string; question: string; answer: boolean | null }[]; // missions aimed at you

@@ -10,6 +10,8 @@ import { Awards } from './screens/Awards';
 import { Screen } from './ui';
 import { useUpdateCheck } from './useUpdate';
 import { ThemeRoot } from './theme';
+import { Siren } from './Siren';
+import { unlockAudio } from './sound';
 
 function Game({ session, onLeave }: { session: Session; onLeave: () => void }) {
   const { view, offline, act, serverNow } = useGame(session, onLeave);
@@ -30,6 +32,7 @@ function Game({ session, onLeave }: { session: Session; onLeave: () => void }) {
   }
   return (
     <ThemeRoot conceptId={view.conceptId}>
+      <Siren view={view} />
       {offline && (
         <div role="status" className="sticky top-0 z-30 bg-coral px-3 py-1 text-center text-sm font-bold text-white">
           Connection wobbly… trying to reconnect
@@ -52,6 +55,8 @@ export function App() {
 
   useEffect(() => {
     document.title = 'Chaos Club';
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    return () => window.removeEventListener('pointerdown', unlockAudio);
   }, []);
 
   if (!session) return <ThemeRoot conceptId={null}><Home initialCode={code} onEnter={setSession} /></ThemeRoot>;

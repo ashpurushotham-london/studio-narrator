@@ -38,3 +38,7 @@ Netlify Blobs. Rooms expire after 6 hours of inactivity.
 
 Add an entry to `CONCEPTS` in `src/shared/content.ts`: 2+ topics, 10+ secret personality cards, 2+ scenarios and
 2+ hybrid situations. The tests check the minimums.
+
+## Host code
+
+Only people with the host code can create a room; everyone else joins with the 4-digit room code or QR code. The code is checked on the server (`DEFAULT_HOST_CODE` in `src/shared/api.ts`, currently `1`). To change it without editing code, set the `CHAOS_HOST_CODE` environment variable in Netlify.

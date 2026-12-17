@@ -9,7 +9,7 @@ export interface RoomStore {
 }
 
 export type ApiRequest =
-  | { op: 'create'; name: string }
+  | { op: 'create'; name: string; hostCode?: string }
   | { op: 'join'; code: string; name: string }
   | { op: 'state'; code: string; playerId: string; token: string; since?: number }
   | { op: 'act'; code: string; playerId: string; token: string; action: Action };
@@ -18,6 +18,10 @@ export type ApiResponse =
   | { status: number; json: { error: string } }
   | { status: 200; json: { view: View; playerId?: string; token?: string } }
   | { status: 200; json: { unchanged: true; now: number; version: number } };
+
+/** Only people who know this code can start a room. Guests join with the room code instead.
+ *  The Netlify function can override it with the CHAOS_HOST_CODE environment variable. */
+export const DEFAULT_HOST_CODE = '1';
 
 export const ROOM_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_TRIES = 14;
@@ -37,10 +41,11 @@ async function load(store: RoomStore, code: string, now: number) {
   return found;
 }
 
-export async function handle(store: RoomStore, req: ApiRequest, now: number, rng: Rng = Math.random): Promise<ApiResponse> {
+export async function handle(store: RoomStore, req: ApiRequest, now: number, rng: Rng = Math.random, hostCode: string = DEFAULT_HOST_CODE): Promise<ApiResponse> {
   try {
     switch (req?.op) {
       case 'create':
+        if (typeof req.hostCode !== 'string' || req.hostCode.trim() !== hostCode) return err(403, 'That host code is not right. Joining a game with a room code is open to everyone.');
         return await create(store, req.name, now, rng);
       case 'join':
         return await join(store, req.code, req.name, now, rng);

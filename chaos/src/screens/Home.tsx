@@ -8,6 +8,8 @@ export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (
   const [name, setName] = useState(() => localStorage.getItem('chaos.name') ?? '');
   const [code, setCode] = useState(initialCode);
   const [joining, setJoining] = useState(!!initialCode);
+  const [hosting, setHosting] = useState(false);
+  const [hostCode, setHostCode] = useState(() => localStorage.getItem('chaos.hostcode') ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -17,9 +19,14 @@ export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (
     if (mode === 'join' && !/^\d{4}$/.test(code)) return setError('The room code is 4 digits.');
     setBusy(true);
     localStorage.setItem('chaos.name', name.trim());
-    const r = mode === 'create' ? await createRoom(name) : await joinRoom(code, name);
+    if (mode === 'create' && !hostCode.trim()) {
+      setBusy(false);
+      return setError('Type your host code to start a game.');
+    }
+    const r = mode === 'create' ? await createRoom(name, hostCode) : await joinRoom(code, name);
     setBusy(false);
     if (!r.ok || r.unchanged || !r.playerId || !r.token) return setError(r.ok ? 'Try again.' : r.error);
+    if (mode === 'create') localStorage.setItem('chaos.hostcode', hostCode.trim());
     const s = { code: r.view.code, playerId: r.playerId, token: r.token };
     saveSession(s);
     history.replaceState(null, '', import.meta.env.BASE_URL);
@@ -78,16 +85,7 @@ export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (
           />
         </label>
 
-        {!joining ? (
-          <div className="space-y-3 pt-1">
-            <Btn big className="btn-shine w-full" disabled={busy} onClick={() => go('create')}>
-              Start a new game
-            </Btn>
-            <Btn tone="white" className="w-full" onClick={() => setJoining(true)}>
-              I have a room code
-            </Btn>
-          </div>
-        ) : (
+        {joining ? (
           <div className="space-y-3 pt-1">
             <label className="block">
               <span className="font-display text-lg font-semibold">4-digit room code</span>
@@ -104,8 +102,39 @@ export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (
             <Btn tone="teal" big className="w-full" disabled={busy} onClick={() => go('join')}>
               Join the game
             </Btn>
-            <Btn tone="white" className="w-full" onClick={() => setJoining(false)}>
+            <Btn tone="white" className="w-full" onClick={() => { setJoining(false); setError(''); }}>
               Back
+            </Btn>
+          </div>
+        ) : hosting ? (
+          <div className="space-y-3 pt-1">
+            <label className="block">
+              <span className="font-display text-lg font-semibold">Host code</span>
+              <input
+                value={hostCode}
+                onChange={(e) => setHostCode(e.target.value)}
+                type="password"
+                autoComplete="off"
+                placeholder="Secret host code"
+                data-testid="host-code"
+                className="sticker-sm mt-1 w-full rounded-xl bg-cream px-3 py-3 text-center font-display text-3xl font-bold tracking-[0.3em] outline-none focus:bg-white"
+              />
+            </label>
+            <p className="text-sm font-bold opacity-70">Only people with a host code can start a game. Friends join with the room code you share.</p>
+            <Btn big className="btn-shine w-full" disabled={busy} onClick={() => go('create')} data-testid="create-room">
+              Create my room
+            </Btn>
+            <Btn tone="white" className="w-full" onClick={() => { setHosting(false); setError(''); }}>
+              Back
+            </Btn>
+          </div>
+        ) : (
+          <div className="space-y-3 pt-1">
+            <Btn tone="teal" big className="btn-shine w-full" onClick={() => { setJoining(true); setError(''); }}>
+              Join with a room code
+            </Btn>
+            <Btn tone="white" className="w-full" onClick={() => { setHosting(true); setError(''); }} data-testid="host-start">
+              🔑 I have a host code
             </Btn>
           </div>
         )}

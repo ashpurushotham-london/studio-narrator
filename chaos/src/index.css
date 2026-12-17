@@ -173,3 +173,30 @@ h1, h2, h3, .font-display {
   .bob, .wave, .rise, .drift, .nudge, .btn-shine::after, .siren-icon, .siren-flash { animation: none !important; }
   .siren-ring { animation-duration: 0.01s !important; }
 }
+
+/* world scenes */
+@keyframes a-swing { 0%,100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
+.a-swing { transform-origin: 50% 0; animation: a-swing 1.6s ease-in-out infinite; bottom: auto !important; top: 4px; }
+@keyframes a-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+.a-float { animation: a-float 2.8s ease-in-out infinite; }
+@keyframes a-hop { 0%,60%,100% { transform: translateY(0); } 80% { transform: translateY(-16px) rotate(-8deg); } }
+.a-hop { animation: a-hop 1.8s ease-in-out infinite; }
+@keyframes a-swim { 0% { left: -12%; transform: translateY(0); } 25% { transform: translateY(-5px); } 50% { transform: translateY(2px); } 75% { transform: translateY(-4px); } 100% { left: 108%; transform: translateY(0); } }
+.a-swim { animation: a-swim 8s linear infinite; }
+@keyframes a-steam { 0% { transform: translateY(6px) scale(0.8); opacity: 0; } 40% { opacity: 0.8; } 100% { transform: translateY(-26px) scale(1.1); opacity: 0; } }
+.a-steam { animation: a-steam 2.2s ease-out infinite; font-size: 1.1rem !important; margin-left: 4px; }
+@keyframes a-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+.a-pulse { animation: a-pulse 1.8s ease-in-out infinite; }
+@keyframes a-fall { 0% { transform: translateY(-40px) rotate(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(10px) rotate(220deg); opacity: 1; } }
+.a-fall { animation: a-fall 2.6s ease-in infinite; }
+@keyframes a-sway { 0%,100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+.a-sway { transform-origin: 50% 100%; animation: a-sway 2.4s ease-in-out infinite; }
+@keyframes a-spin { to { transform: rotate(360deg); } }
+.a-spin { animation: a-spin 9s linear infinite; }
+@keyframes a-sail { 0% { left: -12%; transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-4px) rotate(3deg); } 100% { left: 108%; transform: translateY(0) rotate(-3deg); } }
+.a-sail { animation: a-sail 9s linear infinite; }
+@keyframes a-bob { 0%,100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-9px) rotate(6deg); } }
+.a-bob { animation: a-bob 1.7s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .a-swing, .a-float, .a-hop, .a-swim, .a-steam, .a-pulse, .a-fall, .a-sway, .a-spin, .a-sail, .a-bob { animation: none !important; }
+}

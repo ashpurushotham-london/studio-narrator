@@ -53,7 +53,7 @@ async function post(body: unknown): Promise<Reply> {
   }
 }
 
-export const createRoom = (name: string) => post({ op: 'create', name });
+export const createRoom = (name: string, hostCode: string) => post({ op: 'create', name, hostCode });
 export const joinRoom = (code: string, name: string) => post({ op: 'join', code, name });
 export const fetchState = (s: Session, since?: number) => post({ op: 'state', ...s, since });
 export const sendAction = (s: Session, action: Action) => post({ op: 'act', ...s, action });

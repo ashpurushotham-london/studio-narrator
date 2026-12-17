@@ -1,4 +1,4 @@
-import { handle, type ApiRequest } from '../../chaos/src/shared/api';
+import { DEFAULT_HOST_CODE, handle, type ApiRequest } from '../../chaos/src/shared/api';
 import { blobsStore } from '../../chaos/src/shared/blobsStore';
 
 // Chaos Club API: one endpoint, rooms stored in Netlify Blobs.
@@ -11,6 +11,6 @@ export default async (req: Request): Promise<Response> => {
   } catch {
     return Response.json({ error: 'Bad request' }, { status: 400 });
   }
-  const res = await handle(blobsStore(), body, Date.now());
+  const res = await handle(blobsStore(), body, Date.now(), Math.random, process.env.CHAOS_HOST_CODE || DEFAULT_HOST_CODE);
   return Response.json(res.json, { status: res.status, headers: { 'cache-control': 'no-store' } });
 };

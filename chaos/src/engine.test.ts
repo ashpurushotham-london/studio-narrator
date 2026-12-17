@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handle, type ApiRequest } from './shared/api';
+import { DEFAULT_HOST_CODE, handle, type ApiRequest } from './shared/api';
 import { MemoryStore } from './shared/memoryStore';
 import { CONCEPTS, AGENDAS, ROLES } from './shared/content';
 import { act, joinRoom, newRoom, tick, viewFor } from './shared/engine';
@@ -371,7 +371,7 @@ describe('api', () => {
   it('creates, joins, rejects bad tokens and keeps views private', async () => {
     const store = new MemoryStore();
     const rng = seeded(11);
-    const created = await run(store, { op: 'create', name: 'Alex' }, 5_000_000, rng);
+    const created = await run(store, { op: 'create', name: 'Alex', hostCode: DEFAULT_HOST_CODE }, 5_000_000, rng);
     expect(created.status).toBe(200);
     const c = (created as any).json;
     expect(c.view.code).toMatch(/^\d{4}$/);
@@ -397,9 +397,24 @@ describe('api', () => {
     expect(denied.status).toBe(400);
   });
 
+  it('only lets people with the host code create a room, while joining stays open', async () => {
+    const store = new MemoryStore();
+    expect((await run(store, { op: 'create', name: 'Alex' })).status).toBe(403);
+    expect((await run(store, { op: 'create', name: 'Alex', hostCode: 'chaos@2026' })).status).toBe(403);
+    expect((await run(store, { op: 'create', name: 'Alex', hostCode: '' })).status).toBe(403);
+    const ok = await run(store, { op: 'create', name: 'Alex', hostCode: ` ${DEFAULT_HOST_CODE} ` });
+    expect(ok.status).toBe(200);
+    const code = (ok as any).json.view.code;
+    // no host code needed to join
+    expect((await run(store, { op: 'join', code, name: 'Sam' })).status).toBe(200);
+    // the code can be changed on the server
+    expect((await handle(store, { op: 'create', name: 'Zed', hostCode: DEFAULT_HOST_CODE }, 5_000_000, seeded(4), 'secret')).status).toBe(403);
+    expect((await handle(store, { op: 'create', name: 'Zed', hostCode: 'secret' }, 5_000_000, seeded(4), 'secret')).status).toBe(200);
+  });
+
   it('survives many simultaneous joins without losing anyone', async () => {
     const store = new MemoryStore();
-    const created = (await handle(store, { op: 'create', name: 'Host' }, 1_000, seeded(5))) as any;
+    const created = (await handle(store, { op: 'create', name: 'Host', hostCode: DEFAULT_HOST_CODE }, 1_000, seeded(5))) as any;
     const code = created.json.view.code;
     const results = await Promise.all(
       Array.from({ length: 9 }, (_, i) => handle(store, { op: 'join', code, name: `Guest${i}` }, 1_000, seeded(100 + i))),

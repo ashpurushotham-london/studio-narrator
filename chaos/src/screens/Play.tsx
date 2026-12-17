@@ -4,6 +4,7 @@ import { CONCEPTS } from '../shared/content';
 import type { Action, RoundKind, View } from '../shared/types';
 import { Avatar, Btn, Card, Dock, Pop, Screen, Sheet, Timer } from '../ui';
 import { themeOf } from '../theme';
+import { isMuted, setMuted, unlockAudio } from '../sound';
 import { AccuseSheet, MissionPopup, MissionSheet } from './Missions';
 import { Verdict } from './Verdict';
 
@@ -203,7 +204,7 @@ function PromptCard({ view }: { view: View }) {
       )}
       {r.twist && (
         <Pop>
-          <Card tone="coral">
+          <Card tone="coral" className="shake-in">
             <p className="font-display text-sm font-semibold uppercase tracking-wider text-coral">⚡ Plot twist!</p>
             <p className="font-display text-2xl font-bold leading-tight" data-testid="twist">{r.twist}</p>
             {r.twistNote && <p className="mt-1 font-bold">What that means: {r.twistNote}</p>}
@@ -291,6 +292,7 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
   const r = view.round!;
   const me = view.players.find((p) => p.id === view.youId)!;
   const [sheet, setSheet] = useState<SheetId>(null);
+  const [muted, setMutedState] = useState(isMuted());
   const isHost = view.youId === view.hostId;
   const secretLabel = r.kind === 'scenario' ? 'Role' : 'Secret';
   const roleLabel = r.kind === 'scenario' ? 'Your role (feel free to share it!)' : 'Your secret';
@@ -334,7 +336,7 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
               )}
               <PromptCard view={view} />
               <SecretPeek view={view} label={roleLabel} />
-              <Btn big tone="coral" disabled={me.done} onClick={() => act({ type: 'ready' })} data-testid="ready">
+              <Btn big tone="coral" className={me.done ? '' : 'nudge'} disabled={me.done} onClick={() => act({ type: 'ready' })} data-testid="ready">
                 {me.done ? 'Waiting for others…' : "Got it – I'm ready!"}
               </Btn>
             </>
@@ -346,9 +348,22 @@ export function Play({ view, act, now, onLeave }: { view: View; act: Act; now: n
         </motion.div>
       </AnimatePresence>
 
-      <button className="mx-auto mt-2 text-sm font-bold underline opacity-60" onClick={onLeave}>
-        Leave this device's game
-      </button>
+      <div className="mx-auto mt-2 flex items-center gap-4 text-sm font-bold opacity-70">
+        <button
+          className="underline"
+          onClick={() => {
+            setMuted(!muted);
+            setMutedState(!muted);
+            if (muted) unlockAudio();
+          }}
+          data-testid="sound-toggle"
+        >
+          {muted ? '🔇 Sound off' : '🔊 Sound on'}
+        </button>
+        <button className="underline" onClick={onLeave}>
+          Leave this device's game
+        </button>
+      </div>
 
       {dock && <PlayDock view={view} act={act} skipLabel={skipLabel} secretLabel={secretLabel} onOpen={setSheet} />}
 

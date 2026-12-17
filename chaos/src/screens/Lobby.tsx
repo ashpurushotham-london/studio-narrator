@@ -70,7 +70,7 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
               key={p.id}
               initial={{ scale: 0.6, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="sticker-sm flex items-center gap-2 rounded-2xl bg-cream p-2"
+              className="sticker-sm lift flex items-center gap-2 rounded-2xl bg-cream p-2"
             >
               <Avatar i={p.avatar} size={38} dim={!p.connected} />
               <span className="min-w-0 flex-1 truncate font-bold">

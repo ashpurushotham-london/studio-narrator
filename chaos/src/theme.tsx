@@ -75,7 +75,7 @@ export function ThemeRoot({ conceptId, children }: { conceptId: string | null; c
           {t.scatter.map((e, i) => {
             const [l, tp, size, rot] = SPOTS[i % SPOTS.length];
             return (
-              <span key={i} className="absolute opacity-[0.26]" style={{ left: `${l}%`, top: `${tp}%`, fontSize: size, transform: `rotate(${rot}deg)` }}>
+              <span key={i} className="drift absolute opacity-[0.26]" style={{ left: `${l}%`, top: `${tp}%`, fontSize: size, rotate: `${rot}deg`, animationDelay: `${i * -0.9}s` }}>
                 {e}
               </span>
             );

@@ -33,7 +33,7 @@ const avatarBg = ['bg-sun-soft', 'bg-teal-soft', 'bg-coral-soft'];
 export function Avatar({ i, size = 44, dim = false }: { i: number; size?: number; dim?: boolean }) {
   return (
     <span
-      className={`sticker-sm inline-flex shrink-0 items-center justify-center rounded-full ${avatarBg[i % 3]} ${dim ? 'opacity-40 grayscale' : ''}`}
+      className={`sticker-sm jiggle inline-flex shrink-0 items-center justify-center rounded-full ${avatarBg[i % 3]} ${dim ? 'opacity-40 grayscale' : ''}`}
       style={{ width: size, height: size, fontSize: size * 0.58 }}
       aria-hidden
     >

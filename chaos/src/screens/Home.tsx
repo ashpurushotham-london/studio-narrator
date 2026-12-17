@@ -1,3 +1,4 @@
+import confetti from 'canvas-confetti';
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { createRoom, joinRoom, saveSession, type Session } from '../net';
@@ -25,25 +26,46 @@ export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (
     onEnter(s);
   };
 
+  const first = name.trim().split(/\s+/)[0];
+  const party = () => confetti({ particleCount: 70, spread: 80, origin: { y: 0.3 }, colors: ['#ff5c5c', '#ffc93c', '#19b3a6', '#2b2350'] });
+  const wavy = (text: string, offset: number) =>
+    [...text].map((ch, i) => (
+      <span key={i} className="bob" style={{ animationDelay: `${(i + offset) * 0.12}s` }}>
+        {ch}
+      </span>
+    ));
+
   return (
     <Screen>
-      <div className="mt-6 text-center">
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
+        {['🎉', '🕵️', '🎭', '🎈', '🤫', '🎪', '⭐', '🎲'].map((e, i) => (
+          <span key={i} className="rise text-3xl" style={{ left: `${6 + i * 12}%`, animationDuration: `${9 + (i % 4) * 2}s`, animationDelay: `${i * 1.3}s` }}>
+            {e}
+          </span>
+        ))}
+      </div>
+      <div className="relative z-10 mt-6 text-center">
+        <p key={first || 'hi'} className="pop mb-2 font-display text-xl font-bold" data-testid="greeting">
+          <span className="wave">👋</span> {first ? `Hi, ${first}!` : 'Hello, friend!'}
+        </p>
         <motion.div
           initial={{ rotate: -8, scale: 0.7, opacity: 0 }}
           animate={{ rotate: -3, scale: 1, opacity: 1 }}
           transition={{ type: 'spring', stiffness: 260, damping: 14 }}
-          className="inline-block"
+          className="inline-block cursor-pointer select-none"
+          onClick={party}
+          whileTap={{ scale: 0.92, rotate: 2 }}
         >
           <h1 className="font-display text-6xl font-bold leading-none tracking-tight">
-            <span className="text-coral">CHAOS</span>
+            <span className="text-coral">{wavy('CHAOS', 0)}</span>
             <br />
-            <span className="sticker -rotate-2 mt-1 inline-block rounded-2xl bg-sun px-4 py-1">CLUB</span>
+            <span className="sticker -rotate-2 mt-1 inline-block rounded-2xl bg-sun px-4 py-1">{wavy('CLUB', 5)}</span>
           </h1>
         </motion.div>
         <p className="mt-5 text-lg font-bold">Secret personalities. Silly situations. 2 to 10 friends, one phone each.</p>
       </div>
 
-      <Card className="mt-2 space-y-3">
+      <Card className="relative z-10 mt-2 space-y-3">
         <label className="block">
           <span className="font-display text-lg font-semibold">Your name</span>
           <input
@@ -58,7 +80,7 @@ export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (
 
         {!joining ? (
           <div className="space-y-3 pt-1">
-            <Btn big className="w-full" disabled={busy} onClick={() => go('create')}>
+            <Btn big className="btn-shine w-full" disabled={busy} onClick={() => go('create')}>
               Start a new game
             </Btn>
             <Btn tone="white" className="w-full" onClick={() => setJoining(true)}>

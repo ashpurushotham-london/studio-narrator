@@ -21,7 +21,7 @@ export type ApiResponse =
 
 /** Only people who know this code can start a room. Guests join with the room code instead.
  *  The Netlify function can override it with the CHAOS_HOST_CODE environment variable. */
-export const DEFAULT_HOST_CODE = '1';
+export const DEFAULT_HOST_CODE = 'Chaos@2026';
 
 export const ROOM_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_TRIES = 14;

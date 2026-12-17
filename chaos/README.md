@@ -41,4 +41,4 @@ Add an entry to `CONCEPTS` in `src/shared/content.ts`: 2+ topics, 10+ secret per
 
 ## Host code
 
-Only people with the host code can create a room; everyone else joins with the 4-digit room code or QR code. The code is checked on the server (`DEFAULT_HOST_CODE` in `src/shared/api.ts`, currently `1`). To change it without editing code, set the `CHAOS_HOST_CODE` environment variable in Netlify.
+Only people with the host code can create a room; everyone else joins with the 4-digit room code or QR code. The code is checked on the server (`DEFAULT_HOST_CODE` in `src/shared/api.ts`, currently `Chaos@2026`). To change it without editing code, set the `CHAOS_HOST_CODE` environment variable in Netlify.

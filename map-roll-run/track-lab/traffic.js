@@ -12,20 +12,21 @@
 
   function play(cfg, r) {
     const { types, S, shortcut, saving } = cfg, N = types.length, Lr = 6 * S, gates = M.activeGates(N, S);
-    const veh = new Array(Lr).fill(null), walk = Array.from({ length: Lr }, () => []);
+    const co = Array.from({ length: Lr }, () => []), veh = new Array(Lr).fill(null), walk = Array.from({ length: Lr }, () => []);
     const P = types.map((t, i) => ({ t, i, pos: 0, idx: (6 * gates[i]) % Lr, skip: 0, dmg: 0, off: false, done: 0, turns: 0, skips: 0, hit: 0, hitsMade: 0 }));
     P.forEach(p => { if (p.t === 'H') walk[p.idx].push(p); else veh[p.idx] = p; });
     let left = N, round = 0;
     // a hit piece is shifted just outside the ring (repair), loses one chance, then re-enters at the nearest free place behind
-    const repair = (q, at) => { if (q.t === 'H') walk[at].splice(walk[at].indexOf(q), 1); else veh[at] = null; q.rep = true; q.repIdx = at; q.skip = 1; q.hit++; };
+    const repair = (q, at) => { if (q.t === 'H') walk[at].splice(walk[at].indexOf(q), 1); else leave(q); q.rep = true; q.repIdx = at; q.skip = 1; q.hit++; };
     const hurtWalkers = at => walk[at].slice().forEach(w => repair(w, at));
     const reenter = q => {
       q.rep = false;
       if (q.t === 'H') { q.idx = q.repIdx; walk[q.idx].push(q); return; }
-      let k = q.repIdx; while (veh[k]) k = (k - 1 + Lr) % Lr;
-      q.pos -= (q.repIdx - k + Lr) % Lr; q.idx = k; veh[k] = q;
+      enter(q, q.repIdx); // a repaired piece shares its old space if another vehicle has moved in
     };
-    const finish = (p, round) => { p.done = round; left--; if (!p.off) { if (p.t === 'H') walk[p.idx].splice(walk[p.idx].indexOf(p), 1); else if (veh[p.idx] === p) veh[p.idx] = null; } };
+    const leave = p => { if (veh[p.idx] === p) veh[p.idx] = co[p.idx].shift() || null; else { const k = co[p.idx].indexOf(p); if (k >= 0) co[p.idx].splice(k, 1); } };
+    const enter = (p, at) => { p.idx = at; if (veh[at]) co[at].push(p); else veh[at] = p; };
+    const finish = (p, round) => { p.done = round; left--; if (!p.off) { if (p.t === 'H') walk[p.idx].splice(walk[p.idx].indexOf(p), 1); else leave(p); } };
     while (left && round < 400) {
       round++;
       for (const p of P) {
@@ -47,9 +48,9 @@
             const nx = (p.idx + 1) % Lr, v = veh[nx];
             if (v) {
               const need = v.t === 'C' ? 2 : 3; v.dmg++; steps--; p.hitsMade++;
-              if (v.dmg >= need) { v.dmg = 0; repair(v, nx); veh[p.idx] = null; veh[nx] = p; p.idx = nx; p.pos++; hurtWalkers(nx); }
+              if (v.dmg >= need) { v.dmg = 0; repair(v, nx); leave(p); enter(p, nx); p.pos++; hurtWalkers(nx); }
             } else {
-              veh[p.idx] = null; veh[nx] = p; p.idx = nx; p.pos++; steps--;
+              leave(p); enter(p, nx); p.pos++; steps--;
               hurtWalkers(nx);
             }
           }

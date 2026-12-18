@@ -340,14 +340,14 @@
   function cardsHtml() {
     const A = M.AVG_MOVE, T = M.PORTAL_RT, t10 = x => f1(10 / A[x]);
     const rows = [
-      ['Turbo 10', 'Add 10 to the roll you just made, then move.', `Worth ${t10('H')} walker turns, ${t10('B')} bus turns or ${t10('C')} car turns. Biggest swing for a walker.`],
-      ['Reverse 10', 'Move your roll as normal. A chosen opponent moves back 10 spaces.', `Costs the victim the same ${t10('H')} / ${t10('B')} / ${t10('C')} turns. The escape from a bus about to hit you.`],
-      ['Shield 2', 'For your next 2 chances, a car or bus cannot hit you. Works for any transport. It does not stop power cards.', 'Defensive: it protects the lead, it does not move you.'],
-      ['Invincible', 'Blocks hits and power cards.', 'The strong version of Shield. Duration still to decide.'],
-      ['Rain Pain', 'For one turn, the victim moves half of what they roll.', 'Costs about half a turn: 1.8 walker, 2.2 bus or 3.5 car spaces.'],
-      ['Position Swap', 'Swap places with an opponent.', 'Hurts most just before an access key portal. Walkers can dodge by leaving the ring on a spoke.'],
+      ['Turbo 10', 'Add 10 to the roll you just made, then move. Portal visits and marsh still apply on the way.', `Worth ${t10('H')} walker turns, ${t10('B')} bus turns or ${t10('C')} car turns. Biggest swing for a walker. A mover is never hit while moving forward.`],
+      ['Reverse 10', 'Move your roll as normal. A chosen opponent goes back the 10 spaces they most recently travelled, along their own path.', `Costs the victim the same ${t10('H')} / ${t10('B')} / ${t10('C')} turns. The escape from a bus about to hit you.`],
+      ['Shield 2', 'For the next 2 chances of the other players, you cannot be hit by a car or bus. Works for any transport. It does not stop power cards.', 'Defensive: it protects the lead, it does not move you.'],
+      ['Invincible', 'For the next 2 chances of the other players, you are safe from hits and power cards.', 'The strong version of Shield.'],
+      ['Rain Pain', 'For one turn, the victim moves half of what they roll, rounded up.', `Costs about half a turn: ${f1(A.H / 2)} walker, ${f1(A.B / 2)} bus or ${f1(A.C / 2)} car spaces.`],
+      ['Position Swap', 'Swap places with an opponent. Outer ring only: if the target is not on the outer ring, the card has no effect and is lost.', 'Hurts most just before an access key portal. A walker on a spoke, the inner ring or the footpath ring is immune.'],
       ['Traffic Miss 1 / 2', 'Victim skips one or two chances.', `A skipped chance costs ${f1(A.H)} spaces (walker), ${f1(A.B)} (bus), ${f1(A.C)} (car) on average.`],
-      ['Marsh Attack', 'Played on a player standing in the farmland. Only that sector turns to marsh. A car or bus must skip a chance. A walker may skip a chance or roll and use the footpath.', 'About one skipped chance. Spokes in other sectors are not affected.'],
+      ['Marsh Attack', 'Played on a player standing in the farmland. Only that sector turns to marsh. A car or bus must skip a chance. A walker may skip a chance, or roll and move along the footpath and join the inner or outer ring by another spoke.', 'About one skipped chance. Spokes in other sectors are not affected.'],
       ['Flood Attack', 'Same, for a player between the inner ring and the Core. Only that sector floods.', 'Same cost: one skipped chance, or the footpath for a walker.']
     ].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td><td class="why">${r[2]}</td></tr>`).join('');
     $('#cards').innerHTML = `<h2>Power cards and turn order</h2>
@@ -364,7 +364,7 @@
     const Ns = [2, 4, 6, 8, 10, 12];
     const sweep = Ns.map(n => { const r = T.sim(n, n <= 8 ? 8 : 12, state.mix, state.wshort, games, sv); const c = x => r[x] ? `<td class="num">+${f1(r[x].turns - r[x].base)}</td>` : '<td class="num">·</td>'; return `<tr${n === state.N ? ' class="hl"' : ''}><th>${n} players <small>${n <= 8 ? 48 : 72} spaces</small></th>${c('H')}${c('C')}${c('B')}</tr>`; }).join('');
     $('#traffic').innerHTML = `<h2>Ring traffic</h2>
-      <p class="sub">The outer ring holds one car or bus per space, plus any walkers. Moving into a car takes 2 hits to dislodge it, a bus takes 3, and each hit uses one step of the roll. Moving into a walker costs no step but the walker skips a chance. A hit piece is shifted just outside the ring to be repaired, loses one chance, then returns to its space or the nearest free one behind. Walkers are never hit by anything they walk past, and cars and buses cannot hit a walker on a portal spur. Simulated here with ${games} lap races per case, random dice, no cards.</p>
+      <p class="sub">The outer ring holds one car or bus per space, plus any walkers. Moving into a car takes 2 hits to dislodge it, a bus takes 3, and each hit uses one step of the roll. Moving into a walker costs no step but the walker skips a chance. A hit piece is shifted just outside the ring to be repaired, loses one chance, then returns to the space it was hit in, sharing it if another vehicle has moved in. Walkers are never hit by anything they walk past, and cars and buses cannot hit a walker on a portal spur. Simulated here with ${games} lap races per case, random dice, no cards.</p>
       <div class="btnrow" role="group" aria-label="Who is on the ring">${mixes.map(m => `<button type="button" class="btn${state.mix === m[0] ? ' on' : ''}" data-tmix="${m[0]}">${m[1]}</button>`).join('')}<button type="button" class="btn${state.wshort ? ' on' : ''}" data-tshort="1">Walkers take the shortcut</button></div>
       <div class="pair">
         <div class="panel"><h3>${state.N} players, one lap of ${S * 6} spaces</h3><table class="res"><thead><tr><th>Transport</th><th>Empty ring</th><th>With traffic</th><th>Extra</th><th>Skips</th></tr></thead><tbody>${['H', 'C', 'B'].map(row).join('')}</tbody></table><p class="note">Turns to complete the lap. Skips are chances lost to hits, per player per lap.</p></div>

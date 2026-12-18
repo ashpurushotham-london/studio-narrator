@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map, Roll &amp; Run track designs</title>
+<meta name="claude:search" content="Interactive 2D board layout explorer for a tabletop racing and treasure game. Compare three track designs (Pinwheel, Three districts, Honeycomb), pick a start gate and a hidden treasure site, and see route lengths for a walker, a car and a bus. Map-style board with roads, bridges, shortcuts and treasure markers, plus a side-by-side table of fairness and search cost.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-human" viewBox="0 0 16 16"><circle cx="8" cy="3.4" r="2.3" fill="currentColor"/><path d="M4.2 14.5V8.6c0-1.4.9-2.3 2.2-2.3h3.2c1.3 0 2.2.9 2.2 2.3v5.9h-2.2V10.6H8.8v3.9H7.2v-3.9H6.4v3.9z" fill="currentColor"/></symbol>
+    <symbol id="i-car" viewBox="0 0 16 16"><path d="M1.6 10.6V8.4c0-.8.5-1.4 1.2-1.6l1.4-2.6c.3-.6.8-.9 1.5-.9h4.6c.7 0 1.2.3 1.5.9l1.4 2.6c.7.2 1.2.8 1.2 1.6v2.2z" fill="currentColor"/><circle cx="4.6" cy="11.4" r="1.7" fill="currentColor" stroke="#fff" stroke-width=".9"/><circle cx="11.4" cy="11.4" r="1.7" fill="currentColor" stroke="#fff" stroke-width=".9"/><path d="M5 5.2h6l.9 1.8H4.1z" fill="#fff"/></symbol>
+    <symbol id="i-bus" viewBox="0 0 16 16"><rect x="1" y="2.6" width="14" height="9.2" rx="2" fill="currentColor"/><rect x="2.4" y="4" width="11.2" height="3.4" rx=".6" fill="#fff"/><circle cx="4.4" cy="12" r="1.6" fill="currentColor" stroke="#fff" stroke-width=".9"/><circle cx="11.6" cy="12" r="1.6" fill="currentColor" stroke="#fff" stroke-width=".9"/></symbol>
+    <symbol id="i-narrow" viewBox="0 0 16 16"><path d="M1.5 3.5 7 8l-5.5 4.5zM14.5 3.5 9 8l5.5 4.5z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <div class="wrap">
+    <p class="kicker">Map, Roll &amp; Run · Transport Edition · track lab</p>
+    <h1>Three ways to lay out the board</h1>
+    <p class="lede">Each layout is built as a graph of spaces and roads, so every number here is measured on the board, not guessed. Pick a start gate and a treasure site, then see what a walker, a car and a bus each have to do to reach the Core.</p>
+    <div class="controls">
+      <div class="ctl">
+        <label for="race">Race length <output id="raceOut">48 spaces</output></label>
+        <input id="race" type="range" min="30" max="70" step="2" value="48">
+        <small>Spaces the average car needs from gate to Core. Each board rescales its spaces to match.</small>
+      </div>
+      <div class="ctl">
+        <span class="lab" id="clusterLab">Treasure sites</span>
+        <div class="seg" role="group" aria-labelledby="clusterLab" id="clusterSeg">
+          <button type="button" data-v="spread" aria-pressed="true">Spread out</button>
+          <button type="button" data-v="cluster" aria-pressed="false">Clustered</button>
+        </div>
+        <small>Spread: sites about 120° apart. Clustered: three neighbouring sites.</small>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <nav class="options" id="options" aria-label="Layout options"></nav>
+
+  <section class="stage">
+    <div class="boardwrap">
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Transport lens" id="lensSeg">
+          <button type="button" data-v="all" aria-pressed="true">All roads</button>
+          <button type="button" data-v="H" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-human"/></svg>Human</button>
+          <button type="button" data-v="C" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-car"/></svg>Car</button>
+          <button type="button" data-v="B" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-bus"/></svg>Bus</button>
+        </div>
+        <div class="chips" role="group" aria-label="Layers" id="layerChips">
+          <button type="button" data-l="spaces" aria-pressed="true">Spaces</button>
+          <button type="button" data-l="half" aria-pressed="true">Halfway line</button>
+          <button type="button" data-l="power" aria-pressed="true">Power spaces</button>
+        </div>
+      </div>
+      <div class="board" id="board" data-lens="all"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <aside class="inspector">
+      <section class="card" id="concept"></section>
+      <section class="card" id="planner"></section>
+    </aside>
+  </section>
+
+  <section class="block" id="numbers"></section>
+  <section class="block" id="compare"></section>
+  <section class="block" id="next"></section>
+  <footer class="foot">Dice model: human sums 2d6 (7 a turn), car sums 3d6 (10.5), bus keeps the best two of 3d6 (about 8.5). Turn counts divide path length by that average and ignore stalls, cards and exact landings.</footer>
+</main>
+
+<script src="layouts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

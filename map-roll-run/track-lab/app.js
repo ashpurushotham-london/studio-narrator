@@ -2,10 +2,10 @@
 (function () {
   'use strict';
   const M = window.MRR;
-  const IDS = ['A', 'B'];
+  const IDS = ['W', 'A', 'B'];
+  const CAPF = { quarter: 0.25, semi: 0.5, full: 1 };
   const NAME = { H: 'Human', C: 'Car', B: 'Bus' };
   const ICON = { H: 'human', C: 'car', B: 'bus' };
-  const CAP = { quarter: 6, semi: 12, full: 24 };
   const LETTER = 'ABCDEF';
   const $ = s => document.querySelector(s);
   const f1 = v => (Math.round(v * 10) / 10).toFixed(1);
@@ -13,8 +13,9 @@
   const pct = v => Math.round(v * 100) + '%';
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-  const state = { layout: 'A', player: 0, spot: 0, lens: 'all', N: 8, lap: 'standard', spots: 3, limit: 'semi', marsh: [], boardwalk: true, layers: { spaces: true, half: true, power: true } };
-  let LS = {}, ACT = [];
+  const state = { layout: 'W', player: 0, spot: 0, lens: 'all', N: 8, limit: 'semi', marsh: [], flood: false, boardwalk: true, layers: { spaces: true, half: true, power: true } };
+  let LS = {};
+  const actFor = L => M.activeGates(state.N, L.variant === 'W' ? L.S : undefined);
 
   /* ---------- svg helpers ---------- */
   const W = { main: 9, twolane: 15, narrow: 6, express: 11, ped: 3.6 };
@@ -34,7 +35,7 @@
     for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.45 : r, a = -Math.PI / 2 + i * Math.PI / 5; pts.push((x + rr * Math.cos(a)).toFixed(1) + ' ' + (y + rr * Math.sin(a)).toFixed(1)); }
     return 'M' + pts.join('L') + 'Z';
   }
-  const gateOf = () => ACT[Math.min(state.player, ACT.length - 1)];
+  const gateOf = L => { const a = actFor(L || LS[state.layout]); return a[Math.min(state.player, a.length - 1)]; };
 
   function decorSvg(L) {
     return L.decor.map(d => {
@@ -56,11 +57,11 @@
     const d = {}; L.edges.forEach(e => { d[e.a] = (d[e.a] || 0) + 1; d[e.b] = (d[e.b] || 0) + 1; });
     return (L._deg = d);
   }
-  const dmOf = (e, m) => e.core ? (e.owner === m ? 'HCB' : 'H') : e.modes;
+  const dmOf = (e, m) => e.spoke ? (e.owner === m ? 'HCB' : 'H') : e.core ? (e.owner === m ? 'HCB' : 'H') : e.modes;
 
   function boardSvg(L, o) {
     o = o || {};
-    const mini = !!o.mini, m = gateOf(), deg = degMap(L);
+    const mini = !!o.mini, m = gateOf(L), deg = degMap(L);
     const r = Math.max(2.4, Math.min(5.6, L.spacing * 0.27));
     const E = L.edges;
     const groundE = E.filter(e => !e.elev && e.type !== 'ped' && !e.core), pedE = E.filter(e => e.type === 'ped' && !e.elev), elevE = E.filter(e => e.elev);
@@ -72,8 +73,8 @@
     h += decorSvg(L);
     if (!mini) {
       const bz = L.belt, wetSet = new Set(state.marsh);
-      h += '<g class="cells">' + Array.from({ length: 12 }, (_, c) => {
-        const a0 = 30 * c - 15, a1 = 30 * c + 15, p0 = P(bz.r0, a0), p1 = P(bz.r1, a0), p2 = P(bz.r1, a1), p3 = P(bz.r0, a1), wet = wetSet.has(c);
+      h += '<g class="cells">' + Array.from({ length: bz.n }, (_, c) => {
+        const wd = 360 / bz.n, a0 = bz.off + wd * c, a1 = a0 + wd, p0 = P(bz.r0, a0), p1 = P(bz.r1, a0), p2 = P(bz.r1, a1), p3 = P(bz.r0, a1), wet = wetSet.has(c);
         return `<path class="cell${wet ? ' wet' : ''}" data-cell="${c}" d="M${p0.x.toFixed(1)} ${p0.y.toFixed(1)}L${p1.x.toFixed(1)} ${p1.y.toFixed(1)}A${bz.r1} ${bz.r1} 0 0 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}L${p3.x.toFixed(1)} ${p3.y.toFixed(1)}A${bz.r0} ${bz.r0} 0 0 0 ${p0.x.toFixed(1)} ${p0.y.toFixed(1)}Z"><title>Marsh cell ${c + 1}: click to ${wet ? 'drain' : 'flood'}</title></path>`;
       }).join('') + '</g>';
     }
@@ -82,12 +83,14 @@
     h += '<g>' + groundE.map(e => `<path class="fil" ${dm(e)} d="${pd(e.pts)}" stroke-width="${W[e.type]}"><title>${TYPE_LABEL[e.type]} · ${e.n} space${e.n > 1 ? 's' : ''}${e.oneway ? ' · one way' : ''}</title></path>`).join('') + '</g>';
     if (!mini) h += '<g>' + groundE.filter(e => e.type === 'twolane').map(e => `<path class="mark" ${dm(e)} d="${pd(e.pts)}" stroke="#d9a400" stroke-width="1.4" stroke-dasharray="6 5"/>`).join('') + '</g>';
     // footpaths, spokes, other players' core roads
-    const bwE = E.filter(e => e.boardwalk), pedLike = pedE.filter(e => !e.boardwalk).concat(coreE.filter(e => e.owner !== m));
+    const bwE = E.filter(e => e.boardwalk), pedLike = pedE.filter(e => !e.boardwalk && !(e.spoke && e.owner === m)).concat(coreE.filter(e => e.owner !== m));
+    const ownRoad = coreE.filter(e => e.owner === m).concat(E.filter(e => e.spoke && e.owner === m));
     h += '<g>' + pedLike.map(e => `<path class="pedu${e.owner != null && e.owner !== m ? ' dim' : ''}" ${dm(e)} d="${pd(e.pts)}" stroke-width="9"/>`).join('') + '</g>';
     h += '<g>' + pedLike.map(e => `<path class="ped${e.owner != null && e.owner !== m ? ' dim' : ''}" ${dm(e)} d="${pd(e.pts)}" stroke-width="3.6" stroke-dasharray="0.1 6.2"><title>${e.core ? 'Core road (this owner, after the lap)' : e.spoke ? 'Spoke: footpath until its owner has finished the lap' : TYPE_LABEL.ped} · ${e.n} space${e.n > 1 ? 's' : ''}</title></path>`).join('') + '</g>';
     h += '<g>' + bwE.map(e => `<path class="bwu" ${dm(e)} d="${pd(e.pts)}" stroke-width="9"/>`).join('') + bwE.map(e => `<path class="bw" ${dm(e)} d="${pd(e.pts)}" stroke-width="5"><title>Boardwalk: dry above the marsh · ${e.n} spaces · walkers only</title></path>`).join('') + '</g>';
     // the selected player's core road: wide once the lap is done
-    h += '<g>' + coreE.filter(e => e.owner === m).map(e => `<path class="cas gold" ${dm(e)} d="${pd(e.pts)}" stroke-width="${W.main + 5}"/><path class="fil" ${dm(e)} d="${pd(e.pts)}" stroke-width="${W.main}"><title>Wide road to the Core, opens after your lap · ${e.n} spaces</title></path>`).join('') + '</g>';
+    h += '<g>' + ownRoad.map(e => `<path class="cas gold" ${dm(e)} d="${pd(e.pts)}" stroke-width="${W.main + 5}"/><path class="fil" ${dm(e)} d="${pd(e.pts)}" stroke-width="${W.main}"><title>Wide road to the Core, opens after your lap · ${e.n} spaces</title></path>`).join('') + '</g>';
+    if (state.flood && L.variant === 'W') h += coreE.filter(e => e.owner === m).map(e => `<path d="${pd(e.pts)}" fill="none" stroke="#2f86c8" stroke-width="20" stroke-linecap="round" opacity=".6"><title>Flood attack: the last road to the Core is flooded</title></path>`).join('');
     // elevated: bridges, causeways, expressways
     h += `<g filter="url(#sh${mini ? 'm' + L.variant : ''})">` + elevE.map(e => {
       if (e.type === 'ped') return `<path class="pedu" ${dm(e)} d="${pd(e.pts)}" stroke-width="9"/><path class="ped" ${dm(e)} d="${pd(e.pts)}" stroke-width="3.6" stroke-dasharray="0.1 6.2"><title>Footbridge · ${e.n} spaces · walkers only</title></path>`;
@@ -95,7 +98,7 @@
       return `<path class="cas ${x ? 'x' : 'br'}" ${dm(e)} d="${pd(e.pts)}" stroke-width="${w + 3.6}"/><path class="fil ${x ? 'x' : ''}" ${dm(e)} d="${pd(e.pts)}" stroke-width="${w}"><title>Causeway${e.oneway ? ' · one way' : ''} · ${e.n} spaces</title></path>`;
     }).join('') + '</g>';
     if (mini) {
-      h += ACT.map(g => `<circle cx="${L.nodes['G' + g].x}" cy="${L.nodes['G' + g].y}" r="26" fill="#14212b" stroke="#fff" stroke-width="5"/>`).join('');
+      h += actFor(L).map(g => `<circle cx="${L.nodes['G' + g].x}" cy="${L.nodes['G' + g].y}" r="26" fill="#14212b" stroke="#fff" stroke-width="5"/>`).join('');
       h += `<circle cx="500" cy="500" r="${Math.max(L.coreR, 48)}" fill="#fff" stroke="#14212b" stroke-width="8"/>`;
       return h + '</svg>';
     }
@@ -109,7 +112,7 @@
     // spaces, with card / hazard / boost marks
     h += '<g class="spaces">';
     E.forEach(e => {
-      if (e.core && e.owner !== m) return;
+      if ((e.core || e.spoke) && e.owner !== m && e.core) return;
       const cls = e.type === 'ped' ? 'sp p' : 'sp';
       const rr = e.elev ? r * 0.6 : r;
       e.spaces.forEach((p, i) => {
@@ -133,7 +136,7 @@
     // route overlays
     h += routeSvg(L, m);
     // treasure spots
-    const cands = M.candidates(L, m, state.spots);
+    const cands = M.candidates(L, m, L.opts.spots);
     Object.values(L.nodes).filter(n => n.kind === 'tip').forEach(n => {
       const ci = cands.indexOf(n.id), on = state.spot > 0 && ci === state.spot - 1;
       if (ci >= 0) h += `<g class="tipg" data-m="HCB"><circle class="tip cand" cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${on ? 17 : 14}"${on ? ' stroke="#e3a800" stroke-width="3.4"' : ''}/><text class="cand-l" x="${n.x.toFixed(1)}" y="${(n.y + 1).toFixed(1)}">${LETTER[ci]}</text><title>Treasure spot ${ci + 1} (${LETTER[ci]}) for player ${state.player + 1}</title></g>`;
@@ -143,7 +146,7 @@
     h += `<g class="core"><circle class="c2" cx="500" cy="500" r="${(L.coreR * 1.35).toFixed(1)}"/><circle class="c1" cx="500" cy="500" r="${L.coreR.toFixed(1)}"/><text x="500" y="501" style="font-size:${Math.max(9, Math.min(13, L.coreR * 0.24))}px">CORE</text></g>`;
     // gates
     L.gates.forEach((id, gi) => {
-      const n = L.nodes[id], pi = ACT.indexOf(gi);
+      const n = L.nodes[id], pi = actFor(L).indexOf(gi);
       if (pi < 0) { h += `<g class="gate ghost" data-m="HCB"><circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="9"/><title>Empty start gate</title></g>`; return; }
       h += `<g class="gate${pi === state.player ? ' sel' : ''}" data-player="${pi}" data-m="HCB" tabindex="0" role="button" aria-label="Player ${pi + 1}"><circle class="ring" cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="21"/><circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="14.5"/><text x="${n.x.toFixed(1)}" y="${(n.y + 1).toFixed(1)}">${pi + 1}</text></g>`;
     });
@@ -152,7 +155,7 @@
 
   function routeSet(L, m) {
     const out = {}, spot = Math.min(state.spot, L.opts.spots);
-    M.MODES.forEach(x => { out[x] = M.route(L, x, m, spot, state.marsh); });
+    M.MODES.forEach(x => { out[x] = M.route(L, x, m, spot, state.marsh, state.flood ? [m] : []); });
     return out;
   }
 
@@ -220,13 +223,16 @@
 
   function crossingCell(L, m, spot) {
     const r = M.route(L, 'H', m, spot, []);
-    if (r) for (const st of r.steps) if (st.e.mud) { const c = st.e.mud.find(x => x >= 0); if (c != null) return c; }
-    return 0;
+    if (r) for (const st of r.steps) {
+      if (st.e.wetCell != null) return st.e.wetCell;
+      if (st.e.mud) { const c = st.e.mud.find(x => x >= 0); if (c != null) return c; }
+    }
+    return L.variant === 'W' ? mod(m + L.S / 2, L.S) : 0;
   }
-  const wrap12 = c => ((c % 12) + 12) % 12;
+  const mod = (c, n) => ((c % n) + n) % n;
 
   function plannerHtml(L) {
-    const m = gateOf(), A = L.analysis, R = routeSet(L, m), spot = Math.min(state.spot, L.opts.spots);
+    const m = gateOf(L), A = L.analysis, R = routeSet(L, m), spot = Math.min(state.spot, L.opts.spots);
     const wet = state.marsh.length > 0;
     const rows = M.MODES.map(x => {
       const r = R[x];
@@ -234,7 +240,7 @@
       const extra = r.n - A.direct[x];
       return `<tr><th class="tr-${x}"><svg class="ic"><use href="#i-${ICON[x]}"/></svg>${NAME[x]}</th><td class="num">${r.n}</td><td class="num">${f1(r.n / M.AVG_MOVE[x])}</td><td class="num">${extra ? `<span class="delta">+${extra}</span>` : ''}</td></tr>`;
     }).join('');
-    const players = ACT.map((g, i) => `<button type="button" class="pick" data-player="${i}" aria-pressed="${state.player === i}">${i + 1}</button>`).join('');
+    const players = actFor(L).map((g, i) => `<button type="button" class="pick" data-player="${i}" aria-pressed="${state.player === i}">${i + 1}</button>`).join('');
     const spotBtns = ['<button type="button" class="pick site" data-spot="0" aria-pressed="' + (spot === 0) + '">None</button>'].concat(Array.from({ length: L.opts.spots }, (_, j) => `<button type="button" class="pick site" data-spot="${j + 1}" aria-pressed="${spot === j + 1}">${j + 1} · ${LETTER[j]}</button>`)).join('');
     $('#planner').className = 'card planner';
     $('#planner').innerHTML = `<h2 style="font-size:20px;margin-bottom:12px">Route planner</h2>
@@ -246,21 +252,24 @@
   }
 
   function marshHtml(L) {
-    const m = gateOf(), spot = Math.min(state.spot, L.opts.spots), isA = L.variant === 'A';
-    const dry = M.route(L, 'H', m, spot, []), now = M.route(L, 'H', m, spot, state.marsh), d = now.n - dry.n;
+    const m = gateOf(L), spot = Math.min(state.spot, L.opts.spots), isA = L.variant === 'A', isW = L.variant === 'W';
+    const dry = M.route(L, 'H', m, spot, [], []), now = M.route(L, 'H', m, spot, state.marsh, state.flood ? [m] : []), d = now.n - dry.n;
     const withL = isA ? (state.boardwalk ? LS.A : LS.Aalt) : L, withoutL = isA ? (state.boardwalk ? LS.Aalt : LS.A) : null;
     const cell = (x, key, size) => `${f1(x.analysis[key][size].mean)} avg · ${x.analysis[key][size].max} worst`;
-    const rows = [['At the crossing, 1 cell', 'marsh', 1], ['At the crossing, 3 cells', 'marsh', 3]].concat(isA ? [['Halfway across, 1 cell', 'marshMid', 1], ['Halfway across, 3 cells', 'marshMid', 3]] : []);
+    const hasMid = !!L.analysis.marshMid;
+    const rows = [[isW ? 'Walker on the spoke route, 1 cell' : 'At the crossing, 1 cell', 'marsh', 1], [isW ? 'Walker on the spoke route, 3 cells' : 'At the crossing, 3 cells', 'marsh', 3]].concat(hasMid ? [[isW ? 'Walker on the footpath ring, 1 cell' : 'Halfway across, 1 cell', 'marshMid', 1], [isW ? 'Walker on the footpath ring, 3 cells' : 'Halfway across, 3 cells', 'marshMid', 3]] : []);
     const tr = rows.map(([t, k, s]) => `<tr><th>${t}</th><td class="num">${cell(withL, k, s)}</td>${isA ? `<td class="num">${cell(withoutL, k, s)}</td>` : ''}</tr>`).join('');
+    const f = state.flood && isW;
     $('#marsh').className = 'card planner';
-    $('#marsh').innerHTML = `<h2 style="font-size:20px;margin-bottom:4px">Marshland</h2>
-      <p class="note" style="margin-top:0">Dry by default. A power card floods a 30° cell of the belt: each marsh space costs four moves. Walkers must cross the belt to use a shortcut, so they reroute. Cars and buses never enter it.</p>
-      <div class="btnrow"><button type="button" class="btn" data-act="flood1">Flood the walker's crossing</button><button type="button" class="btn" data-act="flood3">Flood 3 cells</button><button type="button" class="btn" data-act="clear">Clear</button></div>
+    $('#marsh').innerHTML = `<h2 style="font-size:20px;margin-bottom:4px">Marsh${isW ? ' and flood' : 'land'}</h2>
+      <p class="note" style="margin-top:0">${isW ? 'A Marsh Attack turns a stretch of the farmland footpath ring into marshland. Walking it then costs a skipped chance, so walkers take a spoke or the outer ring instead. A Flood Attack does the same to the last road between the inner ring and the Core.' : 'Dry by default. A power card floods a 30° cell of the belt: each marsh space costs four moves. Walkers must cross the belt to use a shortcut, so they reroute. Cars and buses never enter it.'}</p>
+      <div class="btnrow"><button type="button" class="btn" data-act="flood1">Marsh the walker's route</button><button type="button" class="btn" data-act="flood3">Marsh 3 cells</button><button type="button" class="btn" data-act="clear">Clear</button>${isW ? `<button type="button" class="btn${f ? ' on' : ''}" data-act="floodatk">Flood attack on my approach</button>` : ''}</div>
       ${isA ? `<div class="btnrow" role="group" aria-label="Boardwalk"><button type="button" class="btn${state.boardwalk ? ' on' : ''}" data-act="bwon">Boardwalk on</button><button type="button" class="btn${!state.boardwalk ? ' on' : ''}" data-act="bwoff">Boardwalk off</button></div>` : ''}
-      <div class="mgrid"><div class="stat"><b>${now.n}</b>walker spaces now${state.marsh.length ? ` (${d ? '+' + d : 'no change'} vs dry)` : ''}</div><div class="stat"><b>${state.marsh.length}</b>cells flooded${state.marsh.length ? ': ' + state.marsh.slice().sort((a, b) => a - b).map(c => c + 1).join(', ') : '. Click the belt to flood.'}</div></div>
+      <div class="mgrid"><div class="stat"><b>${now.n}</b>walker spaces now${state.marsh.length || f ? ` (${d ? '+' + d : 'no change'} vs dry)` : ''}</div><div class="stat"><b>${state.marsh.length}</b>cells marsh${state.marsh.length ? ': ' + state.marsh.slice().sort((a, b) => a - b).map(c => c + 1).join(', ') : '. Click the farmland to flood.'}</div></div>
       <h3 style="font:600 13px var(--body);margin:8px 0 4px">Extra spaces when a card lands</h3>
       <table class="res"><thead><tr><th></th><th>${isA ? 'With boardwalk' : 'This board'}</th>${isA ? '<th>Without</th>' : ''}</tr></thead><tbody>${tr}</tbody></table>
-      <p class="note">${isA ? 'Boardwalk is a dry raised footpath ring through the middle of the belt. It matters most when the walker is already inside the belt and the cell floods: they step sideways instead of wading.' : 'The pinwheel has no boardwalk, so a flooded arm can only be waded or avoided.'} Planning from the gate costs little because there are many crossings; the sting is a card played at the last moment.</p>`;
+      ${isW ? `<p class="note">Flood attack on the final approach: +${L.analysis.flood.H} spaces for anyone, about one skipped chance. A walker needs ${f1(L.analysis.flood.H / M.AVG_MOVE.H)} of their turns to absorb it, a car ${f1(L.analysis.flood.C / M.AVG_MOVE.C)}.</p>` : ''}
+      <p class="note">${isA ? 'Boardwalk is a dry raised footpath ring through the middle of the belt. It matters most when the walker is already inside the belt and the cell floods: they step sideways instead of wading.' : isW ? 'The walker mostly rides the spokes and inner ring, so marsh on the farmland ring rarely costs them unless they are on it. That is a choice to make: should the ring be a better route?' : 'The pinwheel has no boardwalk, so a flooded arm can only be waded or avoided.'}</p>`;
   }
 
   function numbersHtml(L) {
@@ -287,43 +296,44 @@
 
   function compareHtml() {
     const A = id => LS[id].analysis;
-    const mm = (id, k, s) => `${f1(A(id)[k][s].mean)} avg · ${A(id)[k][s].max} worst`;
+    const mm = (id, k, s) => A(id)[k] && isFinite(A(id)[k][s].mean) ? `${f1(A(id)[k][s].mean)} avg · ${A(id)[k][s].max} worst` : 'not applicable';
     const rows = [
       ['grp', 'The lap rule'],
-      ['Outer lap', id => A(id).counts.lap + ' spaces', 'Identical for every player on both boards.'],
+      ['Outer lap', id => A(id).counts.lap + ' spaces', 'Identical for every player on a board. 48 for up to eight players, 72 for nine to twelve.'],
       ['Start fairness', id => A(id).spread === 0 ? 'identical' : A(id).spread + ' spaces apart', 'Gap between gate 1 and gate 2 walker routes. Zero means every player starts equal.'],
-      ['Lap spaces per player', id => `${f1(A(id).counts.perPlayer12)} at 12 · ${f1(A(id).counts.perPlayer2)} at 2`, 'Ring room each player gets: tight with twelve, empty with two.'],
-      ['grp', 'Walker shortcuts'],
+      ['Lap spaces per player', id => `${f1(A(id).counts.lap / state.N)} at ${state.N} players`, 'Ring room each player gets.'],
+      ['grp', 'Walker shortcuts (unlock after halfway)'],
       ['Best run, H / C / B', id => [A(id).direct.H, A(id).direct.C, A(id).direct.B].join(' / '), 'Gate to Core with no treasure search, in spaces. Only the walker gets a shortcut.'],
       ['Walker saving', id => `${A(id).saving.H} spaces · ${pct(A(id).saving.H / A(id).plain.H)}`, 'Against the same walker on the plain lap.'],
-      ['Walker path vs car', id => pct(A(id).ratio), 'Walkers break even on turns at 67%. Lower favours the walker.'],
-      ['Turns, direct (H / C / B)', id => [A(id).turns.H, A(id).turns.C, A(id).turns.B].map(f1).join(' / '), 'Average path divided by average roll.'],
-      ['grp', 'Marsh'],
-      ['Card at the crossing, 1 cell', id => mm(id, 'marsh', 1), 'Extra walker spaces when the cell of the planned crossing floods.'],
-      ['Card at the crossing, 3 cells', id => mm(id, 'marsh', 3), 'Same with three neighbouring cells flooded.'],
-      ['Card mid-belt, 1 cell', id => A(id).marshMid ? mm(id, 'marshMid', 1) : 'not applicable', 'Walker already inside the belt. Needs a boardwalk junction to measure.'],
+      ['Walker path vs car', id => pct(A(id).ratio), `Walkers break even on turns at ${pct(M.AVG_MOVE.H / M.AVG_MOVE.C)} because they roll one die against the car's two.`],
+      ['Turns, direct (H / C / B)', id => [A(id).turns.H, A(id).turns.C, A(id).turns.B].map(f1).join(' / '), 'Average path divided by average roll (3.5 / 7 / 4.5).'],
+      ['grp', 'Attacks'],
+      ['Marsh on the walker\'s route, 1 cell', id => mm(id, 'marsh', 1), 'Extra walker spaces when one cell floods.'],
+      ['Marsh, 3 cells', id => mm(id, 'marsh', 3), 'Same with three neighbouring cells.'],
+      ['Marsh while walker is on it, 1 cell', id => mm(id, 'marshMid', 1), 'Walker already on the footpath ring or inside the belt.'],
+      ['Flood attack, final approach', id => A(id).flood ? '+' + A(id).flood.H + ' spaces' : 'not applicable', 'About one skipped chance on the last road to the Core.'],
       ['grp', 'Treasure'],
       ['Search cost, walker', id => `+${f1(A(id).extra.H)} sp / +${f1(A(id).extra.H / M.AVG_MOVE.H)} turns`, 'Expected extra travel before the Core, spots searched in order.'],
       ['Turns with search (H / C / B)', id => [A(id).turnsSearch.H, A(id).turnsSearch.C, A(id).turnsSearch.B].map(f1).join(' / '), 'The length of a game from first roll to finish.'],
       ['grp', 'Board'],
       ['Junctions', id => String(A(id).counts.junctions), 'More junctions mean more route choices and more reading.'],
-      ['Walker-only footpaths', id => String(A(id).counts.ped), 'Edges only a walker may use: connectors, arms, inner ring, boardwalk.'],
+      ['Walker-only footpaths', id => String(A(id).counts.ped), 'Edges only a walker may use.'],
       ['Card · hazard · boost', id => `${A(id).counts.card} · ${A(id).counts.hazard} · ${A(id).counts.boost}`, 'Power spaces on the whole board, including the walker footpaths.']
     ];
-    $('#compare').innerHTML = `<h2>Side by side</h2><p class="sub">The same ${LS.A.analysis.counts.lap}-space lap, ${state.spots} spots and ${state.N} players, on each board${state.boardwalk ? ', with the boardwalk on A' : ''}.</p>
-      <div class="cmp"><table><thead><tr><th></th>${IDS.map(id => `<th>${LS[id].meta.key}. ${LS[id].meta.name}</th>`).join('')}<th>What it tells you</th></tr></thead><tbody>${rows.map(r => r[0] === 'grp' ? `<tr class="grp"><th colspan="4">${r[1]}</th></tr>` : `<tr><th>${r[0]}</th>${IDS.map(id => `<td${id === state.layout ? ' class="hl"' : ''}>${r[1](id)}</td>`).join('')}<td class="why">${r[2]}</td></tr>`).join('')}</tbody></table></div>`;
+    $('#compare').innerHTML = `<h2>Side by side</h2><p class="sub">${state.N} players: a ${LS.W.analysis.counts.lap}-space lap and ${LS.W.opts.spots} treasure spots after halfway, on each board. A and B are the earlier sketches, 12 slots.</p>
+      <div class="cmp"><table><thead><tr><th></th>${IDS.map(id => `<th>${LS[id].meta.key === 'W' ? 'Your wheel' : LS[id].meta.key + '. ' + LS[id].meta.name}</th>`).join('')}<th>What it tells you</th></tr></thead><tbody>${rows.map(r => r[0] === 'grp' ? `<tr class="grp"><th colspan="5">${r[1]}</th></tr>` : `<tr><th>${r[0]}</th>${IDS.map(id => `<td${id === state.layout ? ' class="hl"' : ''}>${r[1](id)}</td>`).join('')}<td class="why">${r[2]}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   function nextHtml() {
-    const A = LS.A.analysis, B = LS.B.analysis;
+    const W = LS.W.analysis, par = M.AVG_MOVE.H / M.AVG_MOVE.C;
     $('#next').className = 'block next';
-    $('#next').innerHTML = `<h2>What this suggests</h2><p class="sub">Decisions to make before the rules are written, and where I would start.</p>
+    $('#next').innerHTML = `<h2>What this suggests</h2><p class="sub">Findings from your rules, and the decisions they leave open.</p>
       <ol>
-        <li><b>Shortcuts need a speed answer</b>The walker saves ${A.saving.H} spaces on Two rings and ${B.saving.H} on the Pinwheel, but a car still needs fewer turns (${f1(A.turns.C)} against ${f1(A.turns.H)}). The gap is the price of stealth. Decide what closes it: the one-time transport swap, bigger shortcuts, or cards.</li>
-        <li><b>Make marsh a last-moment card</b>Planned from the gate, a flood costs a walker almost nothing because there are twelve crossings. Played as the walker reaches one it costs up to ${A.marsh[1].max} spaces (${A.marsh[3].max} for three cells). Larger floods or costlier mud make it hurt more.</li>
-        <li><b>Keep the boardwalk if marsh stays</b>With a card landing mid-belt, the boardwalk cuts the average walker loss from ${f1(LS.Aalt.analysis.marshMid[1].mean)} to ${f1(LS.A.analysis.marshMid[1].mean)} spaces when it is on (the table above uses your current setting). It is also a lateral shortcut of its own.</li>
-        <li><b>Walkers are exposed</b>Cards and hazards sit on the connectors and inner ring, so cars and buses can still trouble walkers who cut through. Decide the card range: only the same sector, or the whole board.</li>
-        <li><b>Check twelve-player crowding</b>A standard lap gives ${f1(A.counts.perPlayer12)} ring spaces per player at twelve. Try Long lap with all twelve gates before choosing.</li>
+        <li><b>One die against two is a 50% speed gap</b>A walker averages 3.5 spaces a turn and a car 7. Even the best shortcut I can draw on this wheel leaves the walker at ${pct(W.ratio)} of the car's path, and they would need ${pct(par)}. On your drawing the walker takes about ${f1(W.turns.H)} turns against ${f1(W.turns.C)} for the car, and the bus ${f1(W.turns.B)}.</li>
+        <li><b>The bus is nearly as slow as the walker</b>Picking one of two dice averages ${f1(M.AVG_MOVE.B)} spaces, so the bus pays heavily for being hard to damage. Its value must come from blocking, attacks and resilience, since it is not faster than a walker with a shortcut.</li>
+        <li><b>Spokes are weak shortcuts</b>With only eight crossings the walker saves ${W.saving.H} spaces (about ${f1(W.saving.H / M.AVG_MOVE.H)} turns). Shorter spokes or fewer spaces on the inner ring save more: the drawing's lengths are the main dial.</li>
+        <li><b>Treasure costs the walker about ${f1(W.extra.H / M.AVG_MOVE.H)} turns</b>Searching four spots in order adds +${f1(W.extra.H)} spaces on average, +${f1(W.extra.C)} for a car (${f1(W.extra.C / M.AVG_MOVE.C)} turns). Finding it at the first spot is the quick finish.</li>
+        <li><b>Marsh needs somewhere to bite</b>The farmland footpath ring is longer than the inner ring, so walkers rarely choose it. A marsh attack then costs nothing unless the ring is a better route. A flood attack on the final approach reliably costs +${W.flood.H} spaces, one skipped chance.</li>
       </ol>`;
   }
 
@@ -337,11 +347,9 @@
   function syncControls() {
     document.querySelectorAll('#options .opt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === state.layout)));
     document.querySelectorAll('#lensSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.lens)));
-    document.querySelectorAll('#lapSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.lap)));
     document.querySelectorAll('#limitSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.limit)));
     document.querySelectorAll('#layerChips button').forEach(b => b.setAttribute('aria-pressed', String(!!state.layers[b.dataset.l])));
     $('#players').value = state.N; $('#playersOut').textContent = state.N;
-    $('#spots').value = state.spots; $('#spotsOut').textContent = state.spots;
   }
   function renderAll() {
     const L = LS[state.layout];
@@ -349,10 +357,11 @@
     save();
   }
   function rebuild() {
-    ACT = M.activeGates(state.N);
     state.player = Math.min(state.player, state.N - 1);
-    state.spot = Math.min(state.spot, state.spots);
-    const bo = { k: M.LAPK[state.lap], cap: CAP[state.limit], spots: state.spots };
+    const small = state.N <= 8, S = small ? 8 : 12, k = small ? 2 : 3, spots = S / 2, capFrac = CAPF[state.limit];
+    state.spot = Math.min(state.spot, spots);
+    const bo = { k, spots, capFrac };
+    LS.W = M.build('W', { S, spots, capFrac });
     LS.A = M.build('A', Object.assign({ boardwalk: state.boardwalk }, bo)); LS.Aalt = M.build('A', Object.assign({ boardwalk: !state.boardwalk }, bo)); LS.B = M.build('B', bo);
     optionsHtml();
   }
@@ -362,12 +371,11 @@
   function bind() {
     $('#options').addEventListener('click', e => { const b = e.target.closest('.opt'); if (b) { state.layout = b.dataset.id; renderAll(); } });
     $('#lensSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.lens = b.dataset.v; renderAll(); } });
-    $('#lapSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.lap = b.dataset.v; rebuild(); renderAll(); } });
     $('#limitSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.limit = b.dataset.v; rebuild(); renderAll(); } });
     $('#layerChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.layers[b.dataset.l] = !state.layers[b.dataset.l]; renderAll(); } });
     let raf = 0;
     const slider = (id, key) => $(id).addEventListener('input', e => { state[key] = +e.target.value; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { rebuild(); renderAll(); }); });
-    slider('#players', 'N'); slider('#spots', 'spots');
+    slider('#players', 'N');
     $('#planner').addEventListener('click', e => {
       const p = e.target.closest('[data-player]'), s = e.target.closest('[data-spot]');
       if (p) state.player = +p.dataset.player; if (s) state.spot = +s.dataset.spot;
@@ -380,10 +388,11 @@
     });
     $('#marsh').addEventListener('click', e => {
       const b = e.target.closest('[data-act]'); if (!b) return;
-      const L = LS[state.layout], c = crossingCell(L, gateOf(), Math.min(state.spot, L.opts.spots)), act = b.dataset.act;
+      const L = LS[state.layout], c = crossingCell(L, gateOf(L), Math.min(state.spot, L.opts.spots)), act = b.dataset.act, n = L.belt.n;
       if (act === 'flood1') state.marsh = [c];
-      else if (act === 'flood3') state.marsh = [wrap12(c - 1), c, wrap12(c + 1)];
-      else if (act === 'clear') state.marsh = [];
+      else if (act === 'flood3') state.marsh = [mod(c - 1, n), c, mod(c + 1, n)];
+      else if (act === 'clear') { state.marsh = []; state.flood = false; }
+      else if (act === 'floodatk') state.flood = !state.flood;
       else { state.boardwalk = act === 'bwon'; rebuild(); }
       renderAll();
     });
@@ -391,12 +400,11 @@
   }
 
   function start(d) {
-    if (d && typeof d === 'object') { ['layout', 'player', 'spot', 'lens', 'N', 'lap', 'spots', 'limit', 'marsh', 'boardwalk'].forEach(k => { if (k in d) state[k] = d[k]; }); if (d.layers) Object.assign(state.layers, d.layers); }
-    if (!CAP[state.limit]) state.limit = 'semi';
-    if (!IDS.includes(state.layout)) state.layout = 'A';
+    if (d && typeof d === 'object') { ['layout', 'player', 'spot', 'lens', 'N', 'limit', 'marsh', 'flood', 'boardwalk'].forEach(k => { if (k in d) state[k] = d[k]; }); if (d.layers) Object.assign(state.layers, d.layers); }
+    if (!CAPF[state.limit]) state.limit = 'semi';
+    if (!IDS.includes(state.layout)) state.layout = 'W';
     if (!Array.isArray(state.marsh)) state.marsh = [];
-    if (!M.LAPK[state.lap]) state.lap = 'standard';
-    state.N = Math.max(2, Math.min(12, +state.N || 8)); state.spots = Math.max(2, Math.min(6, +state.spots || 3));
+    state.N = Math.max(2, Math.min(12, +state.N || 8));
     legend(); rebuild(); bind(); renderAll();
   }
   const hot = window.claude && window.claude.hot;

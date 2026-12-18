@@ -27,35 +27,21 @@
 
 <header class="top">
   <div class="wrap">
-    <p class="kicker">Map, Roll &amp; Run · Transport Edition · track lab v3</p>
-    <h1>Walkers cut through, cars stay on the ring</h1>
-    <p class="lede">Your two-ring board, updated. Shortcuts across the inner ring are for walkers only; cars and buses are faster but stay on the ring road, where other players can trouble them. Between the rings lies a marsh belt: dry by default, but a power card can flood part of it and push walkers onto another route. Click the belt on the board to flood cells.</p>
+    <p class="kicker">Map, Roll &amp; Run · Transport Edition · track lab v4</p>
+    <h1>Your wheel: one lap, hidden treasure, then the Core</h1>
+    <p class="lede">Your drawing, modelled. A walker rolls one die, a car adds two, and a bus picks one of two. Everyone runs one lap, finds their own hidden treasure in a spot after halfway, then takes their spoke to the Core. After halfway, walkers may use the spokes, the inner ring and the farmland footpath as shortcuts. Marsh and flood attacks hit those roads. Click the farmland to flood it.</p>
     <ol class="steps" aria-label="How a run works">
-      <li><b>1 · Lap</b>One clockwise revolution of the outer ring, back to your own start.</li>
-      <li><b>2 · Halfway</b>Past the halfway line, your treasure spots appear. One holds the treasure.</li>
-      <li><b>3 · Shortcuts</b>Walkers only. Cross the belt, ride the inner ring, skip at most a semicircle of the lap.</li>
-      <li><b>4 · Marsh</b>A card floods part of the belt. Mud is slow, so walkers reroute or take the boardwalk.</li>
-      <li><b>5 · Core</b>Lap done: your footpath spoke turns into a wide road for every transport.</li>
+      <li><b>1 · Lap</b>One clockwise lap of the outer ring: 48 spaces for up to eight players.</li>
+      <li><b>2 · Halfway</b>Treasure spots appear. Walkers may now use spokes, the inner ring and the farmland footpath.</li>
+      <li><b>3 · Treasure</b>Yours is hidden in one spot. Search in order or gamble. No treasure, no Core.</li>
+      <li><b>4 · Attacks</b>Marsh floods the farmland footpath. Flood attack hits the last road to the Core.</li>
+      <li><b>5 · Core</b>Lap done and treasure found: your spoke is a wide road for every transport.</li>
     </ol>
     <div class="controls">
       <div class="ctl">
         <label for="players">Players <output id="playersOut">8</output></label>
         <input id="players" type="range" min="2" max="12" step="1" value="8">
-        <small>Start gates are spaced round the board. Unused gates stay empty.</small>
-      </div>
-      <div class="ctl">
-        <span class="lab" id="lapLab">Lap length</span>
-        <div class="seg" role="group" aria-labelledby="lapLab" id="lapSeg">
-          <button type="button" data-v="short" aria-pressed="false">Short · 48</button>
-          <button type="button" data-v="standard" aria-pressed="true">Standard · 72</button>
-          <button type="button" data-v="long" aria-pressed="false">Long · 96</button>
-        </div>
-        <small>Spaces on the outer ring. Identical for every player.</small>
-      </div>
-      <div class="ctl">
-        <label for="spots">Treasure spots <output id="spotsOut">3</output></label>
-        <input id="spots" type="range" min="2" max="6" step="1" value="3">
-        <small>Candidate spots each player sees after halfway.</small>
+        <small>Up to 8 players: a 48-space ring with 8 spokes. 9 to 12: 72 spaces, 12 spokes.</small>
       </div>
       <div class="ctl">
         <span class="lab" id="limitLab">Walker shortcut limit</span>
@@ -64,7 +50,7 @@
           <button type="button" data-v="semi" aria-pressed="true">Semicircle</button>
           <button type="button" data-v="full" aria-pressed="false">No limit</button>
         </div>
-        <small>The most outer ring one shortcut may skip.</small>
+        <small>How much of the inner roads one shortcut may use.</small>
       </div>
     </div>
   </div>
@@ -102,7 +88,7 @@
   <section class="block" id="numbers"></section>
   <section class="block" id="compare"></section>
   <section class="block" id="next"></section>
-  <footer class="foot">Dice model: human sums 2d6 (7 a turn), car sums 3d6 (10.5), bus keeps the best two of 3d6 (about 8.5). Turn counts divide path length by that average and ignore stalls, cards and exact landings. Route lengths are exact shortest paths under the lap rules, measured in spaces.</footer>
+  <footer class="foot">Dice model: human rolls one die (3.5 a turn), car adds two dice (7), bus rolls two and chooses one (about 4.5 if it takes the higher). Turn counts divide path length by that average and ignore stalls, cards and exact landings. Route lengths are exact shortest paths under the lap rules, measured in spaces.</footer>
 </main>
 
 <script src="layouts.js"></script>

@@ -19,7 +19,7 @@
   const MODES = ['H', 'C', 'B'];
   const ALLOW = { main: 'HCB', twolane: 'HCB', narrow: 'HCB', express: 'CB', ped: 'H' };
   // Average movement per turn: human 2d6 summed, car 3d6 summed, bus best two of 3d6.
-  const AVG_MOVE = { H: 7, C: 10.5, B: 10.5 - 441 / 216 };
+  const AVG_MOVE = { H: 3.5, C: 7, B: 161 / 36 };
 
   const rad = d => d * Math.PI / 180;
   const polar = (r, a) => ({ x: CX + r * Math.cos(rad(a)), y: CY + r * Math.sin(rad(a)) });
@@ -176,7 +176,61 @@
     }
     for (let m = 0; m < 12; m++) { const p = polar(m % 3 === 1 ? 535 : 466, 15 + 30 * m); dec.push({ t: 'circle', x: p.x, y: p.y, r: 27, f: 'pad' }); }
     for (let j = 0; j < 4; j++) { const p = polar(690, 45 + 90 * j); dec.push({ t: 'tri', x: p.x, y: p.y, rot: 45 + 90 * j, f: 'base' }); }
-    return { b, decor: dec, coreR: Rc, belt: BELT, ringR: { Ro, Ri, Rm }, spacing: SP, meta: META[v], variant: v, boardwalk: bw };
+    return { b, decor: dec, coreR: Rc, belt: { r0: BELT.r0, r1: BELT.r1, n: 12, off: -15 }, ringR: { Ro, Ri, Rm }, spacing: SP, meta: META[v], variant: v, boardwalk: bw, innerUnits: 24 };
+  }
+
+  /* ---------- the wheel, as drawn: S spokes, S treasure spots, one inner ring, a footpath ring in the farmland ---------- */
+  META.W = {
+    key: 'W', name: 'Your wheel', tagline: 'Eight spokes, one outer lap of 48 spaces, a farmland footpath ring and an inner ring.',
+    layout: 'The board as you drew it. Up to eight players start at the ends of eight spokes, and the outer ring road is 48 spaces. With nine to twelve players it grows to twelve spokes and 72 spaces. Inside it sit farmland with a footpath ring, the inner ring road, a lake, and the Core. Treasure spots hang outside the ring between the spokes.',
+    shortcuts: 'After halfway a walker may leave the outer ring by any spoke, ride the inner ring or the farmland footpath, and leave by another spoke. Cars and buses cannot. Your own spoke opens to every transport once you have finished the lap and found your treasure.',
+    treasure: 'Each player has one hidden treasure, in one of the spots they pass after halfway. They search them in order or gamble, and cannot enter the Core without it.',
+    strengths: ['Every player is identical by symmetry, so no gate is luckier', 'Eight spokes double as shortcuts and the road to the Core', 'Marsh and flood attacks have clear places to land'],
+    risks: ['A walker rolls one die, so even a good shortcut leaves them far slower than a car', 'Spokes are the only crossings, so a walker has few alternatives to a blocked spoke']
+  };
+  function wheelBoard(o) {
+    const S = o.S, b = Builder(), unit = 360 / S;
+    const Ro = 345, Ri = 160, Rm = 252, Rc = 66, BELT = { r0: Rm - 36, r1: Rm + 36, n: S, off: 0 };
+    const SP = Ro * (Math.PI / S) / 3, IN = o.innerN || 3, SN = o.spokeN || 2;
+    for (let j = 0; j < 2 * S; j++) b.node('O' + j, polar(Ro, j * unit / 2), 'ring', { ang: j * unit / 2, ring: 'o', i: j });
+    for (let i = 0; i < S; i++) {
+      b.node('I' + i, polar(Ri, i * unit), 'ring', { ang: i * unit, ring: 'i', i });
+      b.node('M' + i, polar(Rm, i * unit), 'ring', { ang: i * unit, ring: 'm', i });
+      b.node('G' + i, polar(Ro + 70, i * unit), 'gate', { ang: i * unit, m: i, num: i + 1, corner: i % 2 === 1 });
+      b.node('T' + i, polar(Ro + 66, (i + 0.5) * unit), 'tip', { ang: (i + 0.5) * unit, k: i });
+    }
+    b.node('core', { x: CX, y: CY }, 'core');
+    for (let i = 0; i < S; i++) b.edge('G' + i, 'O' + 2 * i, 'main', null, { kind: 'gate', nFix: 2 });
+    for (let j = 0; j < 2 * S; j++) {
+      const marks = {};
+      if (j % 4 === 0) marks[1] = 'card'; else if (j % 4 === 2) marks[1] = 'hazard'; else if (j % 8 === 5) marks[0] = 'boost';
+      b.edge('O' + j, 'O' + (j + 1) % (2 * S), 'twolane', arc(Ro, j * unit / 2, j * unit / 2 + unit / 2), { oneway: true, ring: 'o', nFix: 3, marks, arrow: j % 2 === 1 });
+    }
+    for (let i = 0; i < S; i++) {
+      b.edge('O' + (2 * i + 1), 'T' + i, 'main', null, { kind: 'spur', nFix: 2 });
+      b.edge('I' + i, 'I' + (i + 1) % S, 'ped', arc(Ri, i * unit, i * unit + unit), { oneway: true, ring: 'i', nFix: IN, units: IN, sc: true, marks: IN > 1 ? (i % 2 ? { 1: 'card' } : { 1: 'hazard' }) : {}, arrow: i % 2 === 0 });
+      b.edge('M' + i, 'M' + (i + 1) % S, 'ped', arc(Rm, i * unit, i * unit + unit), { ring: 'm', nFix: 4, units: 4, sc: true, wetCell: i, marks: i % 2 ? { 1: 'hazard' } : { 1: 'card' } });
+      const a = i * unit;
+      b.edge('O' + 2 * i, 'M' + i, 'ped', [polar(Ro, a), polar(Rm, a)], { sc: true, spoke: true, owner: i, nFix: SN });
+      b.edge('M' + i, 'I' + i, 'ped', [polar(Rm, a), polar(Ri, a)], { sc: true, spoke: true, owner: i, nFix: SN, marks: { 0: i % 2 ? 'boost' : 'card' } });
+      b.edge('I' + i, 'core', 'main', [polar(Ri, a), polar(Rc, a)], { core: true, owner: i, oneway: true, free: true, raised: true, floodOwner: i, nFix: SN });
+    }
+    const dec = [{ t: 'rect', x: 6, y: 6, w: 988, h: 988, rx: 36, f: 'ground' }];
+    const sector = (r0, r1, a0, a1) => { const p = polar(r0, a0), q = polar(r1, a0), s = polar(r1, a1), t = polar(r0, a1); return `M${p.x.toFixed(1)} ${p.y.toFixed(1)}L${q.x.toFixed(1)} ${q.y.toFixed(1)}A${r1} ${r1} 0 0 1 ${s.x.toFixed(1)} ${s.y.toFixed(1)}L${t.x.toFixed(1)} ${t.y.toFixed(1)}A${r0} ${r0} 0 0 0 ${p.x.toFixed(1)} ${p.y.toFixed(1)}Z`; };
+    const half = unit / 2;
+    for (let j = 0; j < 2 * S; j++) {
+      dec.push({ t: 'path', d: sector(BELT.r1 + 6, Ro - 16, j * half + half * 0.22, j * half + half * 0.78), f: 'crop' + (1 + (j * 5) % 4) });
+      dec.push({ t: 'path', d: sector(Ri + 16, BELT.r0 - 6, j * half + half * 0.22, j * half + half * 0.78), f: 'crop' + (1 + (j * 3) % 4) });
+    }
+    dec.push({ t: 'circle', x: CX, y: CY, r: Ri - 12, f: 'water' });
+    dec.push({ t: 'circle', x: CX, y: CY, r: Rc + 16, f: 'island' });
+    for (let k = 0; k < 2 * S; k++) {
+      const p = polar(462, (k + 0.5) * half);
+      dec.push({ t: 'circle', x: p.x, y: p.y, r: 15, f: 'forest' }, { t: 'circle', x: p.x + 14, y: p.y - 9, r: 11, f: 'forest' });
+    }
+    for (let i = 0; i < S; i++) { const p = polar(Ro + 78, i * unit); dec.push({ t: 'circle', x: p.x, y: p.y, r: 27, f: 'pad' }); }
+    for (let j = 0; j < 4; j++) { const p = polar(690, 45 + 90 * j); dec.push({ t: 'tri', x: p.x, y: p.y, rot: 45 + 90 * j, f: 'base' }); }
+    return { b, decor: dec, coreR: Rc, belt: BELT, ringR: { Ro, Ri, Rm }, spacing: SP, meta: META.W, variant: 'W', S, boardwalk: false, innerUnits: 3 * S };
   }
 
   /* ---------- graph, route search ---------- */
@@ -190,7 +244,7 @@
       e.len = polyLen(e.pts);
       e.n = e.nFix || Math.max(1, Math.round(e.len / spacing));
       e.mud = null;
-      if (!e.raised && !e.core) {
+      if (!e.raised && !e.core && L.variant !== 'W') {
         const m = []; let any = false;
         for (let k = 1; k <= e.n; k++) {
           const q = pointAt(e.pts, e.len * k / e.n), r = Math.hypot(q.x - CX, q.y - CY);
@@ -235,6 +289,7 @@
   // Candidate spots for gate m: of the six spurs after the halfway line, n spread evenly.
   function candidates(L, m, n) {
     const out = [];
+    if (L.variant === 'W') { for (let j = 0; j < n; j++) out.push('T' + mod(m + Math.ceil(L.S / 2) + j, L.S)); return out; }
     for (let j = 0; j < n; j++) out.push('T' + mod(m + 7 + Math.round(j * 6 / n), 12));
     return out;
   }
@@ -246,11 +301,11 @@
     const enc = (n, h, l, inn, c) => ((((n * 2 + h) * 2 + l) * W + inn) * Q + c);
     const size = N * 2 * 2 * W * Q;
     const dist = new Float64Array(size).fill(Infinity), prev = new Int32Array(size).fill(-1), pedge = new Int32Array(size).fill(-1);
-    const startId = 'O' + (2 * m + 1), startIdx = L.nIdx[startId], gateIdx = L.nIdx['G' + m], coreIdx = L.nIdx.core;
+    const startId = L.variant === 'W' ? 'O' + 2 * m : 'O' + (2 * m + 1), startIdx = L.nIdx[startId], gateIdx = L.nIdx['G' + m], coreIdx = L.nIdx.core;
     const sAng = L.nodes['G' + m].ang;
     const pAng = n => { const a = L.nodes[L.nodeList[n]].ang; return a == null ? null : mod(a - sAng, 360); };
     const candIdx = {}; cands.forEach((id, j) => { candIdx[L.nIdx[id]] = j; });
-    const mset = new Set(o.marsh || []), cost = L.edges.map(e => e.n + (e.mud && mset.size ? 3 * e.mud.filter(c => c >= 0 && mset.has(c)).length : 0));
+    const mset = new Set(o.marsh || []), fset = new Set(o.flood || []), cost = L.edges.map(e => e.n + (e.mud && mset.size ? 3 * e.mud.filter(c => c >= 0 && mset.has(c)).length : 0) + (e.wetCell != null && mset.has(e.wetCell) ? 4 : 0) + (e.floodOwner != null && fset.has(e.floodOwner) ? 4 : 0));
     const fromIdx = o.from ? L.nIdx[o.from] : gateIdx, fh = o.from && pAng(fromIdx) != null && pAng(fromIdx) >= 180 ? 1 : 0;
     const heap = new Heap(), s0 = enc(fromIdx, fh, 0, 0, 0);
     dist[s0] = 0; heap.push(0, s0);
@@ -266,6 +321,7 @@
         if (e.spoke) modes = (e.owner === m && l) ? 'HCB' : 'H';
         if (!modes.includes(mode)) continue;
         if (o.plain && e.sc && !(e.spoke && e.owner === m && l)) continue;
+        if (e.sc && !h && !(e.spoke && e.owner === m && l)) continue;
         let inn2 = inn; if (e.units) { inn2 = inn + e.units; if (inn2 > cap) continue; }
         const v = ent.to, pu = pAng(n), pv = pAng(v);
         let h2 = h; if (!h && pu != null && pv != null && pu < 180 && pv >= 180 && pv - pu < 180) h2 = 1;
@@ -307,8 +363,8 @@
     return out;
   }
   // route for a player at gate m with the treasure at spot `spot` (1-based) or no treasure (0)
-  function route(L, mode, m, spot, marsh) {
-    const res = solve(L, mode, m, { marsh });
+  function route(L, mode, m, spot, marsh, flood) {
+    const res = solve(L, mode, m, { marsh, flood });
     const f = finish(L, res, spot || 0);
     if (!isFinite(f.n)) return null;
     return { n: f.n, steps: stepsOf(L, res, f.state), cands: res.cands };
@@ -343,6 +399,21 @@
       ped: L.edges.filter(e => e.type === 'ped').length, narrow: L.edges.filter(e => e.type === 'narrow').length,
       card: cnt('card'), hazard: cnt('hazard'), boost: cnt('boost')
     };
+    if (L.variant === 'W') {
+      A.marsh = {}; A.marshMid = {};
+      [1, 3].forEach(size => {
+        const ex = [], em = [];
+        for (let c = 0; c < L.S; c++) {
+          const cells = []; for (let j = 0; j < size; j++) cells.push(mod(c - Math.floor((size - 1) / 2) + j, L.S));
+          ex.push(finish(L, solve(L, 'H', 0, { marsh: cells }), 0).n - A.direct.H);
+          if (c >= L.S / 2) em.push(finish(L, solve(L, 'H', 0, { from: 'M' + c, marsh: cells }), 0).n - finish(L, solve(L, 'H', 0, { from: 'M' + c }), 0).n);
+        }
+        A.marsh[size] = { max: Math.max.apply(null, ex), mean: mean(ex), hit: ex.filter(v => v > 0).length };
+        A.marshMid[size] = { max: Math.max.apply(null, em), mean: mean(em) };
+      });
+      A.flood = { H: finish(L, solve(L, 'H', 0, { flood: [0] }), 0).n - A.direct.H, C: finish(L, solve(L, 'C', 0, { flood: [0] }), 0).n - A.direct.C };
+      return A;
+    }
     // marsh: a card lands as the walker reaches the crossing they were about to use.
     // Extra spaces to the Core compared with the same moment on a dry board, for every crossing.
     A.marsh = {};
@@ -370,15 +441,18 @@
     return A;
   }
 
-  function activeGates(N) {
-    const out = []; for (let i = 0; i < N; i++) out.push((1 + Math.round(i * 12 / N)) % 12);
+  function activeGates(N, S) {
+    const out = [];
+    if (S) { for (let i = 0; i < N; i++) out.push(Math.round(i * S / N) % S); return out; }
+    for (let i = 0; i < N; i++) out.push((1 + Math.round(i * 12 / N)) % 12);
     return out;
   }
 
   const LAPK = { short: 2, standard: 3, long: 4 };
   function build(id, opts) {
-    opts = Object.assign({ k: 3, cap: 12, spots: 3 }, opts || {});
-    const L = ringBoard(id, opts);
+    opts = Object.assign({ k: 2, spots: 4, S: 8, capFrac: 0.5 }, opts || {});
+    const L = id === 'W' ? wheelBoard(opts) : ringBoard(id, opts);
+    opts.cap = Math.round(opts.capFrac * L.innerUnits);
     L.opts = opts;
     finalize(L, L.spacing);
     L.analysis = analyze(L);

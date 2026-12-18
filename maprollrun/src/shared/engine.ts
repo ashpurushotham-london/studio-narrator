@@ -1,0 +1,549 @@
+import {
+  PORTAL_COST, angleOf, halfRing, isFarmland, isRing, mod, neighbours, parse, portalRingSpace, portalsFor, progressOf,
+  ringLen, sectorOf, spokesFor, startSpace, vehicleSpace, type Transport,
+} from './board';
+import { CARDS, CARD_KINDS, type CardKind } from './cards';
+import type { Action, Pending, Plan, Player, PublicPlayer, Room, Snapshot, Turn, View } from './types';
+
+export type Rng = () => number;
+export const MAX_PLAYERS = 12;
+export const HAND_SIZE = 5;
+const AWAY_MS = 75_000;
+const MAX_PLANS = 500;
+
+export type ActResult = { ok: true } | { ok: false; error: string };
+const fail = (error: string): ActResult => ({ ok: false, error });
+const OK: ActResult = { ok: true };
+
+export const randomId = (rng: Rng, n = 12) => Array.from({ length: n }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(rng() * 31)]).join('');
+export const cleanName = (raw: string) => String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 14);
+
+function shuffle<T>(a: T[], rng: Rng): T[] {
+  const out = a.slice();
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+
+export function freshDeck(rng: Rng): CardKind[] {
+  const all: CardKind[] = [];
+  for (const k of CARD_KINDS) for (let i = 0; i < CARDS[k].count; i++) all.push(k);
+  return shuffle(all, rng);
+}
+
+function log(room: Room, text: string) {
+  room.logN += 1;
+  room.log.push({ n: room.logN, text });
+  if (room.log.length > 40) room.log.splice(0, room.log.length - 40);
+}
+
+const active = (p: Player) => !p.out && p.finishedRank == null;
+const byId = (room: Room, id: string) => room.players.find((p) => p.id === id);
+
+function makePlayer(id: string, token: string, name: string, color: number, now: number): Player {
+  return {
+    id, token, name, color, spoke: 0, transport: 'H', space: 'R0', trail: [], outer: 0, half: false, lap: false, keyPortal: 0,
+    hasKey: false, visited: [], hand: [], skip: 0, repair: false, rain: false, shield: null, pending: null, footpathOnly: null,
+    noCore: false, finishedRank: null, out: false, lastSeen: now,
+  };
+}
+
+export function newRoom(code: string, hostName: string, now: number, rng: Rng) {
+  const player = makePlayer(randomId(rng), randomId(rng, 20), hostName, 0, now);
+  const room: Room = {
+    code, version: 1, createdAt: now, updatedAt: now, phase: 'lobby', mode: 'first', hostId: player.id, S: 8, players: [player],
+    deck: [], discard: [], turn: null, finished: [], log: [], logN: 0,
+  };
+  return { room, player };
+}
+
+export function joinRoom(room: Room, rawName: string, now: number, rng: Rng): { ok: true; player: Player } | { ok: false; error: string } {
+  const name = cleanName(rawName);
+  if (!name) return { ok: false, error: 'Pick a name between 1 and 14 characters.' };
+  if (room.phase !== 'lobby') return { ok: false, error: 'That game has already started.' };
+  if (room.players.length >= MAX_PLAYERS) return { ok: false, error: 'This room is full (12 players).' };
+  if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) return { ok: false, error: 'Someone already has that name. Pick another.' };
+  const player = makePlayer(randomId(rng), randomId(rng, 20), name, room.players.length, now);
+  room.players.push(player);
+  bump(room, now);
+  return { ok: true, player };
+}
+
+export function touch(room: Room, playerId: string, now: number): boolean {
+  const p = byId(room, playerId);
+  if (!p) return false;
+  const stale = now - p.lastSeen > 20_000;
+  p.lastSeen = now;
+  if (stale) { room.updatedAt = now; room.version += 1; }
+  return stale;
+}
+
+function bump(room: Room, now: number) { room.updatedAt = now; room.version += 1; }
+
+// ---------------------------------------------------------------- geometry helpers
+
+export const ownerOfStart = (room: Room, space: string) => room.players.find((p) => active(p) && startSpace(p.spoke) === space);
+export const isSafe = (room: Room, space: string) => room.players.some((p) => !p.out && startSpace(p.spoke) === space);
+export const unlocked = (p: Pick<Player, 'lap' | 'hasKey'>) => p.lap && p.hasKey;
+
+function occupants(room: Room, space: string, except?: string) {
+  return room.players.filter((o) => active(o) && !o.repair && o.space === space && o.id !== except);
+}
+
+/** Steps the mover must spend to enter a space: 1, or more if it has to hit a car (2) or a bus (3) first. */
+function enterCost(room: Room, p: Player, to: string): number {
+  if (p.transport === 'H' || isSafe(room, to)) return 1;
+  let need = 0;
+  for (const o of occupants(room, to, p.id)) {
+    if (o.transport === 'H' || o.shield) continue;
+    need = Math.max(need, o.transport === 'C' ? 2 : 3);
+  }
+  return need || 1;
+}
+
+// ---------------------------------------------------------------- planning a move
+
+interface Sim {
+  space: string; left: number; outer: number; half: boolean; lap: boolean; hasKey: boolean;
+  visited: number[]; path: string[]; portals: number[];
+}
+
+function allowed(p: Player, to: string): boolean {
+  if (p.footpathOnly != null) {
+    const t = parse(to);
+    if ((t.t === 'A' || t.t === 'B') && t.i === p.footpathOnly) return false;
+  }
+  if (p.noCore) {
+    if (to === 'CORE') return false;
+    if (to[0] === 'C') return false;
+  }
+  return true;
+}
+
+export function plansFor(room: Room, p: Player, steps: number): Plan[] {
+  const S = room.S, need = halfRing(S), own = startSpace(p.spoke);
+  const myPortals = portalsFor(p.spoke, S);
+  const out = new Map<string, Plan>();
+  const record = (s: Sim, blocked: boolean) => {
+    const key = s.path.join('>');
+    if (!out.has(key)) out.set(key, { path: s.path, dest: s.space, portals: s.portals, blocked: blocked || undefined, steps: steps - s.left });
+  };
+  const go = (s: Sim) => {
+    if (out.size >= MAX_PLANS) return;
+    if (s.space === 'CORE' || s.left === 0) return record(s, false);
+    let moved = false;
+    // visit an access key portal from the ring
+    const pr = parse(s.space);
+    if (pr.t === 'R' && pr.n % 6 === 3 && s.half) {
+      const j = (pr.n - 3) / 6;
+      if (myPortals.includes(j) && !s.visited.includes(j) && s.left >= PORTAL_COST[p.transport]) {
+        moved = true;
+        go({ ...s, left: s.left - PORTAL_COST[p.transport], visited: [...s.visited, j], hasKey: s.hasKey || p.keyPortal === j, path: [...s.path, `P${j}`], portals: [...s.portals, j] });
+      }
+    }
+    const unl = s.lap && s.hasKey;
+    for (const e of neighbours(s.space, S, p.transport, p.spoke, unl)) {
+      if (!allowed(p, e.to)) continue;
+      const cost = enterCost(room, p, e.to);
+      if (cost > s.left) continue;
+      moved = true;
+      const next = advance(s, e.to, !!e.ring, cost, need, p.spoke, S, own);
+      go(next);
+    }
+    if (!moved) record(s, true);
+  };
+  go({ space: p.space, left: steps, outer: p.outer, half: p.half, lap: p.lap, hasKey: p.hasKey, visited: p.visited.slice(), path: [], portals: [] });
+  return [...out.values()];
+}
+
+function advance(s: Sim, to: string, ring: boolean, cost: number, need: number, spoke: number, S: number, own: string): Sim {
+  let { outer, half, lap } = s;
+  if (ring) outer += 1;
+  const prog = progressOf(to, spoke, S);
+  if (prog != null && prog >= halfRing(S)) half = true;
+  if (ring && to === own && outer >= need) lap = true;
+  return { ...s, space: to, left: s.left - cost, outer, half, lap, path: [...s.path, to] };
+}
+
+// ---------------------------------------------------------------- game flow
+
+export function startGame(room: Room, rng: Rng, now: number): ActResult {
+  const n = room.players.filter((p) => !p.out).length;
+  if (n < 2) return fail('You need at least 2 players.');
+  room.S = spokesFor(n);
+  room.deck = freshDeck(rng);
+  room.discard = [];
+  room.finished = [];
+  room.log = [];
+  room.logN = 0;
+  room.players.forEach((p, i) => {
+    const spoke = Math.round((i * room.S) / n) % room.S;
+    const portals = portalsFor(spoke, room.S);
+    Object.assign(p, {
+      spoke, transport: 'H' as Transport, space: startSpace(spoke), trail: [], outer: 0, half: false, lap: false,
+      keyPortal: portals[Math.floor(rng() * portals.length)], hasKey: false, visited: [], hand: [], skip: 0, repair: false,
+      rain: false, shield: null, pending: null, footpathOnly: null, noCore: false, finishedRank: null,
+    });
+  });
+  room.players.forEach((p) => { for (let i = 0; i < HAND_SIZE; i++) p.hand.push(draw(room, rng)); });
+  room.phase = 'playing';
+  room.turn = null;
+  log(room, 'The race is on. First to finish a lap, find their access key and reach the Core wins.');
+  beginTurn(room, room.players.findIndex(active) - 1 + room.players.length);
+  bump(room, now);
+  return OK;
+}
+
+function draw(room: Room, rng: Rng): CardKind {
+  if (!room.deck.length) { room.deck = shuffle(room.discard, rng); room.discard = []; }
+  if (!room.deck.length) room.deck = freshDeck(rng);
+  return room.deck.pop()!;
+}
+
+/** Start the turn of the next active player after index `from`, resolving skips and automatic effects. */
+function beginTurn(room: Room, from: number) {
+  const n = room.players.length;
+  for (let guard = 0; guard < 200; guard++) {
+    let idx = -1;
+    for (let k = 1; k <= n; k++) { const c = mod(from + k, n); if (active(room.players[c])) { idx = c; break; } }
+    if (idx < 0) { endGame(room); return; }
+    const p = room.players[idx];
+    if (p.skip > 0) {
+      p.skip -= 1;
+      if (p.skip === 0) p.repair = false;
+      log(room, `${p.name} loses this chance.`);
+      tickShields(room, p.id);
+      from = idx;
+      continue;
+    }
+    if (p.pending && p.transport !== 'H') {
+      log(room, `${p.name} is stuck in the ${p.pending.kind === 'marsh' ? 'marsh' : 'flood'} and skips a chance.`);
+      p.pending = null;
+      tickShields(room, p.id);
+      from = idx;
+      continue;
+    }
+    room.turn = { playerId: p.id, stage: 'start', swapped: false, cardPlayed: false, roll: null, turbo: 0 };
+    return;
+  }
+  endGame(room);
+}
+
+function tickShields(room: Room, whoPlayed: string) {
+  for (const o of room.players) {
+    if (o.id === whoPlayed || !o.shield) continue;
+    o.shield.left -= 1;
+    if (o.shield.left <= 0) { log(room, `${o.name}'s ${o.shield.kind === 'shield' ? 'Shield' : 'Invincible'} wears off.`); o.shield = null; }
+  }
+}
+
+function endTurn(room: Room) {
+  const t = room.turn;
+  if (!t) return;
+  const cur = room.players.findIndex((p) => p.id === t.playerId);
+  const p = room.players[cur];
+  p.footpathOnly = null;
+  p.noCore = false;
+  tickShields(room, p.id);
+  if (room.phase !== 'playing') return;
+  beginTurn(room, cur);
+}
+
+function endGame(room: Room) {
+  room.phase = 'finished';
+  room.turn = null;
+}
+
+function targetCount(room: Room) {
+  const n = room.players.filter((p) => !p.out).length;
+  return room.mode === 'top3' && n >= 4 ? 3 : 1;
+}
+
+function pushTrail(p: Player) {
+  const snap: Snapshot = { space: p.space, outer: p.outer, half: p.half, lap: p.lap };
+  p.trail.unshift(snap);
+  if (p.trail.length > 12) p.trail.length = 12;
+}
+
+function hitPiece(room: Room, victim: Player, by: Player) {
+  victim.repair = true;
+  victim.skip = Math.max(victim.skip, 1);
+  log(room, `${by.name} hits ${victim.name}, who is shifted off the road for repairs and loses a chance.`);
+}
+
+function visitPortal(room: Room, p: Player, j: number, rng: Rng) {
+  p.visited.push(j);
+  const card = draw(room, rng);
+  p.hand.push(card);
+  if (p.keyPortal === j) {
+    p.hasKey = true;
+    log(room, `${p.name} opens a portal and finds their access key! They also take a card.`);
+  } else log(room, `${p.name} checks a portal: no key here, but they take a card.`);
+}
+
+function execute(room: Room, p: Player, plan: Plan, rng: Rng) {
+  const own = startSpace(p.spoke), need = halfRing(room.S);
+  for (const item of plan.path) {
+    if (item[0] === 'P') { visitPortal(room, p, Number(item.slice(1)), rng); continue; }
+    const from = p.space;
+    pushTrail(p);
+    const ring = isRing(from) && isRing(item);
+    if (ring) p.outer += 1;
+    p.space = item;
+    const prog = progressOf(item, p.spoke, room.S);
+    if (prog != null && prog >= halfRing(room.S)) p.half = true;
+    if (ring && item === own && p.outer >= need && !p.lap) { p.lap = true; log(room, `${p.name} completes their lap.`); }
+    if (p.transport !== 'H' && !isSafe(room, item)) {
+      for (const o of occupants(room, item, p.id)) if (!o.shield) hitPiece(room, o, p);
+    } else if (p.transport === 'H') { /* walkers never hit anyone */ }
+  }
+  if (p.space === 'CORE') finishPlayer(room, p);
+}
+
+function finishPlayer(room: Room, p: Player) {
+  p.finishedRank = room.finished.length + 1;
+  room.finished.push(p.id);
+  log(room, `${p.name} reaches the Core in place ${p.finishedRank}!`);
+  if (room.finished.length >= targetCount(room) || room.players.filter(active).length === 0) endGame(room);
+}
+
+// ---------------------------------------------------------------- cards
+
+function cardTargets(room: Room, p: Player, kind: CardKind): string[] {
+  const c = CARDS[kind];
+  if (c.target === 'self') return ['self'];
+  const others = room.players.filter((o) => o.id !== p.id && active(o));
+  switch (kind) {
+    case 'swap': return others.map((o) => o.id);
+    case 'marsh': return others.filter((o) => isFarmland(o.space) && !isSafe(room, o.space)).map((o) => o.id);
+    case 'flood': return others.filter((o) => o.space[0] === 'C').map((o) => o.id);
+    default: return others.filter((o) => !isSafe(room, o.space)).map((o) => o.id);
+  }
+}
+
+function playCard(room: Room, p: Player, index: number, targetId: string | undefined, rng: Rng): ActResult {
+  const t = room.turn!;
+  if (t.stage !== 'rolled') return fail('Roll first, then decide on a card.');
+  if (t.cardPlayed) return fail('You can play one card per turn.');
+  const kind = p.hand[index];
+  if (!kind) return fail('That card is not in your hand.');
+  const info = CARDS[kind];
+  let target: Player | undefined;
+  if (info.target === 'other') {
+    if (!targetId || !cardTargets(room, p, kind).includes(targetId)) return fail('Pick a valid player for this card.');
+    target = byId(room, targetId)!;
+  }
+  p.hand.splice(index, 1);
+  room.discard.push(kind);
+  t.cardPlayed = true;
+  const blocked = target?.shield?.kind === 'invincible';
+  const label = `${p.name} plays ${info.name}`;
+  if (target && blocked) { log(room, `${label} on ${target.name}, but Invincible blocks it.`); return OK; }
+  switch (kind) {
+    case 'turbo': t.turbo += 10; log(room, `${label}: +10 steps!`); break;
+    case 'shield': p.shield = { kind: 'shield', left: 2 }; log(room, `${label}: safe from cars and buses for 2 chances.`); break;
+    case 'invincible': p.shield = { kind: 'invincible', left: 2 }; log(room, `${label}: untouchable for 2 chances.`); break;
+    case 'rain': target!.rain = true; log(room, `${label} on ${target!.name}: their next roll is halved.`); break;
+    case 'miss1': target!.skip += 1; log(room, `${label} on ${target!.name}: they skip a chance.`); break;
+    case 'miss2': target!.skip += 2; log(room, `${label} on ${target!.name}: they skip two chances.`); break;
+    case 'reverse': {
+      const v = target!;
+      let snap: Snapshot | undefined;
+      for (let i = 0; i < 10 && v.trail.length; i++) snap = v.trail.shift();
+      if (snap) { v.space = snap.space; v.outer = snap.outer; v.half = snap.half; v.lap = snap.lap; }
+      log(room, `${label} on ${v.name}: they retrace their steps.`);
+      break;
+    }
+    case 'swap': {
+      const v = target!;
+      if (!isRing(p.space) || !isRing(v.space) || isSafe(room, v.space) || isSafe(room, p.space)) {
+        log(room, `${label} on ${v.name}, but both players must be on the outer ring. The card is lost.`);
+        break;
+      }
+      [p.space, v.space] = [v.space, p.space];
+      [p.outer, v.outer] = [v.outer, p.outer];
+      p.trail = []; v.trail = [];
+      log(room, `${label}: ${p.name} and ${v.name} swap places.`);
+      break;
+    }
+    case 'marsh': {
+      const v = target!;
+      const sector = sectorOf(v.space) ?? 0;
+      v.pending = { kind: 'marsh', sector } as Pending;
+      log(room, `${label} on ${v.name}: their farmland turns to marsh.`);
+      break;
+    }
+    case 'flood': {
+      const v = target!;
+      v.pending = { kind: 'flood', sector: 0 } as Pending;
+      log(room, `${label} on ${v.name}: the road to the Core floods.`);
+      break;
+    }
+  }
+  void rng;
+  return OK;
+}
+
+// ---------------------------------------------------------------- actions
+
+export function act(room: Room, playerId: string, action: Action, now: number, rng: Rng): ActResult {
+  const p = byId(room, playerId);
+  if (!p) return fail('You are not in this room.');
+  let res: ActResult;
+  switch (action.type) {
+    case 'setMode':
+      if (room.phase !== 'lobby') return fail('The game has started.');
+      if (playerId !== room.hostId) return fail('Only the host can change this.');
+      if (action.mode !== 'first' && action.mode !== 'top3') return fail('Unknown mode.');
+      room.mode = action.mode;
+      res = OK;
+      break;
+    case 'start':
+      if (room.phase !== 'lobby') return fail('The game has started.');
+      if (playerId !== room.hostId) return fail('Only the host can start the game.');
+      res = startGame(room, rng, now);
+      break;
+    case 'rematch':
+      if (room.phase !== 'finished') return fail('The game is not over.');
+      if (playerId !== room.hostId) return fail('Only the host can start a rematch.');
+      room.players = room.players.filter((x) => !x.out);
+      room.phase = 'lobby'; room.turn = null; room.finished = []; room.log = []; room.logN = 0;
+      res = OK;
+      break;
+    case 'leave':
+      res = leave(room, p);
+      break;
+    default:
+      res = turnAction(room, p, action, rng);
+  }
+  if (res.ok) bump(room, now);
+  return res;
+}
+
+function leave(room: Room, p: Player): ActResult {
+  if (room.phase === 'lobby') {
+    room.players = room.players.filter((x) => x.id !== p.id);
+    room.players.forEach((x, i) => { x.color = i; });
+    if (room.hostId === p.id && room.players[0]) room.hostId = room.players[0].id;
+    return OK;
+  }
+  p.out = true;
+  log(room, `${p.name} left the game.`);
+  if (room.hostId === p.id) { const next = room.players.find((x) => !x.out); if (next) room.hostId = next.id; }
+  if (room.phase === 'playing') {
+    if (room.players.filter(active).length < 2 && room.finished.length === 0) endGame(room);
+    else if (room.turn?.playerId === p.id) endTurn(room);
+  }
+  return OK;
+}
+
+function turnAction(room: Room, p: Player, action: Action, rng: Rng): ActResult {
+  if (room.phase !== 'playing' || !room.turn) return fail('The game is not running.');
+  const t: Turn = room.turn;
+  if (t.playerId !== p.id) return fail('It is not your turn.');
+  switch (action.type) {
+    case 'swap': {
+      if (t.stage !== 'start') return fail('You can change transport only before you roll.');
+      if (t.swapped) return fail('You already changed transport this turn.');
+      if (p.pending) return fail('Deal with the marsh or flood first.');
+      if (!(['H', 'C', 'B'] as const).includes(action.transport)) return fail('Unknown transport.');
+      if (action.transport === p.transport) return fail('You already travel that way.');
+      if (action.transport !== 'H' && !vehicleSpace(p.space, p.spoke, unlocked(p))) return fail('Cars and buses can only be on the outer ring or your own open spoke.');
+      p.transport = action.transport;
+      t.swapped = true;
+      log(room, `${p.name} switches to ${action.transport === 'H' ? 'walking' : action.transport === 'C' ? 'a car' : 'a bus'}.`);
+      return OK;
+    }
+    case 'resolve': {
+      if (t.stage !== 'start' || !p.pending) return fail('Nothing to decide.');
+      const pend = p.pending;
+      if (action.choice === 'skip') {
+        p.pending = null;
+        log(room, `${p.name} waits out the ${pend.kind === 'marsh' ? 'marsh' : 'flood'} and skips a chance.`);
+        endTurn(room);
+        return OK;
+      }
+      if (p.transport !== 'H') return fail('Only walkers can take the footpath.');
+      p.pending = null;
+      if (pend.kind === 'marsh') p.footpathOnly = pend.sector; else p.noCore = true;
+      log(room, `${p.name} picks their way along the footpath.`);
+      return OK;
+    }
+    case 'roll': {
+      if (t.stage !== 'start') return fail('You have already rolled.');
+      if (p.pending) return fail('Deal with the marsh or flood first.');
+      const d = () => 1 + Math.floor(rng() * 6);
+      const dice = p.transport === 'H' ? [d()] : [d(), d()];
+      const base = p.transport === 'C' ? dice[0] + dice[1] : Math.max(...dice);
+      let steps = base;
+      if (p.rain) { steps = Math.ceil(base / 2); p.rain = false; }
+      t.roll = { dice, base, steps };
+      t.stage = 'rolled';
+      log(room, `${p.name} rolls ${dice.join(' + ')}${p.transport === 'B' ? ` and takes ${base}` : p.transport === 'C' ? ` = ${base}` : ''}${steps !== base ? `, halved to ${steps} by Rain Pain` : ''}.`);
+      return OK;
+    }
+    case 'card':
+      return playCard(room, p, action.index, action.target, rng);
+    case 'move': {
+      if (t.stage !== 'rolled' || !t.roll) return fail('Roll first.');
+      const steps = t.roll.steps + t.turbo;
+      const plans = plansFor(room, p, steps);
+      const key = (action.path ?? []).join('>');
+      const plan = plans.find((x) => x.path.join('>') === key);
+      if (!plan) return fail('That move is not possible.');
+      execute(room, p, plan, rng);
+      if (room.phase === 'playing') endTurn(room);
+      return OK;
+    }
+    default:
+      return fail('Unknown action.');
+  }
+}
+
+/** Skip players who have gone quiet so the table is never stuck. */
+export function tick(room: Room, now: number, _rng: Rng): boolean {
+  void _rng;
+  if (room.phase !== 'playing' || !room.turn) return false;
+  const p = byId(room, room.turn.playerId);
+  if (!p || now - p.lastSeen < AWAY_MS) return false;
+  if (room.players.filter((x) => active(x) && now - x.lastSeen < AWAY_MS).length === 0) return false;
+  log(room, `${p.name} is away: their turn is skipped.`);
+  p.pending = null;
+  endTurn(room);
+  bump(room, now);
+  return true;
+}
+
+// ---------------------------------------------------------------- views
+
+export function viewFor(room: Room, playerId: string, now: number): View {
+  const me = byId(room, playerId)!;
+  const t = room.turn;
+  const mine = !!t && t.playerId === playerId && room.phase === 'playing';
+  const players: PublicPlayer[] = room.players.map((o) => ({
+    id: o.id, name: o.name, color: o.color, spoke: o.spoke, transport: o.transport, space: o.space, hasKey: o.hasKey, lap: o.lap,
+    half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, shield: o.shield?.kind ?? null, pending: o.pending?.kind ?? null,
+    finishedRank: o.finishedRank, away: now - o.lastSeen > AWAY_MS,
+  }));
+  let plans: Plan[] = [];
+  if (mine && t!.stage === 'rolled' && t!.roll) plans = plansFor(room, me, t!.roll.steps + t!.turbo);
+  const targets: Record<number, string[]> = {};
+  if (mine && t!.stage === 'rolled' && !t!.cardPlayed) me.hand.forEach((k, i) => { targets[i] = cardTargets(room, me, k); });
+  const canSwap: Transport[] = [];
+  if (mine && t!.stage === 'start' && !t!.swapped && !me.pending) {
+    for (const x of ['H', 'C', 'B'] as const) {
+      if (x === me.transport) continue;
+      if (x === 'H' || vehicleSpace(me.space, me.spoke, unlocked(me))) canSwap.push(x);
+    }
+  }
+  return {
+    code: room.code, version: room.version, now, phase: room.phase, mode: room.mode, hostId: room.hostId, youId: playerId, S: room.S,
+    players,
+    you: {
+      hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
+      keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
+    },
+    turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25),
+  };
+}
+
+export { angleOf, portalRingSpace, ringLen };

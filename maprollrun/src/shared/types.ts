@@ -1,0 +1,132 @@
+import type { CardKind } from './cards';
+import type { Transport } from './board';
+
+export type Phase = 'lobby' | 'playing' | 'finished';
+export type Mode = 'first' | 'top3';
+export type Stage = 'start' | 'rolled';
+
+export interface Snapshot { space: string; outer: number; half: boolean; lap: boolean }
+
+export interface Pending { kind: 'marsh' | 'flood'; sector: number }
+
+export interface Player {
+  id: string;
+  token: string;
+  name: string;
+  color: number;
+  spoke: number; // the spoke this player starts on and owns
+  transport: Transport;
+  space: string;
+  trail: Snapshot[]; // most recent first
+  outer: number; // outer-ring steps driven this lap
+  half: boolean; // portals are open
+  lap: boolean;
+  keyPortal: number; // where this player's access key is hidden (secret)
+  hasKey: boolean;
+  visited: number[];
+  hand: CardKind[];
+  skip: number;
+  repair: boolean;
+  rain: boolean;
+  shield: { kind: 'shield' | 'invincible'; left: number } | null;
+  pending: Pending | null;
+  footpathOnly: number | null; // this turn the walker avoids the sector marsh
+  noCore: boolean; // this turn the Core is flooded
+  finishedRank: number | null;
+  out: boolean; // left the game
+  lastSeen: number;
+}
+
+export interface Turn {
+  playerId: string;
+  stage: Stage;
+  swapped: boolean;
+  cardPlayed: boolean;
+  roll: { dice: number[]; base: number; steps: number } | null;
+  turbo: number;
+}
+
+export interface Room {
+  code: string;
+  version: number;
+  createdAt: number;
+  updatedAt: number;
+  phase: Phase;
+  mode: Mode;
+  hostId: string;
+  S: number;
+  players: Player[];
+  deck: CardKind[];
+  discard: CardKind[];
+  turn: Turn | null;
+  finished: string[];
+  log: { n: number; text: string }[];
+  logN: number;
+}
+
+export interface Plan {
+  path: string[]; // space ids, with P<j> entries for portal visits
+  dest: string;
+  portals: number[];
+  blocked?: boolean; // the move ends early because the remaining steps could not pay for a hit
+  steps: number;
+}
+
+export type Action =
+  | { type: 'setMode'; mode: Mode }
+  | { type: 'start' }
+  | { type: 'swap'; transport: Transport }
+  | { type: 'resolve'; choice: 'skip' | 'go' }
+  | { type: 'roll' }
+  | { type: 'card'; index: number; target?: string }
+  | { type: 'move'; path: string[] }
+  | { type: 'rematch' }
+  | { type: 'leave' };
+
+export interface PublicPlayer {
+  id: string;
+  name: string;
+  color: number;
+  spoke: number;
+  transport: Transport;
+  space: string;
+  hasKey: boolean;
+  lap: boolean;
+  half: boolean;
+  cards: number;
+  skip: number;
+  repair: boolean;
+  shield: 'shield' | 'invincible' | null;
+  pending: 'marsh' | 'flood' | null;
+  finishedRank: number | null;
+  away: boolean;
+}
+
+export interface View {
+  code: string;
+  version: number;
+  now: number;
+  phase: Phase;
+  mode: Mode;
+  hostId: string;
+  youId: string;
+  S: number;
+  players: PublicPlayer[];
+  you: {
+    hand: CardKind[];
+    spoke: number;
+    portals: number[]; // portals that open for you, in lap order
+    visited: number[];
+    keyFound: boolean;
+    unlocked: boolean;
+    outerNeeded: number;
+    outer: number;
+  };
+  turn: Turn | null;
+  plans: Plan[];
+  targets: Record<number, string[]>; // card index -> players it can be played on
+  canSwap: Transport[];
+  deckCount: number;
+  finished: string[];
+  log: { n: number; text: string }[];
+}

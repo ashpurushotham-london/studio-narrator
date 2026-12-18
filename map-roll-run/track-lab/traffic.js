@@ -16,13 +16,22 @@
     const P = types.map((t, i) => ({ t, i, pos: 0, idx: (6 * gates[i]) % Lr, skip: 0, dmg: 0, off: false, done: 0, turns: 0, skips: 0, hit: 0, hitsMade: 0 }));
     P.forEach(p => { if (p.t === 'H') walk[p.idx].push(p); else veh[p.idx] = p; });
     let left = N, round = 0;
+    // a hit piece is shifted just outside the ring (repair), loses one chance, then re-enters at the nearest free place behind
+    const repair = (q, at) => { if (q.t === 'H') walk[at].splice(walk[at].indexOf(q), 1); else veh[at] = null; q.rep = true; q.repIdx = at; q.skip = 1; q.hit++; };
+    const hurtWalkers = at => walk[at].slice().forEach(w => repair(w, at));
+    const reenter = q => {
+      q.rep = false;
+      if (q.t === 'H') { q.idx = q.repIdx; walk[q.idx].push(q); return; }
+      let k = q.repIdx; while (veh[k]) k = (k - 1 + Lr) % Lr;
+      q.pos -= (q.repIdx - k + Lr) % Lr; q.idx = k; veh[k] = q;
+    };
     const finish = (p, round) => { p.done = round; left--; if (!p.off) { if (p.t === 'H') walk[p.idx].splice(walk[p.idx].indexOf(p), 1); else if (veh[p.idx] === p) veh[p.idx] = null; } };
     while (left && round < 400) {
       round++;
       for (const p of P) {
         if (p.done) continue;
         p.dmg = 0;
-        if (p.skip > 0) { p.skip--; p.skips++; continue; }
+        if (p.skip > 0) { p.skip--; p.skips++; if (p.skip === 0 && p.rep) reenter(p); continue; }
         let steps = roll(p.t, r);
         if (p.t === 'H') {
           for (; steps > 0 && !p.done; steps--) {
@@ -38,10 +47,10 @@
             const nx = (p.idx + 1) % Lr, v = veh[nx];
             if (v) {
               const need = v.t === 'C' ? 2 : 3; v.dmg++; steps--; p.hitsMade++;
-              if (v.dmg >= need) { v.dmg = 0; v.skip = Math.max(v.skip, 1); v.hit++; v.pos--; veh[p.idx] = v; v.idx = p.idx; veh[nx] = p; p.idx = nx; p.pos++; walk[nx].forEach(w => { w.skip = Math.max(w.skip, 1); w.hit++; }); }
+              if (v.dmg >= need) { v.dmg = 0; repair(v, nx); veh[p.idx] = null; veh[nx] = p; p.idx = nx; p.pos++; hurtWalkers(nx); }
             } else {
               veh[p.idx] = null; veh[nx] = p; p.idx = nx; p.pos++; steps--;
-              walk[nx].forEach(w => { w.skip = Math.max(w.skip, 1); w.hit++; });
+              hurtWalkers(nx);
             }
           }
         }

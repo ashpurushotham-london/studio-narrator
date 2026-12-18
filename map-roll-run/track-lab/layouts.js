@@ -185,7 +185,7 @@
   META.W = {
     key: 'W', name: 'Your wheel', tagline: 'Eight spokes, one outer lap of 48 spaces, a farmland footpath ring and an inner ring.',
     layout: 'The board as you drew it. Up to eight players start at the ends of eight spokes, and the outer ring road is 48 spaces. With nine to twelve players it grows to twelve spokes and 72 spaces. Inside it sit farmland with a footpath ring, the inner ring road, a lake, and the Core. Access key portals hang outside the ring between the spokes.',
-    shortcuts: 'After halfway a walker may leave the outer ring by any spoke, ride the inner ring or the farmland footpath, and leave by another spoke. Cars and buses cannot. Walkers may use the spokes of other players to escape a hit or cut across, but never to reach the Core: only your own spoke goes in, and it opens to every transport once you have finished the lap and found your access key.',
+    shortcuts: 'A walker may leave the outer ring at any time by any spoke, ride the inner ring or the farmland footpath, and rejoin by another spoke, as long as the whole lap still includes at least a semicircle of outer ring. Cars and buses cannot. Walkers may use the spokes of other players to dodge or cut across, but never to reach the Core: only your own spoke goes in, and it opens to every transport once you have finished the lap and found your access key.',
     treasure: 'Each player has one hidden access key, in one of the portals they pass after halfway. They search them in order or gamble, and cannot enter the Core without it. A visit from the ring to a portal and back uses 2 spaces for a walker, 3 for a car and 4 for a bus.',
     strengths: ['Every player is identical by symmetry, so no gate is luckier', 'Eight spokes double as shortcuts and the road to the Core', 'Marsh and flood attacks have clear places to land'],
     risks: ['A walker rolls one die, so even a good shortcut leaves them far slower than a car', 'Spokes are the only crossings, so a walker has few alternatives to a blocked spoke']
@@ -298,8 +298,10 @@
 
   function solve(L, mode, m, o) {
     o = o || {};
-    const cap = o.cap == null ? L.opts.cap : o.cap, cands = o.cands || candidates(L, m, L.opts.spots), C = cands.length;
-    const N = L.nodeList.length, W = cap + 1, Q = C + 1;
+    if (L.lapN == null) L.lapN = L.edges.filter(e => e.ring === 'o').reduce((t, e) => t + e.n, 0);
+    // a lap needs at least (1 - skip) of the outer ring driven; the rest may be skipped by walker shortcuts
+    const need = o.plain ? L.lapN : Math.ceil((1 - L.opts.capFrac) * L.lapN - 1e-9), cands = o.cands || candidates(L, m, L.opts.spots), C = cands.length;
+    const N = L.nodeList.length, W = need + 1, Q = C + 1;
     const enc = (n, h, l, inn, c) => ((((n * 2 + h) * 2 + l) * W + inn) * Q + c);
     const size = N * 2 * 2 * W * Q;
     const dist = new Float64Array(size).fill(Infinity), prev = new Int32Array(size).fill(-1), pedge = new Int32Array(size).fill(-1);
@@ -308,8 +310,8 @@
     const pAng = n => { const a = L.nodes[L.nodeList[n]].ang; return a == null ? null : mod(a - sAng, 360); };
     const candIdx = {}; cands.forEach((id, j) => { candIdx[L.nIdx[id]] = j; });
     const mset = new Set(o.marsh || []), fset = new Set(o.flood || []), cost = L.edges.map(e => e.kind === 'spur' ? PORTAL_RT[mode] / 2 : e.n + (e.mud && mset.size ? 3 * e.mud.filter(c => c >= 0 && mset.has(c)).length : 0) + (e.wetCell != null && mset.has(e.wetCell) ? 4 : 0) + (e.floodOwner != null && fset.has(e.floodOwner) ? 4 : 0));
-    const fromIdx = o.from ? L.nIdx[o.from] : gateIdx, fh = o.from && pAng(fromIdx) != null && pAng(fromIdx) >= 180 ? 1 : 0;
-    const heap = new Heap(), s0 = enc(fromIdx, fh, 0, 0, 0);
+    const fromIdx = o.from ? L.nIdx[o.from] : gateIdx, inn0 = o.from ? need : 0, fh = o.from && pAng(fromIdx) != null && pAng(fromIdx) >= 180 ? 1 : 0;
+    const heap = new Heap(), s0 = enc(fromIdx, fh, 0, inn0, 0);
     dist[s0] = 0; heap.push(0, s0);
     while (heap.size) {
       const s = heap.pop();
@@ -323,11 +325,10 @@
         if (e.spoke) modes = (e.owner === m && l) ? 'HCB' : 'H';
         if (!modes.includes(mode)) continue;
         if (o.plain && e.sc && !(e.spoke && e.owner === m && l)) continue;
-        if (e.sc && !h && !(e.spoke && e.owner === m && l)) continue;
-        let inn2 = inn; if (e.units) { inn2 = inn + e.units; if (inn2 > cap) continue; }
+        let inn2 = inn; if (e.ring === 'o') inn2 = Math.min(need, inn + e.n);
         const v = ent.to, pu = pAng(n), pv = pAng(v);
         let h2 = h; if (!h && pu != null && pv != null && pu < 180 && pv >= 180 && pv - pu < 180) h2 = 1;
-        let l2 = l; if (v === startIdx && h2) l2 = 1;
+        let l2 = l; if (v === startIdx && inn2 >= need) l2 = 1;
         let c2 = c; if (h2 && candIdx[v] === c) c2 = c + 1;
         const ns = enc(v, h2, l2, inn2, c2), nd = d + cost[e.id];
         if (nd < dist[ns]) { dist[ns] = nd; prev[ns] = s; pedge[ns] = e.id * 2 + (ent.fwd ? 0 : 1); heap.push(nd, ns); }
@@ -377,7 +378,7 @@
     const n = L.opts.spots;
     MODES.forEach(mode => {
       const per = A.gates.map(m => {
-        const res = solve(L, mode, m), plain = solve(L, mode, m, { plain: true, cap: 0 });
+        const res = solve(L, mode, m), plain = solve(L, mode, m, { plain: true });
         const direct = finish(L, res, 0).n, pl = finish(L, plain, 0).n;
         const spots = []; for (let j = 1; j <= n; j++) spots.push(finish(L, res, j).n);
         return { direct, plain: pl, spots };
@@ -454,7 +455,6 @@
   function build(id, opts) {
     opts = Object.assign({ k: 2, spots: 4, S: 8, capFrac: 0.5 }, opts || {});
     const L = id === 'W' ? wheelBoard(opts) : ringBoard(id, opts);
-    opts.cap = Math.round(opts.capFrac * L.innerUnits);
     L.opts = opts;
     finalize(L, L.spacing);
     L.analysis = analyze(L);

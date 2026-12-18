@@ -3,7 +3,7 @@
   'use strict';
   const M = window.MRR, root = window;
   const IDS = ['W', 'A', 'B'];
-  const CAPF = { quarter: 0.25, semi: 0.5, full: 1 };
+  const CAPF = { quarter: 0.25, semi: 0.5, full: 0.75 };
   const NAME = { H: 'Human', C: 'Car', B: 'Bus' };
   const ICON = { H: 'human', C: 'car', B: 'bus' };
   const LETTER = 'ABCDEF';
@@ -281,7 +281,7 @@
     const head = '<th></th><th>Direct</th>' + Array.from({ length: n }, (_, j) => `<th>${LETTER[j]}</th>`).join('');
     const body = M.MODES.map(x => `<tr><th class="tr-${x}">${NAME[x]}</th><td>${A.direct[x]}</td>${A.spot[x].map(v => `<td>${v}</td>`).join('')}</tr>`).join('');
     $('#numbers').innerHTML = `<h2>What the numbers say about ${L.meta.name}</h2>
-      <p class="sub">Measured on the graph: a ${cn.lap}-space outer lap, ${state.N} player${state.N === 1 ? '' : 's'}, ${n} access key portals, ${state.limit === 'full' ? 'no limit on the walker shortcut' : state.limit === 'semi' ? 'shortcuts skipping at most a semicircle' : 'shortcuts skipping at most a quarter'}. Dry board.</p>
+      <p class="sub">Measured on the graph: a ${cn.lap}-space outer lap, ${state.N} player${state.N === 1 ? '' : 's'}, ${n} access key portals, ${state.limit === 'full' ? 'shortcuts skipping at most three quarters' : state.limit === 'semi' ? 'shortcuts skipping at most a semicircle' : 'shortcuts skipping at most a quarter'}. Dry board.</p>
       <div class="tiles">
         <div class="tile"><div class="lab">Outer lap, same for all</div><div class="big">${cn.lap} <small>spaces</small></div><p>Start fairness: ${A.spread === 0 ? 'every checked gate has an identical route' : 'gates differ by up to ' + A.spread + ' spaces'}. About ${f1(per)} lap spaces per player at ${state.N}.</p></div>
         <div class="tile"><div class="lab">Walker shortcut saving</div><div class="big">${A.saving.H} <small>spaces · ${pct(A.saving.H / A.plain.H)}</small></div><p>Walker run ${A.direct.H} against ${A.plain.H} on the plain lap. Cars and buses cannot use shortcuts.</p></div>
@@ -302,7 +302,7 @@
       ['Outer lap', id => A(id).counts.lap + ' spaces', 'Identical for every player on a board. 48 for up to eight players, 72 for nine to twelve.'],
       ['Start fairness', id => A(id).spread === 0 ? 'identical' : A(id).spread + ' spaces apart', 'Gap between gate 1 and gate 2 walker routes. Zero means every player starts equal.'],
       ['Lap spaces per player', id => `${f1(A(id).counts.lap / state.N)} at ${state.N} players`, 'Ring room each player gets.'],
-      ['grp', 'Walker shortcuts (unlock after halfway)'],
+      ['grp', 'Walker shortcuts (from the start, at least a semicircle of outer ring)'],
       ['Best run, H / C / B', id => [A(id).direct.H, A(id).direct.C, A(id).direct.B].join(' / '), 'Gate to Core with no access key search, in spaces. Only the walker gets a shortcut.'],
       ['Walker saving', id => `${A(id).saving.H} spaces · ${pct(A(id).saving.H / A(id).plain.H)}`, 'Against the same walker on the plain lap.'],
       ['Walker path vs car', id => pct(A(id).ratio), `Walkers break even on turns at ${pct(M.AVG_MOVE.H / M.AVG_MOVE.C)} because they roll one die against the car's two.`],
@@ -331,7 +331,7 @@
       <ol>
         <li><b>The speed gap is by design, so the tools matter</b>A walker needs about ${f1(W.turns.H)} turns against ${f1(W.turns.C)} for a car and ${f1(W.turns.B)} for a bus, before any search. Walker path is ${pct(W.ratio)} of the car's. Turbo 10 is worth ${f1(10 / AM.H)} walker turns, and a transport swap changes the dice. Ring traffic (below) narrows it a little: at 8 players it adds about 2 turns to a walker's lap, so the shortcut's value is mostly avoiding hits after halfway, not saving distance.</li>
         <li><b>The bus is the slow, sturdy one</b>It takes the higher die, about ${f1(AM.B)} a turn. Its portal visit costs ${T.B} spaces against ${T.C} for a car and ${T.H} for a walker, so it pays the most for the access key. Precision needs a swap to walker.</li>
-        <li><b>Spokes are weak shortcuts</b>With eight crossings the walker saves ${W.saving.H} spaces, about ${f1(W.saving.H / AM.H)} turns. Spokes of other players are open for escape or strategy after halfway, but not for reaching the Core.</li>
+        <li><b>Spokes are weak shortcuts</b>Walkers can leave from the very first move, but at least a semicircle must stay on the outer ring, so the walker saves ${W.saving.H} spaces (about ${f1(W.saving.H / AM.H)} turns). The same distance goes by the inner ring or the farmland footpath. The saving grows only if the skip allowance does: a quarter saves nothing here.</li>
         <li><b>The access key costs a walker ${f1(W.extra.H / AM.H)} turns on average</b>Searching four portals in order adds +${f1(W.extra.H)} spaces for a walker, +${f1(W.extra.C)} for a car and +${f1(W.extra.B)} for a bus (${f1(W.extra.B / AM.B)} bus turns).</li>
         <li><b>Marsh and flood are a one-turn tax, not a wall</b>They hit one player in one sector and cost about a skipped chance (${f1(AM.H)} walker spaces, ${f1(AM.C)} car, ${f1(AM.B)} bus). The walker's footpath option is the only real choice. Say what the footpath costs and I can model it.</li>
       </ol>`;
@@ -364,7 +364,7 @@
     const Ns = [2, 4, 6, 8, 10, 12];
     const sweep = Ns.map(n => { const r = T.sim(n, n <= 8 ? 8 : 12, state.mix, state.wshort, games, sv); const c = x => r[x] ? `<td class="num">+${f1(r[x].turns - r[x].base)}</td>` : '<td class="num">·</td>'; return `<tr${n === state.N ? ' class="hl"' : ''}><th>${n} players <small>${n <= 8 ? 48 : 72} spaces</small></th>${c('H')}${c('C')}${c('B')}</tr>`; }).join('');
     $('#traffic').innerHTML = `<h2>Ring traffic</h2>
-      <p class="sub">The outer ring holds one car or bus per space, plus any walkers. Moving into a car takes 2 hits to dislodge it, a bus takes 3, and each hit uses one step of the roll. Moving into a walker costs no step but the walker skips a chance. A dislodged vehicle drops back one space and skips a chance. Simulated here with ${games} lap races per case, random dice, no cards.</p>
+      <p class="sub">The outer ring holds one car or bus per space, plus any walkers. Moving into a car takes 2 hits to dislodge it, a bus takes 3, and each hit uses one step of the roll. Moving into a walker costs no step but the walker skips a chance. A hit piece is shifted just outside the ring to be repaired, loses one chance, then returns to its space or the nearest free one behind. Walkers are never hit by anything they walk past, and cars and buses cannot hit a walker on a portal spur. Simulated here with ${games} lap races per case, random dice, no cards.</p>
       <div class="btnrow" role="group" aria-label="Who is on the ring">${mixes.map(m => `<button type="button" class="btn${state.mix === m[0] ? ' on' : ''}" data-tmix="${m[0]}">${m[1]}</button>`).join('')}<button type="button" class="btn${state.wshort ? ' on' : ''}" data-tshort="1">Walkers take the shortcut</button></div>
       <div class="pair">
         <div class="panel"><h3>${state.N} players, one lap of ${S * 6} spaces</h3><table class="res"><thead><tr><th>Transport</th><th>Empty ring</th><th>With traffic</th><th>Extra</th><th>Skips</th></tr></thead><tbody>${['H', 'C', 'B'].map(row).join('')}</tbody></table><p class="note">Turns to complete the lap. Skips are chances lost to hits, per player per lap.</p></div>

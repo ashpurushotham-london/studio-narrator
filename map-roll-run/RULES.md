@@ -29,9 +29,13 @@
 - Every portal visit also rewards the player with the top card of the power-card deck, whether or not it held their key.
 
 ## Setup, turn order and cards
-- Each player starts with five cards dealt from a shuffled deck of power cards. The size of the deck is still being decided.
-- Changing transport costs nothing.
-- Roll first and look at the number. Decide whether to play a card and on whom. Then move. If you have moved, you cannot play a card that turn.
+- Each player starts with five cards dealt from a shuffled deck of power cards.
+- Placeholder deck of 40 until the final size is decided: Turbo 10 x9, Reverse 10 x4, Shield 2 x4, Invincible x2, Rain Pain x4, Position Swap x3, Traffic Miss 1 x3, Traffic Miss 2 x2, Marsh Attack x5, Flood Attack x4.
+- At the start of your own turn you may change transport, once, for free, before you roll.
+- Your starting space is a safe space for everyone: nobody standing there can be hit or attacked.
+- There are no card, hazard or boost spaces on the board. Cards come from the opening hand and from portal visits.
+- You may play one power card per turn.
+- Roll first and look at the number. Decide whether to play a card (one per turn) and on whom. Then move. If you have moved, you cannot play a card that turn.
 - Turbo 10: add 10 to the roll. Portal visits and marsh still apply.
 - Reverse 10: move your roll. A chosen opponent retraces their own steps back over the 10 spaces they most recently travelled.
 - Shield 2: for the next 2 chances of the other players, you cannot be hit by a car or bus.
@@ -47,6 +51,4 @@
 - With 4 or more players the game may continue until the first three players reach the Core. With 2 or 3 players the first player to reach the Core ends the game. The rulebook leaves the choice to the players: end at the first winner, or play on for the top 3.
 
 ## Still open
-- Deck size and how many of each card.
-- When a player may change transport.
-- Whether card, hazard and boost spaces stay on the board, and how many cards a player may play in a turn.
+- The final deck size and how many of each card.

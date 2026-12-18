@@ -239,6 +239,7 @@
   function finalize(L, spacing) {
     const { nodes, edges } = L.b;
     L.nodes = nodes; L.edges = edges; L.spacing = spacing;
+    edges.forEach(e => { e.marks = {}; }); // no card, hazard or boost spaces: cards come from the opening hand and portals
     L.nodeList = Object.keys(nodes); L.nIdx = {}; L.nodeList.forEach((id, i) => { L.nIdx[id] = i; });
     L.out = L.nodeList.map(() => []);
     L.arrows = [];

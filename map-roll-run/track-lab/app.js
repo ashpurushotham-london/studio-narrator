@@ -196,9 +196,6 @@
       [sw('<path d="M3 8H41" stroke="#efe3c6" stroke-width="9" stroke-linecap="round"/><path d="M3 8H41" stroke="#8a6537" stroke-width="5" stroke-dasharray="4 2.2"/>'), 'Boardwalk, dry over marsh', 'H'],
       [sw('<rect x="6" y="1" width="32" height="14" rx="4" fill="#7fa58a" stroke="#3f6a4e" stroke-width="1.6"/>'), 'Marsh (flooded cell)', ''],
       [sw('<path d="M3 8H41" stroke="#d9a400" stroke-width="12" stroke-linecap="round"/><path d="M3 8H41" stroke="#fff" stroke-width="8" stroke-linecap="round"/>'), 'Your spoke after the lap', 'H C B'],
-      [sw('<path d="M12 1l2.6 5.2 5.7.8-4.1 4 1 5.6L12 14l-5.2 2.6 1-5.6-4.1-4 5.7-.8z" transform="translate(10 -1) scale(.9)" fill="#e3a800" stroke="#7a5b00"/>'), 'Power card', ''],
-      [sw('<path d="M22 1.5L29 14H15Z" fill="#c8372d" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>'), 'Hazard', ''],
-      [sw('<circle cx="22" cy="8" r="6.4" fill="#2f9e5a" stroke="#fff" stroke-width="1.4"/><path d="M20 4.8L24.4 8L20 11.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'), 'Boost', ''],
       [sw('<circle cx="22" cy="8" r="7" fill="#7b3fbf" stroke="#fff" stroke-width="1.6"/><text x="22" y="11.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="sans-serif">A</text>'), 'Access key portal', '']
     ];
     $('#legend').innerHTML = items.map(([s, t, w]) => `<span>${s}${t}${w ? ` <span class="who">${w}</span>` : ''}</span>`).join('');
@@ -318,7 +315,6 @@
       ['grp', 'Board'],
       ['Junctions', id => String(A(id).counts.junctions), 'More junctions mean more route choices and more reading.'],
       ['Walker-only footpaths', id => String(A(id).counts.ped), 'Edges only a walker may use.'],
-      ['Card · hazard · boost', id => `${A(id).counts.card} · ${A(id).counts.hazard} · ${A(id).counts.boost}`, 'Power spaces on the whole board, including the walker footpaths.']
     ];
     $('#compare').innerHTML = `<h2>Side by side</h2><p class="sub">${state.N} players: a ${LS.W.analysis.counts.lap}-space lap and ${LS.W.opts.spots} access key portals after halfway, on each board. A and B are the earlier sketches, 12 slots.</p>
       <div class="cmp"><table><thead><tr><th></th>${IDS.map(id => `<th>${LS[id].meta.key === 'W' ? 'Your wheel' : LS[id].meta.key + '. ' + LS[id].meta.name}</th>`).join('')}<th>What it tells you</th></tr></thead><tbody>${rows.map(r => r[0] === 'grp' ? `<tr class="grp"><th colspan="5">${r[1]}</th></tr>` : `<tr><th>${r[0]}</th>${IDS.map(id => `<td${id === state.layout ? ' class="hl"' : ''}>${r[1](id)}</td>`).join('')}<td class="why">${r[2]}</td></tr>`).join('')}</tbody></table></div>`;

@@ -23,10 +23,14 @@
 - Once you have finished your lap and have your access key, your own spoke becomes a wide road for every transport.
 
 ## Access key
-- Each player has one hidden access key in one of their portals after halfway. They search in order or gamble. No key, no Core.
+- Each player has one access key, hidden in one of their portals. Their portals open once they have completed half a rotation, whatever transport they use. Which portal holds the key is shuffled at random, with no fixed order: in the best case the first portal visited has it, in the worst case a player searches every portal.
+- No key, no Core.
 - A visit from the ring to a portal and back costs 2 spaces for a walker, 3 for a car, 4 for a bus. Leftover steps carry on.
+- Every portal visit also rewards the player with the top card of the power-card deck, whether or not it held their key.
 
-## Turn order and cards
+## Setup, turn order and cards
+- Each player starts with five cards dealt from a shuffled deck of power cards. The size of the deck is still being decided.
+- Changing transport costs nothing.
 - Roll first and look at the number. Decide whether to play a card and on whom. Then move. If you have moved, you cannot play a card that turn.
 - Turbo 10: add 10 to the roll. Portal visits and marsh still apply.
 - Reverse 10: move your roll. A chosen opponent retraces their own steps back over the 10 spaces they most recently travelled.
@@ -38,8 +42,11 @@
 - Marsh Attack: played on a player in the farmland. Only that sector turns to marsh. A car or bus skips a chance. A walker may skip a chance or roll and move along the footpath, joining the inner or outer ring by another spoke.
 - Flood Attack: the same, for a player between the inner ring and the Core.
 
+## Winning
+- The first player to complete a rotation, collect their access key and reach the Core wins.
+- With 4 or more players the game may continue until the first three players reach the Core. With 2 or 3 players the first player to reach the Core ends the game. The rulebook leaves the choice to the players: end at the first winner, or play on for the top 3.
+
 ## Still open
-- How many cards of each kind, and how a player draws them (card spaces on the board).
-- Whether a walker visits portals strictly in order, and what happens at an empty portal.
-- How a player swaps transport (token, cost).
-- Win condition: first into the Core, or points.
+- Deck size and how many of each card.
+- When a player may change transport.
+- Whether card, hazard and boost spaces stay on the board, and how many cards a player may play in a turn.

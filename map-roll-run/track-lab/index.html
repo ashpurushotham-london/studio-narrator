@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Map, Roll &amp; Run track designs</title>
-<meta name="claude:search" content="Interactive 2D board explorer for a tabletop racing and treasure game with lap rules. Three ring-road boards (Two rings, Pinwheel rings, Lake causeways) for 2 to 12 players: everyone runs one full lap, treasure spots appear after halfway, and the Core opens only after the lap. Pick a player and a treasure spot to see route lengths for a walker, a car and a bus, plus fairness, shortcut and search-cost comparisons with farms, lakes, footpaths, card, hazard and boost spaces.">
+<meta name="claude:search" content="Interactive 2D board explorer for a tabletop racing and treasure game with lap rules. Two ring-road boards (Two rings, Pinwheel rings) for 2 to 12 players: everyone runs one full lap, treasure spots appear after halfway, shortcuts are for walkers only, and a marsh belt that power cards can flood forces walkers to reroute, with a boardwalk ring as the way round. Pick a player, a treasure spot and flooded cells to see route lengths for a walker, a car and a bus.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
@@ -17,6 +17,7 @@
     <symbol id="i-car" viewBox="0 0 16 16"><path d="M1.6 10.6V8.4c0-.8.5-1.4 1.2-1.6l1.4-2.6c.3-.6.8-.9 1.5-.9h4.6c.7 0 1.2.3 1.5.9l1.4 2.6c.7.2 1.2.8 1.2 1.6v2.2z" fill="currentColor"/><circle cx="4.6" cy="11.4" r="1.7" fill="currentColor" stroke="#fff" stroke-width=".9"/><circle cx="11.4" cy="11.4" r="1.7" fill="currentColor" stroke="#fff" stroke-width=".9"/><path d="M5 5.2h6l.9 1.8H4.1z" fill="#fff"/></symbol>
     <symbol id="i-bus" viewBox="0 0 16 16"><rect x="1" y="2.6" width="14" height="9.2" rx="2" fill="currentColor"/><rect x="2.4" y="4" width="11.2" height="3.4" rx=".6" fill="#fff"/><circle cx="4.4" cy="12" r="1.6" fill="currentColor" stroke="#fff" stroke-width=".9"/><circle cx="11.6" cy="12" r="1.6" fill="currentColor" stroke="#fff" stroke-width=".9"/></symbol>
     <symbol id="i-narrow" viewBox="0 0 16 16"><path d="M1.5 3.5 7 8l-5.5 4.5zM14.5 3.5 9 8l5.5 4.5z" fill="currentColor"/></symbol>
+    <pattern id="marshp" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(10)"><rect width="12" height="12" fill="#7fa58a"/><path d="M2 12V6M1 12 0 7M3 12 4 7M8 8V2M7 8 6 3M9 8 10 3" stroke="#4f7a5c" stroke-width="1.2" fill="none" stroke-linecap="round"/></pattern>
     <pattern id="crop1" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="9" height="9" fill="#e4e9b0"/><rect width="9" height="3.6" fill="#d3dc90"/></pattern>
     <pattern id="crop2" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)"><rect width="9" height="9" fill="#cfe3b0"/><rect width="9" height="3.6" fill="#b8d596"/></pattern>
     <pattern id="crop3" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(64)"><rect width="9" height="9" fill="#ecdfa8"/><rect width="9" height="3.6" fill="#ddcb86"/></pattern>
@@ -26,14 +27,15 @@
 
 <header class="top">
   <div class="wrap">
-    <p class="kicker">Map, Roll &amp; Run · Transport Edition · track lab v2</p>
-    <h1>One lap round the farms, then in to the Core</h1>
-    <p class="lede">Your two-ring board, with the lap rules built into the model. Every player runs one full revolution of the outer road, treasure spots only show after halfway, and the spoke to the Core opens to cars and buses only once your lap is done. Three layouts share those rules so you can compare how they feel from two players to twelve.</p>
+    <p class="kicker">Map, Roll &amp; Run · Transport Edition · track lab v3</p>
+    <h1>Walkers cut through, cars stay on the ring</h1>
+    <p class="lede">Your two-ring board, updated. Shortcuts across the inner ring are for walkers only; cars and buses are faster but stay on the ring road, where other players can trouble them. Between the rings lies a marsh belt: dry by default, but a power card can flood part of it and push walkers onto another route. Click the belt on the board to flood cells.</p>
     <ol class="steps" aria-label="How a run works">
       <li><b>1 · Lap</b>One clockwise revolution of the outer ring, back to your own start.</li>
       <li><b>2 · Halfway</b>Past the halfway line, your treasure spots appear. One holds the treasure.</li>
-      <li><b>3 · Shortcuts</b>Cut the lap through the inner ring or across the lake. The ring limit applies.</li>
-      <li><b>4 · Core</b>Lap done: your footpath spoke turns into a wide road for every transport.</li>
+      <li><b>3 · Shortcuts</b>Walkers only. Cross the belt, ride the inner ring, skip at most a semicircle of the lap.</li>
+      <li><b>4 · Marsh</b>A card floods part of the belt. Mud is slow, so walkers reroute or take the boardwalk.</li>
+      <li><b>5 · Core</b>Lap done: your footpath spoke turns into a wide road for every transport.</li>
     </ol>
     <div class="controls">
       <div class="ctl">
@@ -56,13 +58,13 @@
         <small>Candidate spots each player sees after halfway.</small>
       </div>
       <div class="ctl">
-        <span class="lab" id="limitLab">Inner ring limit</span>
+        <span class="lab" id="limitLab">Walker shortcut limit</span>
         <div class="seg" role="group" aria-labelledby="limitLab" id="limitSeg">
           <button type="button" data-v="quarter" aria-pressed="false">Quarter</button>
           <button type="button" data-v="semi" aria-pressed="true">Semicircle</button>
           <button type="button" data-v="full" aria-pressed="false">No limit</button>
         </div>
-        <small>How much of the shortcut road one player may use.</small>
+        <small>The most outer ring one shortcut may skip.</small>
       </div>
     </div>
   </div>
@@ -92,6 +94,7 @@
 
     <aside class="inspector">
       <section class="card" id="planner"></section>
+      <section class="card" id="marsh"></section>
       <section class="card" id="concept"></section>
     </aside>
   </section>

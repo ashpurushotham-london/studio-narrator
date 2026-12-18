@@ -135,12 +135,12 @@
     h += '</g>';
     // route overlays
     h += routeSvg(L, m);
-    // treasure spots
+    // access key portals
     const cands = M.candidates(L, m, L.opts.spots);
     Object.values(L.nodes).filter(n => n.kind === 'tip').forEach(n => {
       const ci = cands.indexOf(n.id), on = state.spot > 0 && ci === state.spot - 1;
-      if (ci >= 0) h += `<g class="tipg" data-m="HCB"><circle class="tip cand" cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${on ? 17 : 14}"${on ? ' stroke="#e3a800" stroke-width="3.4"' : ''}/><text class="cand-l" x="${n.x.toFixed(1)}" y="${(n.y + 1).toFixed(1)}">${LETTER[ci]}</text><title>Treasure spot ${ci + 1} (${LETTER[ci]}) for player ${state.player + 1}</title></g>`;
-      else h += `<g class="tipg" data-m="HCB"><circle class="tip hid" cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="11"/><text class="q-l" x="${n.x.toFixed(1)}" y="${(n.y + 1).toFixed(1)}">?</text><title>Treasure spot, not on this player's list</title></g>`;
+      if (ci >= 0) h += `<g class="tipg" data-m="HCB"><circle class="tip cand" cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${on ? 17 : 14}"${on ? ' stroke="#e3a800" stroke-width="3.4"' : ''}/><text class="cand-l" x="${n.x.toFixed(1)}" y="${(n.y + 1).toFixed(1)}">${LETTER[ci]}</text><title>Access key portal ${ci + 1} (${LETTER[ci]}) for player ${state.player + 1}</title></g>`;
+      else h += `<g class="tipg" data-m="HCB"><circle class="tip hid" cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="11"/><text class="q-l" x="${n.x.toFixed(1)}" y="${(n.y + 1).toFixed(1)}">?</text><title>Access key portal, not on this player's list</title></g>`;
     });
     // core
     h += `<g class="core"><circle class="c2" cx="500" cy="500" r="${(L.coreR * 1.35).toFixed(1)}"/><circle class="c1" cx="500" cy="500" r="${L.coreR.toFixed(1)}"/><text x="500" y="501" style="font-size:${Math.max(9, Math.min(13, L.coreR * 0.24))}px">CORE</text></g>`;
@@ -191,7 +191,7 @@
     const road = (w, extra) => sw(`<path d="M3 8H41" stroke="#8d9aa4" stroke-width="${w + 3.4}" stroke-linecap="round"/><path d="M3 8H41" stroke="#fff" stroke-width="${w}" stroke-linecap="round"/>${extra || ''}`);
     const items = [
       [road(11, '<path d="M5 8H39" stroke="#d9a400" stroke-width="1.3" stroke-dasharray="5 4"/>'), 'Ring road, one way', 'H C B'],
-      [road(7), 'Treasure spur', 'H C B'],
+      [road(7), 'Portal spur', 'H C B'],
       [sw('<path d="M3 8H41" stroke="#e5f2dd" stroke-width="9" stroke-linecap="round"/><path d="M3 8H41" stroke="#2f8650" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="0.1 6.2"/>'), 'Walker footpath: connector, inner ring, arm', 'H'],
       [sw('<path d="M3 8H41" stroke="#efe3c6" stroke-width="9" stroke-linecap="round"/><path d="M3 8H41" stroke="#8a6537" stroke-width="5" stroke-dasharray="4 2.2"/>'), 'Boardwalk, dry over marsh', 'H'],
       [sw('<rect x="6" y="1" width="32" height="14" rx="4" fill="#7fa58a" stroke="#3f6a4e" stroke-width="1.6"/>'), 'Marsh (flooded cell)', ''],
@@ -199,7 +199,7 @@
       [sw('<path d="M12 1l2.6 5.2 5.7.8-4.1 4 1 5.6L12 14l-5.2 2.6 1-5.6-4.1-4 5.7-.8z" transform="translate(10 -1) scale(.9)" fill="#e3a800" stroke="#7a5b00"/>'), 'Power card', ''],
       [sw('<path d="M22 1.5L29 14H15Z" fill="#c8372d" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>'), 'Hazard', ''],
       [sw('<circle cx="22" cy="8" r="6.4" fill="#2f9e5a" stroke="#fff" stroke-width="1.4"/><path d="M20 4.8L24.4 8L20 11.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'), 'Boost', ''],
-      [sw('<circle cx="22" cy="8" r="7" fill="#7b3fbf" stroke="#fff" stroke-width="1.6"/><text x="22" y="11.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="sans-serif">A</text>'), 'Treasure spot', '']
+      [sw('<circle cx="22" cy="8" r="7" fill="#7b3fbf" stroke="#fff" stroke-width="1.6"/><text x="22" y="11.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="sans-serif">A</text>'), 'Access key portal', '']
     ];
     $('#legend').innerHTML = items.map(([s, t, w]) => `<span>${s}${t}${w ? ` <span class="who">${w}</span>` : ''}</span>`).join('');
   }
@@ -217,7 +217,7 @@
     $('#concept').innerHTML = `<h2>${mt.name}</h2><p class="tag">${mt.tagline}</p>
       <div class="facet"><h3>Layout</h3><p>${mt.layout}</p></div>
       <div class="facet"><h3>Shortcuts</h3><p>${mt.shortcuts}</p></div>
-      <div class="facet"><h3>Treasure</h3><p>${mt.treasure}</p></div>
+      <div class="facet"><h3>Access key</h3><p>${mt.treasure}</p></div>
       <div class="two"><div><div class="facet" style="margin:0"><h3>Strengths</h3></div><ul>${mt.strengths.map(s => `<li>${s}</li>`).join('')}</ul></div><div><div class="facet" style="margin:0"><h3>Watch for</h3></div><ul>${mt.risks.map(s => `<li>${s}</li>`).join('')}</ul></div></div>`;
   }
 
@@ -245,9 +245,9 @@
     $('#planner').className = 'card planner';
     $('#planner').innerHTML = `<h2 style="font-size:20px;margin-bottom:12px">Route planner</h2>
       <h3>Player</h3><div class="row">${players}</div>
-      <h3>Treasure is at spot</h3><div class="row">${spotBtns}</div>
+      <h3>Access key is at spot</h3><div class="row">${spotBtns}</div>
       <table class="res"><thead><tr><th>Transport</th><th>Spaces</th><th>Turns</th><th>Extra</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="note">Gate to Core, including one full lap and ${spot ? 'visits to spots ' + Array.from({ length: spot }, (_, j) => LETTER[j]).join(', ') + ' in order' : 'no treasure search'}. Cars and buses cannot use shortcuts, so their run is the plain lap (${A.plain.C}). The walker saves ${A.saving.H}${wet ? ', before marsh' : ''}. "Extra" is search${wet ? ' and marsh' : ''} on top of the dry direct run.</p>
+      <p class="note">Gate to Core, including one full lap and ${spot ? 'visits to portals ' + Array.from({ length: spot }, (_, j) => LETTER[j]).join(', ') + ' in order' : 'no access key search'}. Each portal visit costs ${M.PORTAL_RT.H} spaces for a walker, ${M.PORTAL_RT.C} for a car, ${M.PORTAL_RT.B} for a bus. Cars and buses cannot use shortcuts, so their run is the plain lap (${A.plain.C}). The walker saves ${A.saving.H}${wet ? ', before marsh' : ''}. "Extra" is search${wet ? ' and marsh' : ''} on top of the dry direct run.</p>
       <p class="note">${state.lens === 'all' ? 'Lines: car solid, bus dashed, human dotted' + (wet ? ', grey dots: the walker\'s dry route' : '') + '.' : `Numbered discs mark where an average ${NAME[state.lens].toLowerCase()} turn ends (${f1(M.AVG_MOVE[state.lens])} spaces).`}</p>`;
   }
 
@@ -262,14 +262,14 @@
     const f = state.flood && isW;
     $('#marsh').className = 'card planner';
     $('#marsh').innerHTML = `<h2 style="font-size:20px;margin-bottom:4px">Marsh${isW ? ' and flood' : 'land'}</h2>
-      <p class="note" style="margin-top:0">${isW ? 'A Marsh Attack turns a stretch of the farmland footpath ring into marshland. Walking it then costs a skipped chance, so walkers take a spoke or the outer ring instead. A Flood Attack does the same to the last road between the inner ring and the Core.' : 'Dry by default. A power card floods a 30° cell of the belt: each marsh space costs four moves. Walkers must cross the belt to use a shortcut, so they reroute. Cars and buses never enter it.'}</p>
+      <p class="note" style="margin-top:0">${isW ? 'A Marsh Attack is played on a player standing in the farmland, and only that sector turns to marsh. A car or bus must skip a chance. A walker may skip a chance or roll and use the footpath. A Flood Attack does the same between the inner ring and the Core. Here a flooded sector costs a walker +4 spaces, about one skipped chance.' : 'Dry by default. A power card floods a 30° cell of the belt: each marsh space costs four moves. Walkers must cross the belt to use a shortcut, so they reroute. Cars and buses never enter it.'}</p>
       <div class="btnrow"><button type="button" class="btn" data-act="flood1">Marsh the walker's route</button><button type="button" class="btn" data-act="flood3">Marsh 3 cells</button><button type="button" class="btn" data-act="clear">Clear</button>${isW ? `<button type="button" class="btn${f ? ' on' : ''}" data-act="floodatk">Flood attack on my approach</button>` : ''}</div>
       ${isA ? `<div class="btnrow" role="group" aria-label="Boardwalk"><button type="button" class="btn${state.boardwalk ? ' on' : ''}" data-act="bwon">Boardwalk on</button><button type="button" class="btn${!state.boardwalk ? ' on' : ''}" data-act="bwoff">Boardwalk off</button></div>` : ''}
       <div class="mgrid"><div class="stat"><b>${now.n}</b>walker spaces now${state.marsh.length || f ? ` (${d ? '+' + d : 'no change'} vs dry)` : ''}</div><div class="stat"><b>${state.marsh.length}</b>cells marsh${state.marsh.length ? ': ' + state.marsh.slice().sort((a, b) => a - b).map(c => c + 1).join(', ') : '. Click the farmland to flood.'}</div></div>
       <h3 style="font:600 13px var(--body);margin:8px 0 4px">Extra spaces when a card lands</h3>
       <table class="res"><thead><tr><th></th><th>${isA ? 'With boardwalk' : 'This board'}</th>${isA ? '<th>Without</th>' : ''}</tr></thead><tbody>${tr}</tbody></table>
       ${isW ? `<p class="note">Flood attack on the final approach: +${L.analysis.flood.H} spaces for anyone, about one skipped chance. A walker needs ${f1(L.analysis.flood.H / M.AVG_MOVE.H)} of their turns to absorb it, a car ${f1(L.analysis.flood.C / M.AVG_MOVE.C)}.</p>` : ''}
-      <p class="note">${isA ? 'Boardwalk is a dry raised footpath ring through the middle of the belt. It matters most when the walker is already inside the belt and the cell floods: they step sideways instead of wading.' : isW ? 'The walker mostly rides the spokes and inner ring, so marsh on the farmland ring rarely costs them unless they are on it. That is a choice to make: should the ring be a better route?' : 'The pinwheel has no boardwalk, so a flooded arm can only be waded or avoided.'}</p>`;
+      <p class="note">${isA ? 'Boardwalk is a dry raised footpath ring through the middle of the belt. It matters most when the walker is already inside the belt and the cell floods: they step sideways instead of wading.' : isW ? 'The walker mostly rides the spokes and inner ring. The attack is played on someone already in the farmland, so the cost lands on whoever is in that sector.' : 'The pinwheel has no boardwalk, so a flooded arm can only be waded or avoided.'}</p>`;
   }
 
   function numbersHtml(L) {
@@ -281,16 +281,16 @@
     const head = '<th></th><th>Direct</th>' + Array.from({ length: n }, (_, j) => `<th>${LETTER[j]}</th>`).join('');
     const body = M.MODES.map(x => `<tr><th class="tr-${x}">${NAME[x]}</th><td>${A.direct[x]}</td>${A.spot[x].map(v => `<td>${v}</td>`).join('')}</tr>`).join('');
     $('#numbers').innerHTML = `<h2>What the numbers say about ${L.meta.name}</h2>
-      <p class="sub">Measured on the graph: a ${cn.lap}-space outer lap, ${state.N} player${state.N === 1 ? '' : 's'}, ${n} treasure spots, ${state.limit === 'full' ? 'no limit on the walker shortcut' : state.limit === 'semi' ? 'shortcuts skipping at most a semicircle' : 'shortcuts skipping at most a quarter'}. Dry board.</p>
+      <p class="sub">Measured on the graph: a ${cn.lap}-space outer lap, ${state.N} player${state.N === 1 ? '' : 's'}, ${n} access key portals, ${state.limit === 'full' ? 'no limit on the walker shortcut' : state.limit === 'semi' ? 'shortcuts skipping at most a semicircle' : 'shortcuts skipping at most a quarter'}. Dry board.</p>
       <div class="tiles">
         <div class="tile"><div class="lab">Outer lap, same for all</div><div class="big">${cn.lap} <small>spaces</small></div><p>Start fairness: ${A.spread === 0 ? 'every checked gate has an identical route' : 'gates differ by up to ' + A.spread + ' spaces'}. About ${f1(per)} lap spaces per player at ${state.N}.</p></div>
         <div class="tile"><div class="lab">Walker shortcut saving</div><div class="big">${A.saving.H} <small>spaces · ${pct(A.saving.H / A.plain.H)}</small></div><p>Walker run ${A.direct.H} against ${A.plain.H} on the plain lap. Cars and buses cannot use shortcuts.</p></div>
         <div class="tile"><div class="lab">Walker path vs car path</div><div class="big">${pct(A.ratio)}</div><div class="meter" aria-hidden="true"><i style="width:${Math.min(100, A.ratio * 50)}%"></i><b style="left:${par * 50}%"></b></div><p>Marker is parity at ${pct(par)}: the walker would need a path that short to match the car on turns.</p></div>
-        <div class="tile"><div class="lab">Treasure search, walker</div><div class="big">+${f1(A.extra.H)} <small>spaces</small></div><p>About +${f1(A.extra.H / M.AVG_MOVE.H)} turns on average. First spot +${A.spot.H[0] - A.direct.H}, last spot +${A.spot.H[n - 1] - A.direct.H}.</p></div>
+        <div class="tile"><div class="lab">Access key search, walker</div><div class="big">+${f1(A.extra.H)} <small>spaces</small></div><p>About +${f1(A.extra.H / M.AVG_MOVE.H)} turns on average. First spot +${A.spot.H[0] - A.direct.H}, last spot +${A.spot.H[n - 1] - A.direct.H}.</p></div>
       </div>
       <div class="pair">
-        <div class="panel"><h3>Estimated turns to finish</h3><div class="bars">${M.MODES.map(bar).join('')}</div><div class="legend-key"><span><i style="background:var(--ink)"></i>direct to the Core</span><span><i style="background:var(--ink);opacity:.35"></i>including the average treasure search</span></div></div>
-        <div class="panel"><h3>Spaces if the treasure is at spot…</h3><table class="matrix"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table><p class="note">The first spot is the quickest finish, the last the slowest. Direct is a run with no search.</p></div>
+        <div class="panel"><h3>Estimated turns to finish</h3><div class="bars">${M.MODES.map(bar).join('')}</div><div class="legend-key"><span><i style="background:var(--ink)"></i>direct to the Core</span><span><i style="background:var(--ink);opacity:.35"></i>including the average access key search</span></div></div>
+        <div class="panel"><h3>Spaces if the access key is at spot…</h3><table class="matrix"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table><p class="note">The first spot is the quickest finish, the last the slowest. Direct is a run with no search.</p></div>
       </div>`;
   }
 
@@ -303,7 +303,7 @@
       ['Start fairness', id => A(id).spread === 0 ? 'identical' : A(id).spread + ' spaces apart', 'Gap between gate 1 and gate 2 walker routes. Zero means every player starts equal.'],
       ['Lap spaces per player', id => `${f1(A(id).counts.lap / state.N)} at ${state.N} players`, 'Ring room each player gets.'],
       ['grp', 'Walker shortcuts (unlock after halfway)'],
-      ['Best run, H / C / B', id => [A(id).direct.H, A(id).direct.C, A(id).direct.B].join(' / '), 'Gate to Core with no treasure search, in spaces. Only the walker gets a shortcut.'],
+      ['Best run, H / C / B', id => [A(id).direct.H, A(id).direct.C, A(id).direct.B].join(' / '), 'Gate to Core with no access key search, in spaces. Only the walker gets a shortcut.'],
       ['Walker saving', id => `${A(id).saving.H} spaces · ${pct(A(id).saving.H / A(id).plain.H)}`, 'Against the same walker on the plain lap.'],
       ['Walker path vs car', id => pct(A(id).ratio), `Walkers break even on turns at ${pct(M.AVG_MOVE.H / M.AVG_MOVE.C)} because they roll one die against the car's two.`],
       ['Turns, direct (H / C / B)', id => [A(id).turns.H, A(id).turns.C, A(id).turns.B].map(f1).join(' / '), 'Average path divided by average roll (3.5 / 7 / 4.5).'],
@@ -312,7 +312,7 @@
       ['Marsh, 3 cells', id => mm(id, 'marsh', 3), 'Same with three neighbouring cells.'],
       ['Marsh while walker is on it, 1 cell', id => mm(id, 'marshMid', 1), 'Walker already on the footpath ring or inside the belt.'],
       ['Flood attack, final approach', id => A(id).flood ? '+' + A(id).flood.H + ' spaces' : 'not applicable', 'About one skipped chance on the last road to the Core.'],
-      ['grp', 'Treasure'],
+      ['grp', 'Access key'],
       ['Search cost, walker', id => `+${f1(A(id).extra.H)} sp / +${f1(A(id).extra.H / M.AVG_MOVE.H)} turns`, 'Expected extra travel before the Core, spots searched in order.'],
       ['Turns with search (H / C / B)', id => [A(id).turnsSearch.H, A(id).turnsSearch.C, A(id).turnsSearch.B].map(f1).join(' / '), 'The length of a game from first roll to finish.'],
       ['grp', 'Board'],
@@ -320,21 +320,39 @@
       ['Walker-only footpaths', id => String(A(id).counts.ped), 'Edges only a walker may use.'],
       ['Card · hazard · boost', id => `${A(id).counts.card} · ${A(id).counts.hazard} · ${A(id).counts.boost}`, 'Power spaces on the whole board, including the walker footpaths.']
     ];
-    $('#compare').innerHTML = `<h2>Side by side</h2><p class="sub">${state.N} players: a ${LS.W.analysis.counts.lap}-space lap and ${LS.W.opts.spots} treasure spots after halfway, on each board. A and B are the earlier sketches, 12 slots.</p>
+    $('#compare').innerHTML = `<h2>Side by side</h2><p class="sub">${state.N} players: a ${LS.W.analysis.counts.lap}-space lap and ${LS.W.opts.spots} access key portals after halfway, on each board. A and B are the earlier sketches, 12 slots.</p>
       <div class="cmp"><table><thead><tr><th></th>${IDS.map(id => `<th>${LS[id].meta.key === 'W' ? 'Your wheel' : LS[id].meta.key + '. ' + LS[id].meta.name}</th>`).join('')}<th>What it tells you</th></tr></thead><tbody>${rows.map(r => r[0] === 'grp' ? `<tr class="grp"><th colspan="5">${r[1]}</th></tr>` : `<tr><th>${r[0]}</th>${IDS.map(id => `<td${id === state.layout ? ' class="hl"' : ''}>${r[1](id)}</td>`).join('')}<td class="why">${r[2]}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   function nextHtml() {
-    const W = LS.W.analysis, par = M.AVG_MOVE.H / M.AVG_MOVE.C;
+    const W = LS.W.analysis, par = M.AVG_MOVE.H / M.AVG_MOVE.C, AM = M.AVG_MOVE, T = M.PORTAL_RT;
     $('#next').className = 'block next';
     $('#next').innerHTML = `<h2>What this suggests</h2><p class="sub">Findings from your rules, and the decisions they leave open.</p>
       <ol>
-        <li><b>One die against two is a 50% speed gap</b>A walker averages 3.5 spaces a turn and a car 7. Even the best shortcut I can draw on this wheel leaves the walker at ${pct(W.ratio)} of the car's path, and they would need ${pct(par)}. On your drawing the walker takes about ${f1(W.turns.H)} turns against ${f1(W.turns.C)} for the car, and the bus ${f1(W.turns.B)}.</li>
-        <li><b>The bus is nearly as slow as the walker</b>Picking one of two dice averages ${f1(M.AVG_MOVE.B)} spaces, so the bus pays heavily for being hard to damage. Its value must come from blocking, attacks and resilience, since it is not faster than a walker with a shortcut.</li>
-        <li><b>Spokes are weak shortcuts</b>With only eight crossings the walker saves ${W.saving.H} spaces (about ${f1(W.saving.H / M.AVG_MOVE.H)} turns). Shorter spokes or fewer spaces on the inner ring save more: the drawing's lengths are the main dial.</li>
-        <li><b>Treasure costs the walker about ${f1(W.extra.H / M.AVG_MOVE.H)} turns</b>Searching four spots in order adds +${f1(W.extra.H)} spaces on average, +${f1(W.extra.C)} for a car (${f1(W.extra.C / M.AVG_MOVE.C)} turns). Finding it at the first spot is the quick finish.</li>
-        <li><b>Marsh needs somewhere to bite</b>The farmland footpath ring is longer than the inner ring, so walkers rarely choose it. A marsh attack then costs nothing unless the ring is a better route. A flood attack on the final approach reliably costs +${W.flood.H} spaces, one skipped chance.</li>
+        <li><b>The speed gap is by design, so the tools matter</b>A walker needs about ${f1(W.turns.H)} turns against ${f1(W.turns.C)} for a car and ${f1(W.turns.B)} for a bus, before any search. Walker path is ${pct(W.ratio)} of the car's. Turbo 10 is worth ${f1(10 / AM.H)} walker turns, and a transport swap changes the dice. The one thing not modelled yet is ring traffic, which is the walker's real advantage: ${f1(W.counts.lap / state.N)} ring spaces per player at ${state.N} players.</li>
+        <li><b>The bus is the slow, sturdy one</b>It takes the higher die, about ${f1(AM.B)} a turn. Its portal visit costs ${T.B} spaces against ${T.C} for a car and ${T.H} for a walker, so it pays the most for the access key. Precision needs a swap to walker.</li>
+        <li><b>Spokes are weak shortcuts</b>With eight crossings the walker saves ${W.saving.H} spaces, about ${f1(W.saving.H / AM.H)} turns. Spokes of other players are open for escape or strategy after halfway, but not for reaching the Core.</li>
+        <li><b>The access key costs a walker ${f1(W.extra.H / AM.H)} turns on average</b>Searching four portals in order adds +${f1(W.extra.H)} spaces for a walker, +${f1(W.extra.C)} for a car and +${f1(W.extra.B)} for a bus (${f1(W.extra.B / AM.B)} bus turns).</li>
+        <li><b>Marsh and flood are a one-turn tax, not a wall</b>They hit one player in one sector and cost about a skipped chance (${f1(AM.H)} walker spaces, ${f1(AM.C)} car, ${f1(AM.B)} bus). The walker's footpath option is the only real choice. Say what the footpath costs and I can model it.</li>
       </ol>`;
+  }
+
+  function cardsHtml() {
+    const A = M.AVG_MOVE, T = M.PORTAL_RT, t10 = x => f1(10 / A[x]);
+    const rows = [
+      ['Turbo 10', 'Add 10 to the roll you just made, then move.', `Worth ${t10('H')} walker turns, ${t10('B')} bus turns or ${t10('C')} car turns. Biggest swing for a walker.`],
+      ['Reverse 10', 'Move your roll as normal. A chosen opponent moves back 10 spaces.', `Costs the victim the same ${t10('H')} / ${t10('B')} / ${t10('C')} turns. The escape from a bus about to hit you.`],
+      ['Shield 2', 'For your next 2 chances, a car or bus cannot hit you. Works for any transport.', 'Defensive: it protects the lead, it does not move you.'],
+      ['Rain Pain', 'Halves a player\'s speed.', 'Duration still to decide: one turn, or until it is cleared.'],
+      ['Position Swap', 'Swap places with an opponent.', 'Hurts most just before an access key portal. Walkers can dodge by leaving the ring on a spoke.'],
+      ['Traffic Miss 1 / 2', 'Victim skips one or two chances.', `A skipped chance costs ${f1(A.H)} spaces (walker), ${f1(A.B)} (bus), ${f1(A.C)} (car) on average.`],
+      ['Marsh Attack', 'Played on a player standing in the farmland. Only that sector turns to marsh. A car or bus must skip a chance. A walker may skip a chance or roll and use the footpath.', 'About one skipped chance. Spokes in other sectors are not affected.'],
+      ['Flood Attack', 'Same, for a player between the inner ring and the Core. Only that sector floods.', 'Same cost: one skipped chance, or the footpath for a walker.']
+    ].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td><td class="why">${r[2]}</td></tr>`).join('');
+    $('#cards').innerHTML = `<h2>Power cards and turn order</h2>
+      <p class="sub">Roll first and look at the number. Then decide whether to play a card and on whom. Only then move. Once you have moved, you cannot play a card that turn.</p>
+      <div class="cmp"><table><thead><tr><th>Card</th><th>Rule</th><th>What it is worth</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="note" style="margin-top:12px"><b>Access key portal:</b> going from the ring to a portal and back uses ${T.H} spaces for a walker, ${T.C} for a car and ${T.B} for a bus. A car on the ring in front of a portal that rolls 6 spends 3 on the visit and moves the other 3. Bus precision comes from swapping to walker.</p>`;
   }
 
   /* ---------- wiring ---------- */
@@ -353,7 +371,7 @@
   }
   function renderAll() {
     const L = LS[state.layout];
-    renderBoardOnly(); conceptHtml(L); plannerHtml(L); marshHtml(L); numbersHtml(L); compareHtml(); nextHtml(); syncControls();
+    renderBoardOnly(); conceptHtml(L); plannerHtml(L); marshHtml(L); numbersHtml(L); compareHtml(); cardsHtml(); nextHtml(); syncControls();
     save();
   }
   function rebuild() {

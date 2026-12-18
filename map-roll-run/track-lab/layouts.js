@@ -4,8 +4,8 @@
  * Rules modelled here:
  *  - Every player runs ONE full revolution of the outer ring (clockwise, one way) and must finish it
  *    back on their own start node. The ring is the same length for everyone.
- *  - Treasure spots appear only after the player passes the halfway line (180 degrees round from their start).
- *    One of the player's candidate spots holds the treasure. Searching in order, finding it early is cheaper.
+ *  - Access key portals appear only after the player passes the halfway line (180 degrees round from their start).
+ *    One of the player's candidate spots holds the access key. Searching in order, finding it early is cheaper.
  *  - Only after the lap is complete does the player's own spoke open to every transport and lead to the Core.
  *    Before that the spoke is a footpath (humans only), and other players' spokes always are.
  *  - Shortcuts: inner-ring semicircle via connectors (A), spiral arms (B), lake causeways and footbridges (C).
@@ -19,6 +19,8 @@
   const MODES = ['H', 'C', 'B'];
   const ALLOW = { main: 'HCB', twolane: 'HCB', narrow: 'HCB', express: 'CB', ped: 'H' };
   // Average movement per turn: human 2d6 summed, car 3d6 summed, bus best two of 3d6.
+  // Access-key portal: spaces used for the round trip ring -> portal -> ring, by transport
+  const PORTAL_RT = { H: 2, C: 3, B: 4 };
   const AVG_MOVE = { H: 3.5, C: 7, B: 161 / 36 };
 
   const rad = d => d * Math.PI / 180;
@@ -97,7 +99,7 @@
       key: 'A', name: 'Two rings', tagline: 'Ring road for everyone, an inner footpath ring for walkers, and a marsh belt between.',
       layout: 'Up to twelve start gates on the corners and sides of a square board. Everyone runs one clockwise lap of the outer ring road. Inside it sit farmland, a marsh belt, an inner footpath ring, a lake and the Core. Each start has its own spoke to the Core: a footpath until its owner finishes the lap, then a wide road for every transport.',
       shortcuts: 'Shortcuts are for walkers only. Twelve footpath connectors cross the belt, and a walker can step onto the inner ring, ride up to a semicircle, and step back out. Cars and buses stay on the faster ring road. A boardwalk ring sits above the marsh as a second, slower way through.',
-      treasure: 'Spots hang off the outside of the ring. Once you pass the halfway line your candidate spots appear, and finding the treasure at the first one is the quick finish.',
+      treasure: 'Spots hang off the outside of the ring. Once you pass the halfway line your candidate spots appear, and finding the access key at the first one is the quick finish.',
       strengths: ['Your sketch, with a real reason for walkers to cut through', 'Marsh cards give other players a way to disturb walkers', 'The boardwalk gives a flooded walker somewhere to go'],
       risks: ['With twelve connectors a one-cell flood rarely hurts much, so card strength matters', 'Shortcuts alone do not close the speed gap between walker and car']
     },
@@ -140,7 +142,7 @@
     } else {
       for (let i = 0; i < 24; i++) b.edge('I' + i, 'I' + (i + 1) % 24, 'ped', arc(Ri, 15 * i, 15 * i + 15), { oneway: true, ring: 'i', units: 1, nFix: 1, sc: true, arrow: i % 4 === 2 });
     }
-    // treasure spurs, outside the ring
+    // access key spurs, outside the ring
     for (let k = 0; k < 12; k++) {
       b.node('T' + k, polar(Ro + 54, 30 * k), 'tip', { ang: 30 * k, k });
       b.edge('O' + 2 * k, 'T' + k, 'main', null, { kind: 'spur' });
@@ -179,12 +181,12 @@
     return { b, decor: dec, coreR: Rc, belt: { r0: BELT.r0, r1: BELT.r1, n: 12, off: -15 }, ringR: { Ro, Ri, Rm }, spacing: SP, meta: META[v], variant: v, boardwalk: bw, innerUnits: 24 };
   }
 
-  /* ---------- the wheel, as drawn: S spokes, S treasure spots, one inner ring, a footpath ring in the farmland ---------- */
+  /* ---------- the wheel, as drawn: S spokes, S access key portals, one inner ring, a footpath ring in the farmland ---------- */
   META.W = {
     key: 'W', name: 'Your wheel', tagline: 'Eight spokes, one outer lap of 48 spaces, a farmland footpath ring and an inner ring.',
-    layout: 'The board as you drew it. Up to eight players start at the ends of eight spokes, and the outer ring road is 48 spaces. With nine to twelve players it grows to twelve spokes and 72 spaces. Inside it sit farmland with a footpath ring, the inner ring road, a lake, and the Core. Treasure spots hang outside the ring between the spokes.',
-    shortcuts: 'After halfway a walker may leave the outer ring by any spoke, ride the inner ring or the farmland footpath, and leave by another spoke. Cars and buses cannot. Your own spoke opens to every transport once you have finished the lap and found your treasure.',
-    treasure: 'Each player has one hidden treasure, in one of the spots they pass after halfway. They search them in order or gamble, and cannot enter the Core without it.',
+    layout: 'The board as you drew it. Up to eight players start at the ends of eight spokes, and the outer ring road is 48 spaces. With nine to twelve players it grows to twelve spokes and 72 spaces. Inside it sit farmland with a footpath ring, the inner ring road, a lake, and the Core. Access key portals hang outside the ring between the spokes.',
+    shortcuts: 'After halfway a walker may leave the outer ring by any spoke, ride the inner ring or the farmland footpath, and leave by another spoke. Cars and buses cannot. Walkers may use the spokes of other players to escape a hit or cut across, but never to reach the Core: only your own spoke goes in, and it opens to every transport once you have finished the lap and found your access key.',
+    treasure: 'Each player has one hidden access key, in one of the portals they pass after halfway. They search them in order or gamble, and cannot enter the Core without it. A visit from the ring to a portal and back uses 2 spaces for a walker, 3 for a car and 4 for a bus.',
     strengths: ['Every player is identical by symmetry, so no gate is luckier', 'Eight spokes double as shortcuts and the road to the Core', 'Marsh and flood attacks have clear places to land'],
     risks: ['A walker rolls one die, so even a good shortcut leaves them far slower than a car', 'Spokes are the only crossings, so a walker has few alternatives to a blocked spoke']
   };
@@ -305,7 +307,7 @@
     const sAng = L.nodes['G' + m].ang;
     const pAng = n => { const a = L.nodes[L.nodeList[n]].ang; return a == null ? null : mod(a - sAng, 360); };
     const candIdx = {}; cands.forEach((id, j) => { candIdx[L.nIdx[id]] = j; });
-    const mset = new Set(o.marsh || []), fset = new Set(o.flood || []), cost = L.edges.map(e => e.n + (e.mud && mset.size ? 3 * e.mud.filter(c => c >= 0 && mset.has(c)).length : 0) + (e.wetCell != null && mset.has(e.wetCell) ? 4 : 0) + (e.floodOwner != null && fset.has(e.floodOwner) ? 4 : 0));
+    const mset = new Set(o.marsh || []), fset = new Set(o.flood || []), cost = L.edges.map(e => e.kind === 'spur' ? PORTAL_RT[mode] / 2 : e.n + (e.mud && mset.size ? 3 * e.mud.filter(c => c >= 0 && mset.has(c)).length : 0) + (e.wetCell != null && mset.has(e.wetCell) ? 4 : 0) + (e.floodOwner != null && fset.has(e.floodOwner) ? 4 : 0));
     const fromIdx = o.from ? L.nIdx[o.from] : gateIdx, fh = o.from && pAng(fromIdx) != null && pAng(fromIdx) >= 180 ? 1 : 0;
     const heap = new Heap(), s0 = enc(fromIdx, fh, 0, 0, 0);
     dist[s0] = 0; heap.push(0, s0);
@@ -333,7 +335,7 @@
     }
     return { dist, prev, pedge, enc, dims: { N, W, Q, coreIdx }, cands, m };
   }
-  // cheapest finish needing at least `need` spots found in order (0 = no treasure needed)
+  // cheapest finish needing at least `need` spots found in order (0 = no access key needed)
   function finish(L, res, need) {
     const { enc, dims } = res; let best = Infinity, bs = -1;
     for (let inn = 0; inn < dims.W; inn++) for (let c = need; c < dims.Q; c++) for (let h = 0; h < 2; h++) {
@@ -362,7 +364,7 @@
     steps.forEach(s => { const sp = s.e.a === s.from ? s.e.spaces : s.e.spaces.slice().reverse(); out.push.apply(out, sp); const n = L.nodes[s.to]; out.push({ x: n.x, y: n.y }); });
     return out;
   }
-  // route for a player at gate m with the treasure at spot `spot` (1-based) or no treasure (0)
+  // route for a player at gate m with the access key at spot `spot` (1-based) or no access key (0)
   function route(L, mode, m, spot, marsh, flood) {
     const res = solve(L, mode, m, { marsh, flood });
     const f = finish(L, res, spot || 0);
@@ -459,6 +461,6 @@
     return L;
   }
 
-  const API = { build, route, solve, finish, stepsOf, stepPts, stepSpaces, candidates, activeGates, MODES, AVG_MOVE, LAPK, polar, CX, CY };
+  const API = { PORTAL_RT, build, route, solve, finish, stepsOf, stepPts, stepSpaces, candidates, activeGates, MODES, AVG_MOVE, LAPK, polar, CX, CY };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.MRR = API;
 })(typeof window !== 'undefined' ? window : globalThis);

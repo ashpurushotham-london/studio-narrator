@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Map, Roll &amp; Run track designs</title>
-<meta name="claude:search" content="Interactive 2D board explorer for a tabletop racing and treasure game with lap rules. Two ring-road boards (Two rings, Pinwheel rings) for 2 to 12 players: everyone runs one full lap, treasure spots appear after halfway, shortcuts are for walkers only, and a marsh belt that power cards can flood forces walkers to reroute, with a boardwalk ring as the way round. Pick a player, a treasure spot and flooded cells to see route lengths for a walker, a car and a bus.">
+<meta name="claude:search" content="Interactive 2D board explorer for a tabletop racing and access key game with lap rules. Two ring-road boards (Two rings, Pinwheel rings) for 2 to 12 players: everyone runs one full lap, access key portals appear after halfway, shortcuts are for walkers only, and a marsh belt that power cards can flood forces walkers to reroute, with a boardwalk ring as the way round. Pick a player, a access key portal and flooded cells to see route lengths for a walker, a car and a bus.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
@@ -28,14 +28,14 @@
 <header class="top">
   <div class="wrap">
     <p class="kicker">Map, Roll &amp; Run · Transport Edition · track lab v4</p>
-    <h1>Your wheel: one lap, hidden treasure, then the Core</h1>
-    <p class="lede">Your drawing, modelled. A walker rolls one die, a car adds two, and a bus picks one of two. Everyone runs one lap, finds their own hidden treasure in a spot after halfway, then takes their spoke to the Core. After halfway, walkers may use the spokes, the inner ring and the farmland footpath as shortcuts. Marsh and flood attacks hit those roads. Click the farmland to flood it.</p>
+    <h1>Your wheel: one lap, an access key, then the Core</h1>
+    <p class="lede">Your drawing, modelled. A walker rolls one die, a car adds two, and a bus picks one of two. Everyone runs one lap, finds their own hidden access key in a spot after halfway, then takes their spoke to the Core. After halfway, walkers may use any spoke, the inner ring and the farmland footpath, but only their own spoke leads into the Core. Marsh and flood attacks hit one player in one sector. Click the farmland to flood it.</p>
     <ol class="steps" aria-label="How a run works">
       <li><b>1 · Lap</b>One clockwise lap of the outer ring: 48 spaces for up to eight players.</li>
-      <li><b>2 · Halfway</b>Treasure spots appear. Walkers may now use spokes, the inner ring and the farmland footpath.</li>
-      <li><b>3 · Treasure</b>Yours is hidden in one spot. Search in order or gamble. No treasure, no Core.</li>
-      <li><b>4 · Attacks</b>Marsh floods the farmland footpath. Flood attack hits the last road to the Core.</li>
-      <li><b>5 · Core</b>Lap done and treasure found: your spoke is a wide road for every transport.</li>
+      <li><b>2 · Halfway</b>Access key portals appear. Walkers may now use spokes, the inner ring and the farmland footpath. Any spoke, but only your own enters the Core.</li>
+      <li><b>3 · Access key</b>Yours is hidden in one portal. A visit costs 2 / 3 / 4 spaces (walker / car / bus). Search in order or gamble. No access key, no Core.</li>
+      <li><b>4 · Attacks</b>Marsh and flood hit one player in one sector: skip a chance, or a walker may take the footpath.</li>
+      <li><b>5 · Core</b>Lap done and access key found: your spoke is a wide road for every transport.</li>
     </ol>
     <div class="controls">
       <div class="ctl">
@@ -87,6 +87,7 @@
 
   <section class="block" id="numbers"></section>
   <section class="block" id="compare"></section>
+  <section class="block" id="cards"></section>
   <section class="block" id="next"></section>
   <footer class="foot">Dice model: human rolls one die (3.5 a turn), car adds two dice (7), bus rolls two and chooses one (about 4.5 if it takes the higher). Turn counts divide path length by that average and ignore stalls, cards and exact landings. Route lengths are exact shortest paths under the lap rules, measured in spaces.</footer>
 </main>

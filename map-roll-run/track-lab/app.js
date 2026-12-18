@@ -1,7 +1,7 @@
 /* Track lab v2 UI: renders the three ring boards from layouts.js (window.MRR) and reads their analysis. */
 (function () {
   'use strict';
-  const M = window.MRR;
+  const M = window.MRR, root = window;
   const IDS = ['W', 'A', 'B'];
   const CAPF = { quarter: 0.25, semi: 0.5, full: 1 };
   const NAME = { H: 'Human', C: 'Car', B: 'Bus' };
@@ -13,7 +13,7 @@
   const pct = v => Math.round(v * 100) + '%';
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-  const state = { layout: 'W', player: 0, spot: 0, lens: 'all', N: 8, limit: 'semi', marsh: [], flood: false, boardwalk: true, layers: { spaces: true, half: true, power: true } };
+  const state = { layout: 'W', player: 0, spot: 0, lens: 'all', N: 8, limit: 'semi', mix: 'mixed', wshort: true, marsh: [], flood: false, boardwalk: true, layers: { spaces: true, half: true, power: true } };
   let LS = {};
   const actFor = L => M.activeGates(state.N, L.variant === 'W' ? L.S : undefined);
 
@@ -262,7 +262,7 @@
     const f = state.flood && isW;
     $('#marsh').className = 'card planner';
     $('#marsh').innerHTML = `<h2 style="font-size:20px;margin-bottom:4px">Marsh${isW ? ' and flood' : 'land'}</h2>
-      <p class="note" style="margin-top:0">${isW ? 'A Marsh Attack is played on a player standing in the farmland, and only that sector turns to marsh. A car or bus must skip a chance. A walker may skip a chance or roll and use the footpath. A Flood Attack does the same between the inner ring and the Core. Here a flooded sector costs a walker +4 spaces, about one skipped chance.' : 'Dry by default. A power card floods a 30° cell of the belt: each marsh space costs four moves. Walkers must cross the belt to use a shortcut, so they reroute. Cars and buses never enter it.'}</p>
+      <p class="note" style="margin-top:0">${isW ? 'A Marsh Attack is played on a player standing in the farmland, and only that sector turns to marsh. A car or bus must skip a chance. A walker may skip a chance or roll and use the footpath (4 spaces between spokes). A Flood Attack does the same between the inner ring and the Core. Here a flooded sector costs a walker +4 spaces, about one skipped chance.' : 'Dry by default. A power card floods a 30° cell of the belt: each marsh space costs four moves. Walkers must cross the belt to use a shortcut, so they reroute. Cars and buses never enter it.'}</p>
       <div class="btnrow"><button type="button" class="btn" data-act="flood1">Marsh the walker's route</button><button type="button" class="btn" data-act="flood3">Marsh 3 cells</button><button type="button" class="btn" data-act="clear">Clear</button>${isW ? `<button type="button" class="btn${f ? ' on' : ''}" data-act="floodatk">Flood attack on my approach</button>` : ''}</div>
       ${isA ? `<div class="btnrow" role="group" aria-label="Boardwalk"><button type="button" class="btn${state.boardwalk ? ' on' : ''}" data-act="bwon">Boardwalk on</button><button type="button" class="btn${!state.boardwalk ? ' on' : ''}" data-act="bwoff">Boardwalk off</button></div>` : ''}
       <div class="mgrid"><div class="stat"><b>${now.n}</b>walker spaces now${state.marsh.length || f ? ` (${d ? '+' + d : 'no change'} vs dry)` : ''}</div><div class="stat"><b>${state.marsh.length}</b>cells marsh${state.marsh.length ? ': ' + state.marsh.slice().sort((a, b) => a - b).map(c => c + 1).join(', ') : '. Click the farmland to flood.'}</div></div>
@@ -329,7 +329,7 @@
     $('#next').className = 'block next';
     $('#next').innerHTML = `<h2>What this suggests</h2><p class="sub">Findings from your rules, and the decisions they leave open.</p>
       <ol>
-        <li><b>The speed gap is by design, so the tools matter</b>A walker needs about ${f1(W.turns.H)} turns against ${f1(W.turns.C)} for a car and ${f1(W.turns.B)} for a bus, before any search. Walker path is ${pct(W.ratio)} of the car's. Turbo 10 is worth ${f1(10 / AM.H)} walker turns, and a transport swap changes the dice. The one thing not modelled yet is ring traffic, which is the walker's real advantage: ${f1(W.counts.lap / state.N)} ring spaces per player at ${state.N} players.</li>
+        <li><b>The speed gap is by design, so the tools matter</b>A walker needs about ${f1(W.turns.H)} turns against ${f1(W.turns.C)} for a car and ${f1(W.turns.B)} for a bus, before any search. Walker path is ${pct(W.ratio)} of the car's. Turbo 10 is worth ${f1(10 / AM.H)} walker turns, and a transport swap changes the dice. Ring traffic (below) narrows it a little: at 8 players it adds about 2 turns to a walker's lap, so the shortcut's value is mostly avoiding hits after halfway, not saving distance.</li>
         <li><b>The bus is the slow, sturdy one</b>It takes the higher die, about ${f1(AM.B)} a turn. Its portal visit costs ${T.B} spaces against ${T.C} for a car and ${T.H} for a walker, so it pays the most for the access key. Precision needs a swap to walker.</li>
         <li><b>Spokes are weak shortcuts</b>With eight crossings the walker saves ${W.saving.H} spaces, about ${f1(W.saving.H / AM.H)} turns. Spokes of other players are open for escape or strategy after halfway, but not for reaching the Core.</li>
         <li><b>The access key costs a walker ${f1(W.extra.H / AM.H)} turns on average</b>Searching four portals in order adds +${f1(W.extra.H)} spaces for a walker, +${f1(W.extra.C)} for a car and +${f1(W.extra.B)} for a bus (${f1(W.extra.B / AM.B)} bus turns).</li>
@@ -342,8 +342,9 @@
     const rows = [
       ['Turbo 10', 'Add 10 to the roll you just made, then move.', `Worth ${t10('H')} walker turns, ${t10('B')} bus turns or ${t10('C')} car turns. Biggest swing for a walker.`],
       ['Reverse 10', 'Move your roll as normal. A chosen opponent moves back 10 spaces.', `Costs the victim the same ${t10('H')} / ${t10('B')} / ${t10('C')} turns. The escape from a bus about to hit you.`],
-      ['Shield 2', 'For your next 2 chances, a car or bus cannot hit you. Works for any transport.', 'Defensive: it protects the lead, it does not move you.'],
-      ['Rain Pain', 'Halves a player\'s speed.', 'Duration still to decide: one turn, or until it is cleared.'],
+      ['Shield 2', 'For your next 2 chances, a car or bus cannot hit you. Works for any transport. It does not stop power cards.', 'Defensive: it protects the lead, it does not move you.'],
+      ['Invincible', 'Blocks hits and power cards.', 'The strong version of Shield. Duration still to decide.'],
+      ['Rain Pain', 'For one turn, the victim moves half of what they roll.', 'Costs about half a turn: 1.8 walker, 2.2 bus or 3.5 car spaces.'],
       ['Position Swap', 'Swap places with an opponent.', 'Hurts most just before an access key portal. Walkers can dodge by leaving the ring on a spoke.'],
       ['Traffic Miss 1 / 2', 'Victim skips one or two chances.', `A skipped chance costs ${f1(A.H)} spaces (walker), ${f1(A.B)} (bus), ${f1(A.C)} (car) on average.`],
       ['Marsh Attack', 'Played on a player standing in the farmland. Only that sector turns to marsh. A car or bus must skip a chance. A walker may skip a chance or roll and use the footpath.', 'About one skipped chance. Spokes in other sectors are not affected.'],
@@ -353,6 +354,22 @@
       <p class="sub">Roll first and look at the number. Then decide whether to play a card and on whom. Only then move. Once you have moved, you cannot play a card that turn.</p>
       <div class="cmp"><table><thead><tr><th>Card</th><th>Rule</th><th>What it is worth</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="note" style="margin-top:12px"><b>Access key portal:</b> going from the ring to a portal and back uses ${T.H} spaces for a walker, ${T.C} for a car and ${T.B} for a bus. A car on the ring in front of a portal that rolls 6 spends 3 on the visit and moves the other 3. Bus precision comes from swapping to walker.</p>`;
+  }
+
+  function trafficHtml() {
+    const T = root.MRRT, S = state.N <= 8 ? 8 : 12, games = 300, sv = LS.W.analysis.saving.H;
+    const mixes = [['mixed', 'Mixed field'], ['C', 'All cars'], ['B', 'All buses'], ['H', 'All walkers']];
+    const o = T.sim(state.N, S, state.mix, state.wshort, games, sv);
+    const row = x => o[x] ? `<tr><th class="tr-${x}">${NAME[x]}</th><td class="num">${f1(o[x].base)}</td><td class="num">${f1(o[x].turns)}</td><td class="num">${o[x].turns - o[x].base >= 0.05 ? '<span class="delta">+' + f1(o[x].turns - o[x].base) + '</span>' : '0'}</td><td class="num">${f1(o[x].skips)}</td></tr>` : '';
+    const Ns = [2, 4, 6, 8, 10, 12];
+    const sweep = Ns.map(n => { const r = T.sim(n, n <= 8 ? 8 : 12, state.mix, state.wshort, games, sv); const c = x => r[x] ? `<td class="num">+${f1(r[x].turns - r[x].base)}</td>` : '<td class="num">·</td>'; return `<tr${n === state.N ? ' class="hl"' : ''}><th>${n} players <small>${n <= 8 ? 48 : 72} spaces</small></th>${c('H')}${c('C')}${c('B')}</tr>`; }).join('');
+    $('#traffic').innerHTML = `<h2>Ring traffic</h2>
+      <p class="sub">The outer ring holds one car or bus per space, plus any walkers. Moving into a car takes 2 hits to dislodge it, a bus takes 3, and each hit uses one step of the roll. Moving into a walker costs no step but the walker skips a chance. A dislodged vehicle drops back one space and skips a chance. Simulated here with ${games} lap races per case, random dice, no cards.</p>
+      <div class="btnrow" role="group" aria-label="Who is on the ring">${mixes.map(m => `<button type="button" class="btn${state.mix === m[0] ? ' on' : ''}" data-tmix="${m[0]}">${m[1]}</button>`).join('')}<button type="button" class="btn${state.wshort ? ' on' : ''}" data-tshort="1">Walkers take the shortcut</button></div>
+      <div class="pair">
+        <div class="panel"><h3>${state.N} players, one lap of ${S * 6} spaces</h3><table class="res"><thead><tr><th>Transport</th><th>Empty ring</th><th>With traffic</th><th>Extra</th><th>Skips</th></tr></thead><tbody>${['H', 'C', 'B'].map(row).join('')}</tbody></table><p class="note">Turns to complete the lap. Skips are chances lost to hits, per player per lap.</p></div>
+        <div class="panel"><h3>Extra turns by player count</h3><table class="res"><thead><tr><th></th><th>Walker</th><th>Car</th><th>Bus</th></tr></thead><tbody>${sweep}</tbody></table><p class="note">Ring space stays at 6 per player, yet delays grow with the player count because there are more encounters. Walkers lose the most because every car or bus that passes through them costs them a chance.</p></div>
+      </div>`;
   }
 
   /* ---------- wiring ---------- */
@@ -371,7 +388,7 @@
   }
   function renderAll() {
     const L = LS[state.layout];
-    renderBoardOnly(); conceptHtml(L); plannerHtml(L); marshHtml(L); numbersHtml(L); compareHtml(); cardsHtml(); nextHtml(); syncControls();
+    renderBoardOnly(); conceptHtml(L); plannerHtml(L); marshHtml(L); numbersHtml(L); compareHtml(); cardsHtml(); trafficHtml(); nextHtml(); syncControls();
     save();
   }
   function rebuild() {
@@ -414,11 +431,12 @@
       else { state.boardwalk = act === 'bwon'; rebuild(); }
       renderAll();
     });
+    $('#traffic').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tmix) state.mix = b.dataset.tmix; else if (b.dataset.tshort) state.wshort = !state.wshort; renderAll(); });
     $('#board').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const g = e.target.closest && e.target.closest('[data-player]'); if (g) { e.preventDefault(); pickPlayer(g); } } });
   }
 
   function start(d) {
-    if (d && typeof d === 'object') { ['layout', 'player', 'spot', 'lens', 'N', 'limit', 'marsh', 'flood', 'boardwalk'].forEach(k => { if (k in d) state[k] = d[k]; }); if (d.layers) Object.assign(state.layers, d.layers); }
+    if (d && typeof d === 'object') { ['layout', 'player', 'spot', 'lens', 'N', 'limit', 'mix', 'wshort', 'marsh', 'flood', 'boardwalk'].forEach(k => { if (k in d) state[k] = d[k]; }); if (d.layers) Object.assign(state.layers, d.layers); }
     if (!CAPF[state.limit]) state.limit = 'semi';
     if (!IDS.includes(state.layout)) state.layout = 'W';
     if (!Array.isArray(state.marsh)) state.marsh = [];

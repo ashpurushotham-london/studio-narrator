@@ -341,7 +341,7 @@
     const A = M.AVG_MOVE, T = M.PORTAL_RT, t10 = x => f1(10 / A[x]);
     const rows = [
       ['Turbo 10', 'Add 10 to the roll you just made, then move. Portal visits and marsh still apply on the way.', `Worth ${t10('H')} walker turns, ${t10('B')} bus turns or ${t10('C')} car turns. Biggest swing for a walker. A mover is never hit while moving forward.`],
-      ['Reverse 10', 'Move your roll as normal. A chosen opponent goes back the 10 spaces they most recently travelled, along their own path.', `Costs the victim the same ${t10('H')} / ${t10('B')} / ${t10('C')} turns. The escape from a bus about to hit you.`],
+      ['Reverse 10', 'Move your roll as normal. A chosen opponent retraces their own steps back over the 10 spaces they most recently travelled.', `Costs the victim the same ${t10('H')} / ${t10('B')} / ${t10('C')} turns. The escape from a bus about to hit you.`],
       ['Shield 2', 'For the next 2 chances of the other players, you cannot be hit by a car or bus. Works for any transport. It does not stop power cards.', 'Defensive: it protects the lead, it does not move you.'],
       ['Invincible', 'For the next 2 chances of the other players, you are safe from hits and power cards.', 'The strong version of Shield.'],
       ['Rain Pain', 'For one turn, the victim moves half of what they roll, rounded up.', `Costs about half a turn: ${f1(A.H / 2)} walker, ${f1(A.B / 2)} bus or ${f1(A.C / 2)} car spaces.`],

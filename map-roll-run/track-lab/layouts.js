@@ -211,7 +211,7 @@
     for (let i = 0; i < S; i++) {
       b.edge('O' + (2 * i + 1), 'T' + i, 'main', null, { kind: 'spur', nFix: 2 });
       b.edge('I' + i, 'I' + (i + 1) % S, 'ped', arc(Ri, i * unit, i * unit + unit), { oneway: true, ring: 'i', nFix: IN, units: IN, sc: true, marks: IN > 1 ? (i % 2 ? { 1: 'card' } : { 1: 'hazard' }) : {}, arrow: i % 2 === 0 });
-      b.edge('M' + i, 'M' + (i + 1) % S, 'ped', arc(Rm, i * unit, i * unit + unit), { ring: 'm', nFix: 4, units: 4, sc: true, wetCell: i, marks: i % 2 ? { 1: 'hazard' } : { 1: 'card' } });
+      b.edge('M' + i, 'M' + (i + 1) % S, 'ped', arc(Rm, i * unit, i * unit + unit), { oneway: true, ring: 'm', nFix: 4, units: 4, sc: true, wetCell: i, marks: i % 2 ? { 1: 'hazard' } : { 1: 'card' } });
       const a = i * unit;
       b.edge('O' + 2 * i, 'M' + i, 'ped', [polar(Ro, a), polar(Rm, a)], { sc: true, spoke: true, owner: i, nFix: SN });
       b.edge('M' + i, 'I' + i, 'ped', [polar(Rm, a), polar(Ri, a)], { sc: true, spoke: true, owner: i, nFix: SN, marks: { 0: i % 2 ? 'boost' : 'card' } });

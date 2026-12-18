@@ -7,7 +7,8 @@
     "build": "vite build",
     "dev": "vite",
     "build:splurt": "cd splurt && npm ci && npx tsc --noEmit && npx vite build --base=/splurt/ && mkdir -p ../dist/splurt && cp -r dist/. ../dist/splurt/",
-    "build:chaos": "cd chaos && npm ci && npx tsc --noEmit && npx vite build && mkdir -p ../dist/chaos && cp -r dist/. ../dist/chaos/"
+    "build:chaos": "cd chaos && npm ci && npx tsc --noEmit && npx vite build && mkdir -p ../dist/chaos && cp -r dist/. ../dist/chaos/",
+    "build:maprollrun": "cd maprollrun && npm ci && npx tsc --noEmit && npx vite build && mkdir -p ../dist/maprollrun && cp -r dist/. ../dist/maprollrun/"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",

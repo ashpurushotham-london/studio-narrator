@@ -1,10 +1,10 @@
 [build]
-  # Builds the Studio Narrator app, then the SPLURT games (/splurt/) and Chaos Club (/chaos/)
-  command = "npm run build && npm run build:splurt && npm run build:chaos"
+  # Builds the Studio Narrator app, then the SPLURT games (/splurt/), Chaos Club (/chaos/) and Map, Roll & Run (/maprollrun/)
+  command = "npm run build && npm run build:splurt && npm run build:chaos && npm run build:maprollrun"
   publish = "dist"
 
 [functions]
-  # Chaos Club's multiplayer API (served at /api/chaos, rooms stored in Netlify Blobs)
+  # Multiplayer APIs: Chaos Club (/api/chaos) and Map, Roll & Run (/api/maprollrun), rooms stored in Netlify Blobs
   directory = "netlify/functions"
 
 # Always revalidate the Chaos Club page so players pick up new deploys straight away
@@ -15,6 +15,16 @@
 
 [[headers]]
   for = "/chaos/"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/maprollrun/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/maprollrun/"
   [headers.values]
     Cache-Control = "no-cache"
 
@@ -41,6 +51,21 @@
 [[redirects]]
   from = "/chaos/*"
   to = "/chaos/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/api/maprollrun"
+  to = "/.netlify/functions/maprollrun"
+  status = 200
+
+[[redirects]]
+  from = "/maprollrun"
+  to = "/maprollrun/"
+  status = 301
+
+[[redirects]]
+  from = "/maprollrun/*"
+  to = "/maprollrun/index.html"
   status = 200
 
 [[redirects]]

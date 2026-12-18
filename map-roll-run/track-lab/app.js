@@ -13,7 +13,7 @@
   const pct = v => Math.round(v * 100) + '%';
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-  const state = { layout: 'W', player: 0, spot: 0, lens: 'all', N: 8, limit: 'semi', entry: 'start', mix: 'mixed', wshort: true, marsh: [], flood: false, boardwalk: true, layers: { spaces: true, half: true, power: true } };
+  const state = { layout: 'W', player: 0, spot: 0, lens: 'all', N: 8, limit: 'semi', mix: 'mixed', wshort: true, marsh: [], flood: false, boardwalk: true, layers: { spaces: true, half: true, power: true } };
   let LS = {};
   const actFor = L => M.activeGates(state.N, L.variant === 'W' ? L.S : undefined);
 
@@ -331,7 +331,7 @@
       <ol>
         <li><b>The speed gap is by design, so the tools matter</b>A walker needs about ${f1(W.turns.H)} turns against ${f1(W.turns.C)} for a car and ${f1(W.turns.B)} for a bus, before any search. Walker path is ${pct(W.ratio)} of the car's. Turbo 10 is worth ${f1(10 / AM.H)} walker turns, and a transport swap changes the dice. Ring traffic (below) narrows it a little: at 8 players it adds about 2 turns to a walker's lap, so the shortcut's value is mostly avoiding hits after halfway, not saving distance.</li>
         <li><b>The bus is the slow, sturdy one</b>It takes the higher die, about ${f1(AM.B)} a turn. Its portal visit costs ${T.B} spaces against ${T.C} for a car and ${T.H} for a walker, so it pays the most for the access key. Precision needs a swap to walker.</li>
-        <li><b>Shortcuts save ${W.saving.H} spaces</b>${state.entry === 'start' ? `The lap is complete after a semicircle of outer ring, but the walker must be back at their own start to enter the spoke. Going in by a spoke, along the inner ring or footpath ring and out by another costs 4 + 12 + 4 = 20 spaces against 24 on the outer ring for a semicircle, and 14 against 12 for a quarter, so a quarter skip never pays. The walker saves ${W.saving.H} spaces (${f1(W.saving.H / AM.H)} turns).` : `The lap is complete after a semicircle of outer ring, so a walker can drive the first part, drop in by a spoke, ride the inner ring and enter the Core by their own spoke without coming back out. That saves ${W.saving.H} spaces (${f1(W.saving.H / AM.H)} walker turns), and even a quarter skip saves 6.`} The footpath ring never counts as outer ring.</li>
+        <li><b>Shortcuts save ${W.saving.H} spaces</b>A lap ends back at your own start on the outer ring, with at least a semicircle driven on it. A shortcut by a spoke, the inner ring or the footpath ring and out by another spoke costs 4 + 12 + 4 = 20 spaces against 24 on the outer ring for a semicircle, and 14 against 12 for a quarter, so a quarter skip never pays and only works as a strategy. The walker saves ${W.saving.H} spaces (${f1(W.saving.H / AM.H)} turns). The footpath ring does not count as outer ring.</li>
         <li><b>The access key costs a walker ${f1(W.extra.H / AM.H)} turns on average</b>Searching four portals in order adds +${f1(W.extra.H)} spaces for a walker, +${f1(W.extra.C)} for a car and +${f1(W.extra.B)} for a bus (${f1(W.extra.B / AM.B)} bus turns).</li>
         <li><b>Marsh and flood are a one-turn tax, not a wall</b>They hit one player in one sector and cost about a skipped chance (${f1(AM.H)} walker spaces, ${f1(AM.C)} car, ${f1(AM.B)} bus). The walker's footpath option is the only real choice. Say what the footpath costs and I can model it.</li>
       </ol>`;
@@ -382,7 +382,6 @@
   function syncControls() {
     document.querySelectorAll('#options .opt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === state.layout)));
     document.querySelectorAll('#lensSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.lens)));
-    document.querySelectorAll('#entrySeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.entry)));
     document.querySelectorAll('#limitSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.limit)));
     document.querySelectorAll('#layerChips button').forEach(b => b.setAttribute('aria-pressed', String(!!state.layers[b.dataset.l])));
     $('#players').value = state.N; $('#playersOut').textContent = state.N;
@@ -394,10 +393,10 @@
   }
   function rebuild() {
     state.player = Math.min(state.player, state.N - 1);
-    const small = state.N <= 8, S = small ? 8 : 12, k = small ? 2 : 3, spots = S / 2, capFrac = CAPF[state.limit], rejoin = state.entry === 'start';
+    const small = state.N <= 8, S = small ? 8 : 12, k = small ? 2 : 3, spots = S / 2, capFrac = CAPF[state.limit];
     state.spot = Math.min(state.spot, spots);
-    const bo = { k, spots, capFrac, rejoin };
-    LS.W = M.build('W', { S, spots, capFrac, rejoin });
+    const bo = { k, spots, capFrac };
+    LS.W = M.build('W', { S, spots, capFrac });
     LS.A = M.build('A', Object.assign({ boardwalk: state.boardwalk }, bo)); LS.Aalt = M.build('A', Object.assign({ boardwalk: !state.boardwalk }, bo)); LS.B = M.build('B', bo);
     optionsHtml();
   }
@@ -407,7 +406,6 @@
   function bind() {
     $('#options').addEventListener('click', e => { const b = e.target.closest('.opt'); if (b) { state.layout = b.dataset.id; renderAll(); } });
     $('#lensSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.lens = b.dataset.v; renderAll(); } });
-    $('#entrySeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.entry = b.dataset.v; rebuild(); renderAll(); } });
     $('#limitSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.limit = b.dataset.v; rebuild(); renderAll(); } });
     $('#layerChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.layers[b.dataset.l] = !state.layers[b.dataset.l]; renderAll(); } });
     let raf = 0;
@@ -438,7 +436,7 @@
   }
 
   function start(d) {
-    if (d && typeof d === 'object') { ['layout', 'player', 'spot', 'lens', 'N', 'limit', 'entry', 'mix', 'wshort', 'marsh', 'flood', 'boardwalk'].forEach(k => { if (k in d) state[k] = d[k]; }); if (d.layers) Object.assign(state.layers, d.layers); }
+    if (d && typeof d === 'object') { ['layout', 'player', 'spot', 'lens', 'N', 'limit', 'mix', 'wshort', 'marsh', 'flood', 'boardwalk'].forEach(k => { if (k in d) state[k] = d[k]; }); if (d.layers) Object.assign(state.layers, d.layers); }
     if (!CAPF[state.limit]) state.limit = 'semi';
     if (!IDS.includes(state.layout)) state.layout = 'W';
     if (!Array.isArray(state.marsh)) state.marsh = [];

@@ -185,7 +185,7 @@
   META.W = {
     key: 'W', name: 'Your wheel', tagline: 'Eight spokes, one outer lap of 48 spaces, a farmland footpath ring and an inner ring.',
     layout: 'The board as you drew it. Up to eight players start at the ends of eight spokes, and the outer ring road is 48 spaces. With nine to twelve players it grows to twelve spokes and 72 spaces. Inside it sit farmland with a footpath ring, the inner ring road, a lake, and the Core. Access key portals hang outside the ring between the spokes.',
-    shortcuts: 'The lap is complete once at least a semicircle of the outer ring has been travelled; footpaths, spokes and the inner ring never count towards it. A walker may leave the outer ring at any time by any spoke, ride the inner ring or the farmland footpath, and come back out by another spoke, as long as the semicircle is met. Cars and buses cannot. Walkers may use the spokes of other players to dodge or cut across, but never to reach the Core: only your own spoke goes in, and it opens to every transport once you have finished the lap and found your access key.',
+    shortcuts: 'A lap ends back at your own start on the outer ring, and at least a semicircle of it must have been driven on the outer ring. Footpaths, spokes and the inner ring never count towards that. A walker may leave the outer ring at any time by a spoke, ride the inner ring or the farmland footpath, and come out by another spoke. Cars and buses cannot. Walkers may use the spokes of other players to dodge or cut across, but never to reach the Core: only your own spoke goes in, and it opens to every transport once you have finished the lap and found your access key.',
     treasure: 'Each player has one hidden access key, in one of the portals they pass after halfway. They search them in order or gamble, and cannot enter the Core without it. A visit from the ring to a portal and back uses 2 spaces for a walker, 3 for a car and 4 for a bus.',
     strengths: ['Every player is identical by symmetry, so no gate is luckier', 'Eight spokes double as shortcuts and the road to the Core', 'Marsh and flood attacks have clear places to land'],
     risks: ['A walker rolls one die, so even a good shortcut leaves them far slower than a car', 'Spokes are the only crossings, so a walker has few alternatives to a blocked spoke']
@@ -328,7 +328,7 @@
         let inn2 = inn; if (e.ring === 'o') inn2 = Math.min(need, inn + e.n);
         const v = ent.to, pu = pAng(n), pv = pAng(v);
         let h2 = h; if (!h && pu != null && pv != null && pu < 180 && pv >= 180 && pv - pu < 180) h2 = 1;
-        let l2 = l; if (inn2 >= need && (!L.opts.rejoin || v === startIdx)) l2 = 1;
+        let l2 = l; if (inn2 >= need && v === startIdx && e.ring === 'o') l2 = 1; // lap: back at your own start on the outer ring, with at least `need` outer spaces travelled
         let c2 = c; if (h2 && candIdx[v] === c) c2 = c + 1;
         const ns = enc(v, h2, l2, inn2, c2), nd = d + cost[e.id];
         if (nd < dist[ns]) { dist[ns] = nd; prev[ns] = s; pedge[ns] = e.id * 2 + (ent.fwd ? 0 : 1); heap.push(nd, ns); }

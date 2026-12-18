@@ -328,7 +328,7 @@
         let inn2 = inn; if (e.ring === 'o') inn2 = Math.min(need, inn + e.n);
         const v = ent.to, pu = pAng(n), pv = pAng(v);
         let h2 = h; if (!h && pu != null && pv != null && pu < 180 && pv >= 180 && pv - pu < 180) h2 = 1;
-        let l2 = l; if (inn2 >= need) l2 = 1;
+        let l2 = l; if (inn2 >= need && (!L.opts.rejoin || v === startIdx)) l2 = 1;
         let c2 = c; if (h2 && candIdx[v] === c) c2 = c + 1;
         const ns = enc(v, h2, l2, inn2, c2), nd = d + cost[e.id];
         if (nd < dist[ns]) { dist[ns] = nd; prev[ns] = s; pedge[ns] = e.id * 2 + (ent.fwd ? 0 : 1); heap.push(nd, ns); }

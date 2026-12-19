@@ -5,7 +5,7 @@
   color: var(--ink); background: var(--bg);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; background: radial-gradient(1200px 600px at 50% -10%, #25506b 0%, var(--bg) 60%); }
+html, body { margin: 0; min-height: 100%; background: radial-gradient(1200px 600px at 50% -10%, #2b6a86 0%, #17303f 45%, var(--bg) 80%); background-attachment: fixed; }
 body { -webkit-tap-highlight-color: transparent; }
 #root { min-height: 100vh; }
 h1, h2, h3 { margin: 0 0 8px; line-height: 1.15; }
@@ -90,14 +90,30 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .plan { display: flex; flex-direction: column; gap: 2px; }
 .plan small { color: var(--mute); font-weight: 700; font-size: .78rem; }
 .plan.on { border-color: var(--pink); background: #3a1f31; }
-.hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-.pcard { background: #16293a; border-radius: 14px; padding: 6px; display: flex; flex-direction: column; gap: 6px; border: 3px solid transparent; }
-.pcard.ready { border-color: var(--go); }
-.pcard.open { grid-column: 1 / -1; }
-.pcard .face { appearance: none; border: 0; background: transparent; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; font-family: inherit; cursor: pointer; }
-.pcard .ico { font-size: 2rem; }
-.pcard .cn { font-weight: 900; font-size: .85rem; text-align: center; }
-.crule { margin: 0; font-size: .82rem; color: var(--mute); }
-.targets { display: flex; gap: 6px; flex-wrap: wrap; }
 .log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .86rem; color: var(--mute); }
 .log li:first-child { color: var(--ink); font-weight: 800; }
+
+/* play screen: cards on top, board as big as the screen allows */
+.play { padding: 6px 8px 30px; gap: 8px; }
+.topbar { padding: 0 2px; }
+.cardbar { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 4 * 6px) / 5); gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: 0 -2px; }
+.cardbar::-webkit-scrollbar { display: none; }
+.nocards { grid-column: 1 / -1; align-self: center; margin: 0; padding: 14px 4px; }
+.ctile { appearance: none; border: 2px solid transparent; background: linear-gradient(180deg, #264559, #1a3142); border-radius: 12px; padding: 5px 2px 4px; display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--ink); font-family: inherit; cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.28); min-width: 0; }
+.ctile .ico { font-size: 1.55rem; line-height: 1.15; }
+.ctile .cn { font-size: .62rem; font-weight: 900; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d3e0ea; }
+.ctile.ready { border-color: var(--go); box-shadow: 0 0 0 2px rgba(255,183,3,.25), 0 3px 0 rgba(0,0,0,.28); }
+.ctile.open { transform: translateY(-2px); border-color: #fff; }
+.board { border-radius: 22px; background: #1a4d33; box-shadow: 0 6px 0 rgba(0,0,0,.28), 0 10px 24px rgba(0,0,0,.25); }
+.sheet-wrap { position: fixed; inset: 0; z-index: 40; background: rgba(5,12,18,.55); display: flex; align-items: flex-end; justify-content: center; animation: fade .15s ease-out; }
+.sheet { width: 100%; max-width: 520px; background: var(--panel); border-radius: 22px 22px 0 0; padding: 16px 16px 26px; display: flex; flex-direction: column; gap: 12px; animation: rise .2s ease-out; box-shadow: 0 -8px 30px rgba(0,0,0,.4); }
+.sheet h2 { margin: 0; font-size: 1.3rem; }
+.sheet .crule { font-size: 1rem; color: var(--ink); }
+.sheet .x { appearance: none; border: 0; background: var(--panel2); color: var(--ink); width: 36px; height: 36px; border-radius: 50%; font-size: 1rem; cursor: pointer; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { transform: translateY(40px); opacity: .4; } }
+
+/* the board, cards and status stay on screen while the panel below scrolls */
+.stage { position: sticky; top: 0; z-index: 10; display: flex; flex-direction: column; gap: 6px; padding: 6px 0 6px; margin: 0 -8px; padding-left: 8px; padding-right: 8px; background: linear-gradient(180deg, #17303f 0%, #17303f 92%, rgba(23,48,63,0) 100%); }
+.stage .board { width: 100%; max-height: 52svh; }
+@media (max-height: 760px) { .stage .board { max-height: 44svh; } }

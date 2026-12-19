@@ -53,7 +53,6 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
   const [card, setCard] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [info, setInfo] = useState<number | null>(null);
   const [all, setAll] = useState(false);
 
   const stage = turn?.stage;
@@ -77,6 +76,7 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
 
   return (
     <main className="screen play">
+      <div className="stage">
       <header className="topbar">
         <span className="chip">Room {view.code}</span>
         <span className={`chip ${mine ? 'ok' : ''}`} data-testid="turn-chip">
@@ -84,6 +84,19 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
         </span>
         <span className="chip">🃏 {view.deckCount}</span>
       </header>
+
+      <section className="cardbar" data-testid="hand" aria-label="Your power cards">
+        {view.you.hand.map((k, i) => {
+          const playable = mine && stage === 'rolled' && !turn!.cardPlayed && (view.targets[i] ?? []).length > 0;
+          return (
+            <button key={i} className={`ctile ${playable ? 'ready' : ''} ${card === i ? 'open' : ''}`} onClick={() => setCard(card === i ? null : i)} aria-label={CARDS[k].name}>
+              <span className="ico">{CARDS[k].icon}</span>
+              <span className="cn">{CARDS[k].short}</span>
+            </button>
+          );
+        })}
+        {view.you.hand.length === 0 && <p className="hint nocards">No cards yet. Visit a portal to get one.</p>}
+      </section>
 
       <Board
         S={view.S}
@@ -106,6 +119,7 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
         {me.shield && <span className="yes">{me.shield === 'shield' ? '🛡️ Shield' : '✨ Invincible'}</span>}
         {me.repair && <span className="warn">🔧 Repair</span>}
       </section>
+      </div>
 
       <section className="card panel" data-testid="panel">
         {mine && pending && (
@@ -174,43 +188,6 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
       </section>
 
       <section className="card">
-        <div className="row between"><h2>Your cards</h2><span className="chip">{view.you.hand.length}</span></div>
-        <div className="hand" data-testid="hand">
-          {view.you.hand.map((k, i) => {
-            const t = view.targets[i] ?? [];
-            const playable = mine && stage === 'rolled' && !turn!.cardPlayed && t.length > 0;
-            return (
-              <div key={i} className={`pcard ${playable ? 'ready' : ''} ${card === i ? 'open' : ''}`}>
-                <button className="face" onClick={() => (playable ? (t[0] === 'self' ? setCard(card === i ? null : i) : setCard(card === i ? null : i)) : setInfo(info === i ? null : i))} aria-label={CARDS[k].name}>
-                  <span className="ico">{CARDS[k].icon}</span>
-                  <span className="cn">{CARDS[k].name}</span>
-                </button>
-                {(info === i || card === i) && <p className="crule">{CARDS[k].rule}</p>}
-                {card === i && playable && (
-                  <div className="targets">
-                    {t[0] === 'self' ? (
-                      <button className="btn go" disabled={busy} onClick={() => run({ type: 'card', index: i })}>Play it</button>
-                    ) : (
-                      t.map((id) => {
-                        const p = view.players.find((x) => x.id === id)!;
-                        return (
-                          <button key={id} className="btn tgt" disabled={busy} style={{ borderColor: color(p.color) }} onClick={() => run({ type: 'card', index: i, target: id })}>
-                            {T_ICON[p.transport]} {p.name}
-                          </button>
-                        );
-                      })
-                    )}
-                    {t.length === 0 && <span className="hint">No target right now.</span>}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {view.you.hand.length === 0 && <p className="hint">No cards. Visit a portal to get one.</p>}
-        </div>
-      </section>
-
-      <section className="card">
         <h2>Racers</h2>
         <ul className="plist">
           {view.players.map((p) => (
@@ -230,6 +207,37 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
         <ul className="log" data-testid="log">{view.log.slice(-8).reverse().map((l) => <li key={l.n}>{l.text}</li>)}</ul>
       </section>
       <button className="btn ghost" onClick={() => act({ type: 'leave' }).then(onLeave)}>Leave game</button>
+
+      {card != null && view.you.hand[card] && (() => {
+        const k = view.you.hand[card];
+        const t = view.targets[card] ?? [];
+        const playable = mine && stage === 'rolled' && !turn!.cardPlayed && t.length > 0;
+        const why = !mine ? 'You can play a card on your own turn, after you roll.' : stage !== 'rolled' ? 'Roll first, then decide whether to play a card.' : turn!.cardPlayed ? 'You already played a card this turn.' : 'No one can be targeted with this right now.';
+        return (
+          <div className="sheet-wrap" onClick={() => setCard(null)}>
+            <div className="sheet" role="dialog" aria-label={CARDS[k].name} onClick={(e) => e.stopPropagation()}>
+              <div className="row between"><h2>{CARDS[k].icon} {CARDS[k].name}</h2><button className="x" onClick={() => setCard(null)} aria-label="Close">✕</button></div>
+              <p className="crule">{CARDS[k].rule}</p>
+              {playable ? (
+                t[0] === 'self' ? (
+                  <button className="btn go big" disabled={busy} onClick={async () => { if (await run({ type: 'card', index: card })) setCard(null); }}>Play it</button>
+                ) : (
+                  <div className="targets">
+                    {t.map((id) => {
+                      const p = view.players.find((x) => x.id === id)!;
+                      return (
+                        <button key={id} className="btn tgt" disabled={busy} style={{ borderColor: color(p.color) }} onClick={async () => { if (await run({ type: 'card', index: card, target: id })) setCard(null); }}>
+                          {T_ICON[p.transport]} {p.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )
+              ) : <p className="hint">{why}</p>}
+            </div>
+          </div>
+        );
+      })()}
     </main>
   );
 }

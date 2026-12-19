@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { RADII, coords, portalCoords, portalRingSpace, polar, ringLen, spokeAngle } from './shared/board';
 import type { Plan, PublicPlayer } from './shared/types';
 import { T_ICON, color } from './palette';
@@ -11,29 +11,122 @@ interface Props {
   visited: number[];
   keyFound: boolean;
   plans?: Plan[];
-  sel?: number | null;
   visible?: number[]; // indices of plans to draw
+  sel?: number | null;
   onPick?: (planIndex: number) => void;
   turnId?: string | null;
-  focusSpace?: string | null;
 }
 
-const pos = (id: string, S: number) => {
-  if (id[0] === 'P') return portalCoords(Number(id.slice(1)), S);
-  return coords(id, S);
-};
+const BASE = [60, 60, 880, 880];
+/** Token radius by transport: a bus is bigger than a car, a car bigger than a walker. */
+const TOKEN_R = { H: 21, C: 27, B: 33 } as const;
 
-export function Board({ S, players, youId, portals, visited, keyFound, plans = [], visible, sel = null, onPick, turnId, focusSpace }: Props) {
+const pos = (id: string, S: number) => (id[0] === 'P' ? portalCoords(Number(id.slice(1)), S) : coords(id, S));
+
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
+}
+
+/** The window of the board that shows a move: where you are, where you could end up and a little around it. */
+function fit(points: { x: number; y: number }[]): number[] {
+  if (!points.length) return BASE;
+  const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+  const pad = 105;
+  const minx = Math.min(...xs) - pad, maxx = Math.max(...xs) + pad, miny = Math.min(...ys) - pad, maxy = Math.max(...ys) + pad;
+  const size = Math.min(880, Math.max(maxx - minx, maxy - miny, 330));
+  const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
+  const x = Math.min(Math.max(cx - size / 2, 60), 940 - size);
+  const y = Math.min(Math.max(cy - size / 2, 60), 940 - size);
+  return [x, y, size, size];
+}
+
+function useViewBox(target: number[]) {
+  const key = target.map((n) => Math.round(n)).join(',');
+  const [vb, setVb] = useState(target);
+  const cur = useRef(target);
+  useEffect(() => {
+    const from = cur.current, to = key.split(',').map(Number);
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / 560);
+      const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      const v = from.map((a, i) => a + (to[i] - a) * e);
+      cur.current = v;
+      setVb(v);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [key]);
+  return vb;
+}
+
+function Tree({ x, y, r, tone }: { x: number; y: number; r: number; tone: number }) {
+  const dark = ['#2c7a3a', '#2f8541', '#27703a'][tone % 3], mid = ['#3f9d4a', '#46a84f', '#3a9246'][tone % 3], light = ['#6cc66a', '#79d070', '#62bb62'][tone % 3];
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <ellipse cx="0" cy={r * 0.95} rx={r * 0.95} ry={r * 0.32} fill="#000" opacity=".2" />
+      <rect x={-r * 0.14} y={r * 0.25} width={r * 0.28} height={r * 0.75} rx={r * 0.06} fill="#7a5230" />
+      <circle cx="0" cy="0" r={r} fill={dark} />
+      <circle cx={-r * 0.12} cy={-r * 0.14} r={r * 0.82} fill={mid} />
+      <circle cx={-r * 0.3} cy={-r * 0.34} r={r * 0.38} fill={light} opacity=".85" />
+    </g>
+  );
+}
+
+function Bush({ x, y, r }: { x: number; y: number; r: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <ellipse cx="0" cy={r * 0.55} rx={r * 1.1} ry={r * 0.3} fill="#000" opacity=".18" />
+      <ellipse cx={-r * 0.45} cy="0" rx={r * 0.7} ry={r * 0.6} fill="#3b8e3f" />
+      <ellipse cx={r * 0.45} cy="0" rx={r * 0.7} ry={r * 0.6} fill="#3b8e3f" />
+      <ellipse cx="0" cy={-r * 0.2} rx={r * 0.8} ry={r * 0.7} fill="#4fae4d" />
+      <circle cx={-r * 0.2} cy={-r * 0.35} r={r * 0.22} fill="#8fe08a" opacity=".8" />
+      <circle cx={r * 0.32} cy={-r * 0.05} r={r * 0.1} fill="#ff8fa3" />
+      <circle cx={-r * 0.5} cy={r * 0.05} r={r * 0.09} fill="#ffe27a" />
+    </g>
+  );
+}
+
+export function Board({ S, players, youId, portals, visited, keyFound, plans = [], visible, sel = null, onPick, turnId }: Props) {
   const N = ringLen(S);
-  const ringSpaces = useMemo(() => Array.from({ length: N }, (_, n) => ({ n, ...coords(`R${n}`, S) })), [N, S]);
-  const fields = useMemo(() => {
-    // farmland strips: alternate pale and deep bands on the annulus, one per spoke sector
-    return Array.from({ length: S }, (_, i) => i);
-  }, [S]);
+  const unit = 360 / S;
   const you = players.find((p) => p.id === youId);
   const ownSpoke = you?.spoke ?? 0;
 
-  // group players by space so tokens fan out when sharing
+  const ringSpaces = useMemo(() => Array.from({ length: N }, (_, n) => ({ n, ...coords(`R${n}`, S) })), [N, S]);
+
+  // trees and bushes: placed once per board size, away from roads, spokes and portals
+  const scenery = useMemo(() => {
+    const rnd = seeded(S * 7919 + 13);
+    const trees: { x: number; y: number; r: number; tone: number }[] = [];
+    const bushes: { x: number; y: number; r: number }[] = [];
+    const away = (a: number, step: number, margin: number) => { const m = ((a % step) + step) % step; return Math.min(m, step - m) >= margin; };
+    // grass outside the road, between the portals
+    for (let k = 0; k < S * 4; k++) {
+      const a = (k + 0.5) * (360 / (S * 4)) + (rnd() - 0.5) * 4;
+      if (!away(a - unit / 2, unit, 7)) continue; // portals sit half way between spokes
+      const q = polar(374 + rnd() * 52, a);
+      trees.push({ x: q.x, y: q.y, r: 9 + rnd() * 6, tone: Math.floor(rnd() * 3) });
+    }
+    // farmland: bushes and a few small trees, between the roads
+    for (let i = 0; i < S; i++) {
+      for (const [r0, r1] of [[258, 298], [170, 212]] as const) {
+        const n = 2 + Math.floor(rnd() * 2);
+        for (let t = 0; t < n; t++) {
+          const a = (i + 0.2 + rnd() * 0.6) * unit;
+          const q = polar(r0 + rnd() * (r1 - r0), a);
+          if (rnd() < 0.35) trees.push({ x: q.x, y: q.y, r: 6.5 + rnd() * 2.5, tone: Math.floor(rnd() * 3) });
+          else bushes.push({ x: q.x, y: q.y, r: 5 + rnd() * 3 });
+        }
+      }
+    }
+    trees.sort((a, b) => a.y - b.y);
+    return { trees, bushes };
+  }, [S, unit]);
+
   const bySpace = new Map<string, PublicPlayer[]>();
   for (const p of players) {
     const a = bySpace.get(p.space) ?? [];
@@ -46,48 +139,76 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
   const selected = sel != null ? plans[sel] : null;
   const pathPts = selected ? selected.path : [];
 
-  const sector = (i: number, r0: number, r1: number, fill: string, op = 1) => {
-    const a0 = (i - 0.5) * (360 / S), a1 = (i + 0.5) * (360 / S);
-    const p = (r: number, a: number) => polar(r, a);
-    const [o0, o1, i1, i0] = [p(r1, a0), p(r1, a1), p(r0, a1), p(r0, a0)];
+  // zoom to the chosen move
+  const target = useMemo(() => {
+    if (!selected || !you) return BASE;
+    return fit([coords(you.space, S), ...selected.path.map((id) => pos(id, S))]);
+  }, [selected, you, S]);
+  const vb = useViewBox(target);
+
+  const sector = (i: number, r0: number, r1: number, fill: string) => {
+    const a0 = (i - 0.5) * unit, a1 = (i + 0.5) * unit;
+    const [o0, o1, i1, i0] = [polar(r1, a0), polar(r1, a1), polar(r0, a1), polar(r0, a0)];
     const d = `M${o0.x},${o0.y} A${r1},${r1} 0 0 1 ${o1.x},${o1.y} L${i1.x},${i1.y} A${r0},${r0} 0 0 0 ${i0.x},${i0.y} Z`;
-    return <path key={`${i}-${r0}`} d={d} fill={fill} opacity={op} />;
+    return <path key={`${i}-${r0}`} d={d} fill={fill} />;
   };
 
   return (
-    <svg viewBox="0 0 1000 1000" className="board" role="img" aria-label="Game board">
+    <svg viewBox={vb.join(' ')} className="board" role="img" aria-label="Game board">
       <defs>
         <radialGradient id="grass" cx="50%" cy="50%" r="60%">
-          <stop offset="0%" stopColor="#7cc36b" />
-          <stop offset="100%" stopColor="#4f9a4a" />
+          <stop offset="0%" stopColor="#8bd06f" />
+          <stop offset="70%" stopColor="#5fae4f" />
+          <stop offset="100%" stopColor="#3f8f45" />
         </radialGradient>
-        <radialGradient id="lake" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#6ec6ff" />
-          <stop offset="100%" stopColor="#2f8fd6" />
+        <radialGradient id="lake" cx="45%" cy="40%" r="65%">
+          <stop offset="0%" stopColor="#9be0ff" />
+          <stop offset="55%" stopColor="#47a8e6" />
+          <stop offset="100%" stopColor="#2a7fc4" />
         </radialGradient>
-        <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" floodOpacity="0.35" /></filter>
+        <linearGradient id="soilA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#d9b574" /><stop offset="1" stopColor="#c39a52" /></linearGradient>
+        <linearGradient id="soilB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#c6dc6a" /><stop offset="1" stopColor="#a7c94c" /></linearGradient>
+        <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#fff6c9" /><stop offset="1" stopColor="#f2cf6b" /></radialGradient>
+        <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2.5" stdDeviation="3" floodOpacity="0.4" /></filter>
       </defs>
-      <circle cx="500" cy="500" r="490" fill="url(#grass)" />
-      {/* farmland between the outer ring and the lake */}
-      {fields.map((i) => sector(i, RADII.inner, RADII.outer - 8, i % 2 ? '#c9a45f' : '#b5c860', 0.92))}
-      {/* farm furrows */}
-      {Array.from({ length: S * 2 }, (_, i) => {
-        const a = polar(RADII.inner + 6, (i * 360) / (S * 2) + 360 / (S * 4));
-        const b = polar(RADII.outer - 14, (i * 360) / (S * 2) + 360 / (S * 4));
-        return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#8e7439" strokeOpacity="0.22" strokeWidth="2" />;
+
+      <circle cx="500" cy="500" r="446" fill="#2c6e3a" />
+      <circle cx="500" cy="500" r="440" fill="url(#grass)" />
+      {/* farmland strips, alternating crops and soil */}
+      {Array.from({ length: S }, (_, i) => sector(i, RADII.inner, RADII.outer - 8, i % 2 ? 'url(#soilA)' : 'url(#soilB)'))}
+      {/* crop rows */}
+      {Array.from({ length: S * 6 }, (_, i) => {
+        const a = (i + 0.5) * (360 / (S * 6)) - unit / 2 + unit / 2;
+        const p0 = polar(RADII.inner + 6, a), p1 = polar(RADII.outer - 14, a);
+        return <line key={i} x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke="#6f5a22" strokeOpacity="0.16" strokeWidth="2" />;
       })}
+
       {/* lake and Core */}
-      <circle cx="500" cy="500" r={RADII.inner - 8} fill="url(#lake)" />
-      <circle cx="500" cy="500" r={RADII.core} fill="#f7e7b4" stroke="#8a6d1d" strokeWidth="5" filter="url(#shadow)" />
-      <text x="500" y="518" textAnchor="middle" fontSize="54">🏰</text>
-      <text x="500" y="560" textAnchor="middle" fontSize="16" fontWeight="800" fill="#6b5310">CORE</text>
+      <circle cx="500" cy="500" r={RADII.inner - 6} fill="#e8d28a" />
+      <circle cx="500" cy="500" r={RADII.inner - 12} fill="url(#lake)" />
+      {Array.from({ length: 10 }, (_, k) => {
+        const q = polar(70 + (k % 3) * 22, k * 36 + 12);
+        return <path key={k} d={`M${q.x - 10},${q.y} q5,-5 10,0 t10,0`} fill="none" stroke="#fff" strokeOpacity=".5" strokeWidth="2.5" strokeLinecap="round" />;
+      })}
+      <circle cx="500" cy="500" r={RADII.core + 10} fill="url(#coreGlow)" opacity=".55" />
+      <circle cx="500" cy="500" r={RADII.core} fill="url(#coreGlow)" stroke="#a37d1c" strokeWidth="5" filter="url(#shadow)" />
+      <text x="500" y="514" textAnchor="middle" fontSize="54">🏰</text>
+      <text x="500" y="552" textAnchor="middle" fontSize="14" fontWeight="900" fill="#6b5310" stroke="#fff6c9" strokeWidth="3" paintOrder="stroke" letterSpacing="2">CORE</text>
+
+      {/* scenery under the roads */}
+      {scenery.bushes.map((b, i) => <Bush key={`b${i}`} {...b} />)}
 
       {/* outer road */}
-      <circle cx="500" cy="500" r={RADII.outer} fill="none" stroke="#3b3f45" strokeWidth="34" />
-      <circle cx="500" cy="500" r={RADII.outer} fill="none" stroke="#f1f1f1" strokeOpacity="0.55" strokeWidth="2" strokeDasharray="10 12" />
+      <circle cx="500" cy="500" r={RADII.outer} fill="none" stroke="#2c3036" strokeWidth="40" />
+      <circle cx="500" cy="500" r={RADII.outer} fill="none" stroke="#454b54" strokeWidth="34" />
+      <circle cx="500" cy="500" r={RADII.outer - 15} fill="none" stroke="#e8e8e8" strokeOpacity=".35" strokeWidth="1.5" />
+      <circle cx="500" cy="500" r={RADII.outer + 15} fill="none" stroke="#e8e8e8" strokeOpacity=".35" strokeWidth="1.5" />
+      <circle cx="500" cy="500" r={RADII.outer} fill="none" stroke="#fff" strokeOpacity=".5" strokeWidth="2.5" strokeDasharray="12 14" />
       {/* footpath ring and inner ring */}
-      <circle cx="500" cy="500" r={RADII.foot} fill="none" stroke="#e9d9a6" strokeWidth="9" strokeDasharray="2 7" strokeLinecap="round" />
-      <circle cx="500" cy="500" r={RADII.inner} fill="none" stroke="#d6c58f" strokeWidth="12" strokeDasharray="2 7" strokeLinecap="round" />
+      <circle cx="500" cy="500" r={RADII.foot} fill="none" stroke="#f6e9bb" strokeWidth="11" strokeOpacity=".9" />
+      <circle cx="500" cy="500" r={RADII.foot} fill="none" stroke="#b79a52" strokeWidth="2" strokeDasharray="3 8" strokeLinecap="round" />
+      <circle cx="500" cy="500" r={RADII.inner} fill="none" stroke="#f6e9bb" strokeWidth="13" strokeOpacity=".95" />
+      <circle cx="500" cy="500" r={RADII.inner} fill="none" stroke="#b79a52" strokeWidth="2" strokeDasharray="3 8" strokeLinecap="round" />
 
       {/* spokes */}
       {Array.from({ length: S }, (_, i) => {
@@ -95,7 +216,8 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
         const mine = i === ownSpoke;
         return (
           <g key={i}>
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#fff3b0' : '#e9d9a6'} strokeWidth={mine ? 12 : 8} strokeLinecap="round" strokeDasharray={mine ? undefined : '1 8'} />
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#c9962b' : '#b79a52'} strokeWidth={mine ? 16 : 11} strokeLinecap="round" opacity=".55" />
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#ffe9a0' : '#f6e9bb'} strokeWidth={mine ? 12 : 8} strokeLinecap="round" />
           </g>
         );
       })}
@@ -106,47 +228,46 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
         const open = portals.includes(j);
         const seen = visited.includes(j);
         return (
-          <g key={j} opacity={open ? 1 : 0.45}>
-            <line x1={r.x} y1={r.y} x2={c.x} y2={c.y} stroke="#8a6d1d" strokeWidth="5" />
-            <circle cx={c.x} cy={c.y} r="19" fill={seen ? '#d9d9d9' : open ? '#ffd23f' : '#f3e7b0'} stroke="#6b5310" strokeWidth="3" filter="url(#shadow)" />
-            <text x={c.x} y={c.y + 7} textAnchor="middle" fontSize="20">{seen ? (keyFound ? '✔' : '✖') : '🗝️'}</text>
+          <g key={j} opacity={open ? 1 : 0.5}>
+            <line x1={r.x} y1={r.y} x2={c.x} y2={c.y} stroke="#8a6d1d" strokeWidth="6" strokeLinecap="round" />
+            <circle cx={c.x} cy={c.y} r="21" fill={seen ? '#dcdcdc' : open ? '#ffd23f' : '#f3e7b0'} stroke="#6b5310" strokeWidth="3.5" filter="url(#shadow)" />
+            <text x={c.x} y={c.y + 8} textAnchor="middle" fontSize="22">{seen ? (keyFound ? '✔' : '✖') : '🗝️'}</text>
           </g>
         );
       })}
 
-      {/* ring spaces */}
+      {/* space dots */}
       {ringSpaces.map((s) => {
-        const start = s.n % 6 === 0;
-        const owner = start ? players.find((p) => p.spoke === s.n / 6) : null;
-        return start ? (
+        if (s.n % 6 === 0) return null;
+        return <circle key={s.n} cx={s.x} cy={s.y} r="5.5" fill="#fff" fillOpacity="0.78" />;
+      })}
+      {Array.from({ length: S }, (_, i) => (
+        <g key={i}>
+          {[`A${i}`, `B${i}`, `C${i}`].map((id) => { const c = coords(id, S); return <circle key={id} cx={c.x} cy={c.y} r="4.6" fill="#8a6d1d" fillOpacity=".55" />; })}
+          {[0, 1, 2].map((k) => { const c = coords(`I${i}.${k}`, S); return <circle key={`i${k}`} cx={c.x} cy={c.y} r="4" fill="#8a6d1d" fillOpacity=".5" />; })}
+          {[0, 1, 2, 3].map((k) => { const c = coords(`M${i}.${k}`, S); return <circle key={`m${k}`} cx={c.x} cy={c.y} r="4" fill="#8a6d1d" fillOpacity=".5" />; })}
+        </g>
+      ))}
+
+      {/* start spaces */}
+      {ringSpaces.filter((s) => s.n % 6 === 0).map((s) => {
+        const owner = players.find((p) => p.spoke === s.n / 6);
+        return (
           <g key={s.n}>
-            <circle cx={s.x} cy={s.y} r="21" fill={owner ? color(owner.color) : '#fff'} stroke="#fff" strokeWidth="4" />
-            <text x={s.x} y={s.y + 6} textAnchor="middle" fontSize="16" fontWeight="900" fill="#fff">🏁</text>
+            <circle cx={s.x} cy={s.y} r="23" fill={owner ? color(owner.color) : '#fff'} stroke="#fff" strokeWidth="4.5" filter="url(#shadow)" />
+            <text x={s.x} y={s.y + 7} textAnchor="middle" fontSize="19">🏁</text>
           </g>
-        ) : (
-          <circle key={s.n} cx={s.x} cy={s.y} r="5.5" fill="#fff" fillOpacity="0.7" />
         );
       })}
 
-      {/* spoke dots */}
-      {Array.from({ length: S }, (_, i) =>
-        [`A${i}`, `B${i}`, `C${i}`].map((id) => {
-          const c = coords(id, S);
-          return <circle key={id} cx={c.x} cy={c.y} r="5" fill="#fff" fillOpacity=".85" />;
-        }),
-      )}
-      {Array.from({ length: S }, (_, i) =>
-        [1, 2, 3].map((k) => { const c = coords(`I${i}.${k - 1}`, S); return <circle key={`i${i}${k}`} cx={c.x} cy={c.y} r="4" fill="#fff" fillOpacity=".7" />; }),
-      )}
-      {Array.from({ length: S }, (_, i) =>
-        [0, 1, 2, 3].map((k) => { const c = coords(`M${i}.${k}`, S); return <circle key={`m${i}${k}`} cx={c.x} cy={c.y} r="4" fill="#fff" fillOpacity=".7" />; }),
-      )}
+      {/* trees stand over the grass and farmland */}
+      {scenery.trees.map((t, i) => <Tree key={`t${i}`} {...t} />)}
 
       {/* selected route */}
       {selected && (
         <polyline
-          points={pathPts.map((id) => { const c = pos(id, S); return `${c.x},${c.y}`; }).join(' ')}
-          fill="none" stroke="#ff3d81" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.85" strokeDasharray="1 14"
+          points={[coords(you!.space, S), ...pathPts.map((id) => pos(id, S))].map((c) => `${c.x},${c.y}`).join(' ')}
+          fill="none" stroke="#ff3d81" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.9" strokeDasharray="1 15"
         />
       )}
 
@@ -156,32 +277,35 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
         const isSel = sel != null && idxs.includes(sel);
         return (
           <g key={dest} onClick={() => onPick?.(isSel && idxs.length > 1 ? idxs[(idxs.indexOf(sel!) + 1) % idxs.length] : idxs[0])} style={{ cursor: 'pointer' }} data-testid={`dest-${dest}`}>
-            <circle cx={c.x} cy={c.y} r="26" fill={isSel ? '#ff3d81' : '#ffffff'} fillOpacity={isSel ? 0.95 : 0.85} stroke="#ff3d81" strokeWidth="5" className={isSel ? '' : 'pulse'} />
-            <text x={c.x} y={c.y + 6} textAnchor="middle" fontSize="18" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : '▶'}</text>
+            <circle cx={c.x} cy={c.y} r="30" fill="transparent" />
+            <circle cx={c.x} cy={c.y} r="26" fill={isSel ? '#ff3d81' : '#ffffff'} fillOpacity={isSel ? 0.97 : 0.9} stroke="#ff3d81" strokeWidth="5" className={isSel ? '' : 'pulse'} filter="url(#shadow)" />
+            <text x={c.x} y={c.y + 7} textAnchor="middle" fontSize="20" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : '▶'}</text>
           </g>
         );
       })}
 
-      {/* tokens */}
+      {/* tokens: buses are biggest, then cars, then walkers */}
       {[...bySpace.entries()].map(([space, list]) => {
         const c = coords(space, S);
         return list.map((p, k) => {
+          const rad = TOKEN_R[p.transport];
           const ang = (k / list.length) * Math.PI * 2 - Math.PI / 2;
-          const off = list.length > 1 ? 18 : 0;
+          const off = list.length > 1 ? 20 : 0;
           const x = c.x + Math.cos(ang) * off, y = c.y + Math.sin(ang) * off;
-          const turn = p.id === turnId;
+          const turn = p.id === turnId, me = p.id === youId;
           return (
-            <g key={p.id} transform={`translate(${x} ${y})`} opacity={p.repair ? 0.55 : 1}>
-              {turn && <circle r="30" fill="none" stroke="#fff" strokeWidth="4" className="pulse" />}
-              {p.shield && <circle r="26" fill="none" stroke={p.shield === 'invincible' ? '#ffd23f' : '#7fd1ff'} strokeWidth="4" strokeDasharray="6 4" />}
-              <circle r="21" fill={color(p.color)} stroke={p.id === youId ? '#fff' : '#1b1b1b'} strokeWidth={p.id === youId ? 5 : 3} filter="url(#shadow)" />
-              <text y="8" textAnchor="middle" fontSize="23">{T_ICON[p.transport]}</text>
-              {p.hasKey && <text x="15" y="-12" fontSize="17">🗝️</text>}
+            <g key={p.id} transform={`translate(${x} ${y})`} opacity={p.repair ? 0.55 : 1} style={{ transition: 'transform .45s ease' }}>
+              {turn && <circle r={rad + 10} fill="none" stroke="#fff" strokeWidth="4" className="pulse" />}
+              {p.shield && <circle r={rad + 5} fill="none" stroke={p.shield === 'invincible' ? '#ffd23f' : '#7fd1ff'} strokeWidth="4" strokeDasharray="6 4" />}
+              <circle r={rad} fill={color(p.color)} stroke={me ? '#fff' : '#1b1b1b'} strokeWidth={me ? 5 : 3} filter="url(#shadow)" />
+              <text y={rad * 0.36} textAnchor="middle" fontSize={rad * 1.1}>{T_ICON[p.transport]}</text>
+              <circle cx={rad * 0.72} cy={rad * 0.72} r="9" fill="#14212b" stroke="#fff" strokeWidth="1.5" />
+              <text x={rad * 0.72} y={rad * 0.72 + 4} textAnchor="middle" fontSize="11" fontWeight="900" fill="#fff">{p.name.slice(0, 1).toUpperCase()}</text>
+              {p.hasKey && <text x={rad * 0.55} y={-rad * 0.45} fontSize="18">🗝️</text>}
             </g>
           );
         });
       })}
-      {focusSpace && (() => { const c = coords(focusSpace, S); return <circle cx={c.x} cy={c.y} r="30" fill="none" stroke="#fff" strokeWidth="3" />; })()}
     </svg>
   );
 }

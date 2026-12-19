@@ -1,4 +1,5 @@
 // Sound and vibration for things that happen on the board. Everything is synthesised, so there are no files to load.
+import { moveSeconds } from './timing';
 
 const KEY = 'maprollrun.feedback';
 let ctx: AudioContext | null = null;
@@ -43,13 +44,20 @@ async function loadSamples() {
 // the supplied car and bus clips are recorded quietly, so they get a lift
 const SAMPLE_GAIN: Record<string, number> = { 'move-C': 1.8, 'move-B': 2.0 };
 
-function playSample(name: string, vol: number): boolean {
+/** `dur` plays only the first part of the recording, fading out at the end, so a short move gets a short sound. */
+function playSample(name: string, vol: number, dur?: number): boolean {
   const buf = samples.get(name);
   if (!buf || !ctx) return false;
   const src = ctx.createBufferSource(), g = ctx.createGain();
-  src.buffer = buf; g.gain.value = vol * (SAMPLE_GAIN[name] ?? 1);
+  const peak = vol * (SAMPLE_GAIN[name] ?? 1);
+  src.buffer = buf; g.gain.value = peak;
   src.connect(g).connect(ctx.destination);
-  src.start();
+  if (dur != null && dur < buf.duration) {
+    const t = ctx.currentTime, fade = Math.min(0.25, dur / 3);
+    g.gain.setValueAtTime(peak, t + Math.max(0, dur - fade));
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    src.start(0, 0, dur);
+  } else src.start();
   return true;
 }
 
@@ -107,7 +115,7 @@ export const cardSfx = (kind: string): Sfx => {
 /** Play a sound. `vol` scales it (1 is full). A matching file in public/sounds wins over the synthesised version. */
 export function sfx(kind: Sfx, vol = 1, n = 4) {
   if (!on || !ctx) return;
-  if (playSample(kind, vol)) return;
+  if (playSample(kind, vol, kind === 'move-C' || kind === 'move-B' ? moveSeconds(n) : undefined)) return;
   level = vol;
   switch (kind) {
     case 'crash': // you were hit

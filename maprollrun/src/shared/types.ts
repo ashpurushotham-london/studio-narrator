@@ -85,6 +85,7 @@ export interface Room {
   events?: GameEvent[];
   eventN?: number;
   blockers?: Blocker[];
+  spent?: Record<number, string>; // portal index -> id of the player whose access key was found there
 }
 
 export interface Plan {
@@ -99,6 +100,7 @@ export interface Plan {
   kind?: 'core' | 'outer' | 'inner' | 'spoke' | 'footpath'; // what sort of road the move ends on
   top?: boolean; // one of the few likeliest choices, shown first
   stopsAtPortal?: number; // ends beside this portal because the roll cannot pay for opening it; open it next turn
+  stopShort?: 'roadblock' | 'core'; // the move ends early on purpose: just before a roadblock, or at the Core's door when the roll is too big to go in
   bump?: boolean; // the move runs into a roadblock: the rest of the roll is lost and the mover slides back
   bounceTo?: string; // where the mover ends up after sliding back
 }
@@ -163,4 +165,5 @@ export interface View {
   log: { n: number; text: string }[];
   events: GameEvent[];
   blockers: BlockerView[];
+  spent: { portal: number; by: string }[]; // portals whose key has been taken, with the finder
 }

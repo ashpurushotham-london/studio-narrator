@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, joinRoom, newRoom, plansFor, startGame, tick, viewFor, type Rng } from './shared/engine';
+import { act, joinRoom, newRoom, openPortals, plansFor, startGame, tick, viewFor, type Rng } from './shared/engine';
 import { halfRing, neighbours, portalsFor, ringLen, startSpace } from './shared/board';
 import { DECK_SIZE } from './shared/cards';
 import type { Action, Room } from './shared/types';
@@ -244,9 +244,105 @@ describe('portals and laps', () => {
     p.space = 'I1.0';
     expect(plansFor(room, p, 3).some((x) => x.dest === 'CORE')).toBe(false);
     p.space = `I${p.spoke}.0`; p.lap = true; p.hasKey = true;
-    expect(plansFor(room, p, 5).some((x) => x.dest === 'CORE')).toBe(true);
+    const exact = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => plansFor(room, p, n).some((x) => x.dest === 'CORE'))!;
+    expect(exact).toBeGreaterThan(0);
     p.hasKey = false;
-    expect(plansFor(room, p, 5).some((x) => x.dest === 'CORE')).toBe(false);
+    expect(plansFor(room, p, exact).some((x) => x.dest === 'CORE')).toBe(false);
+  });
+  it('the Core needs an exact roll: a bigger roll stops at its door and a smaller one falls short', () => {
+    const { room } = game(3, 6);
+    const p = cur(room);
+    p.space = `I${p.spoke}.0`; p.lap = true; p.hasKey = true; p.transport = 'H';
+    const exact = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => plansFor(room, p, n).some((x) => x.dest === 'CORE'))!;
+    expect(plansFor(room, p, exact).some((x) => x.dest === 'CORE')).toBe(true);
+    for (const n of [exact + 1, exact + 3, exact + 6]) {
+      const plans = plansFor(room, p, n);
+      expect(plans.some((x) => x.dest === 'CORE')).toBe(false);
+      expect(plans.some((x) => x.stopShort === 'core' && x.dest[0] === 'C')).toBe(true);
+    }
+    for (const n of exact === 1 ? [] : [exact - 1]) expect(plansFor(room, p, n).some((x) => x.dest === 'CORE')).toBe(false);
+  });
+});
+
+describe('access keys and portals', () => {
+  const second = (room: Room) => room.players.find((p) => p.id !== room.turn!.playerId)!;
+
+  it('every key sits in a different portal, inside its owner\'s own window', () => {
+    for (const n of [2, 5, 8, 12]) for (const seed of [1, 2, 3]) {
+      const { room } = game(n, seed);
+      const keys = room.players.map((p) => p.keyPortal);
+      expect(new Set(keys).size).toBe(keys.length);
+      for (const p of room.players) expect(portalsFor(p.spoke, room.S)).toContain(p.keyPortal);
+    }
+  });
+
+  it('a found key marks its portal for everybody, with the finder, and closes it to the others', () => {
+    const { room, rng } = game(3, 9);
+    const a = cur(room), b = second(room);
+    a.half = true; a.transport = 'H';
+    const j = a.keyPortal;
+    const ring = `R${6 * j + 3}`;
+    a.space = ring; a.outer = 30;
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [4], base: 4, steps: 4 };
+    const open = plansFor(room, a, 4).find((x) => x.portals.includes(j))!;
+    expect(open).toBeTruthy();
+    must(act(room, a.id, { type: 'move', path: open.path }, 1_000, rng));
+    expect(a.hasKey).toBe(true);
+    expect(room.spent![j]).toBe(a.id);
+    expect(viewFor(room, b.id, 0).spent).toContainEqual({ portal: j, by: a.id });
+    expect(openPortals(room, b)).not.toContain(j);
+    expect(openPortals(room, a)).toContain(j);
+  });
+
+  it('a miss stays private: other players see a card was taken, never which portal', () => {
+    const { room, rng } = game(3, 9);
+    const a = cur(room), b = second(room);
+    a.half = true; a.transport = 'H';
+    const j = portalsFor(a.spoke, room.S).find((x) => x !== a.keyPortal)!;
+    a.space = `R${6 * j + 3}`; a.outer = 30;
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [4], base: 4, steps: 4 };
+    const open = plansFor(room, a, 4).find((x) => x.portals.includes(j))!;
+    must(act(room, a.id, { type: 'move', path: open.path }, 1_000, rng));
+    expect(a.hasKey).toBe(false);
+    expect(room.spent![j]).toBeUndefined();
+    expect(viewFor(room, b.id, 0).spent.length).toBe(0);
+    const seen = viewFor(room, b.id, 0).events.find((e) => e.type === 'portal' && e.by === a.id)!;
+    expect(seen.portal).toBeUndefined();
+    expect(seen.card).toBeUndefined();
+    expect(viewFor(room, a.id, 0).events.find((e) => e.type === 'portal')!.card).toBeTruthy();
+  });
+
+  it('while your key is hidden every route that opens a portal outranks the roads, and the one opening most is first', () => {
+    let checked = 0;
+    for (const t of ['H', 'C', 'B'] as const) for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const { room } = game(4, seed, 'first', true);
+      const p = cur(room);
+      p.half = true; p.transport = t; p.space = 'R20'; p.outer = 26;
+      room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [6, 6, 2], base: 14, steps: 14 }; room.turn!.turbo = 0;
+      const plans = viewFor(room, p.id, 0).plans;
+      const opening = plans.filter((x) => x.portals.length > 0);
+      if (opening.length === 0) continue;
+      checked++;
+      const most = Math.max(...opening.map((x) => x.portals.length));
+      expect(plans[0].portals.length).toBe(most);
+      const firstPlain = plans.findIndex((x) => x.portals.length === 0);
+      if (firstPlain >= 0) expect(plans.slice(firstPlain).some((x) => x.portals.length > 0 && !x.stopsAtPortal)).toBe(false);
+      // a crash is only ever the last resort
+      const firstBump = plans.findIndex((x) => x.bump);
+      if (firstBump >= 0) expect(plans.slice(0, firstBump).every((x) => !x.bump)).toBe(true);
+      expect(plans.some((x) => x.top && x.portals.length > 0)).toBe(true);
+    }
+    expect(checked).toBeGreaterThanOrEqual(10); // the check really ran for all three transports
+  });
+
+  it('once the key is found, no portal is offered among the likeliest routes: the road to the Core comes first', () => {
+    const { room } = game(4, 3, 'first', true);
+    const p = cur(room);
+    p.half = true; p.hasKey = true; p.transport = 'C'; p.space = 'R20'; p.outer = 26;
+    p.visited = [p.keyPortal];
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [5, 5], base: 10, steps: 10 }; room.turn!.turbo = 0;
+    const plans = viewFor(room, p.id, 0).plans;
+    expect(plans.filter((x) => x.top).every((x) => x.portals.length === 0)).toBe(true);
   });
 });
 
@@ -609,6 +705,41 @@ describe('roadblocks', () => {
     expect(room.blockers![0].leaving).toBe(5_000);
     expect(room.events!.some((e) => e.type === 'bump' && e.by === p.id)).toBe(true);
     expect(start).toBeGreaterThanOrEqual(0);
+  });
+
+  it('Invincible drives straight through a roadblock; a plain car still crashes into it', () => {
+    const { room, rng } = game(3, 5, 'first', true);
+    const p = cur(room);
+    p.space = 'R7'; p.outer = 7; p.transport = 'C';
+    place(room, 'R9');
+    expect(plansFor(room, p, 4).some((x) => x.bump)).toBe(true);
+    p.shield = { kind: 'invincible', left: 2 };
+    const plans = plansFor(room, p, 4);
+    expect(plans.some((x) => x.bump || x.stopShort)).toBe(false);
+    const through = plans.find((x) => x.dest === 'R11')!;
+    expect(through).toBeTruthy();
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [2, 2], base: 4, steps: 4 };
+    must(act(room, p.id, { type: 'move', path: through.path }, 1_000, rng));
+    expect(p.space).toBe('R11');
+    expect(room.blockers![0].leaving).toBeUndefined(); // it stays: nobody crashed
+    expect(room.events!.some((e) => e.type === 'bump')).toBe(false);
+  });
+
+  it('a car or bus may always stop just short of a roadblock instead of crashing', () => {
+    const { room } = game(3, 5, 'first', true);
+    const p = cur(room);
+    p.space = 'R7'; p.outer = 7; p.transport = 'B';
+    place(room, 'R9');
+    const plans = plansFor(room, p, 4);
+    const stop = plans.find((x) => x.stopShort === 'roadblock')!;
+    expect(stop).toBeTruthy();
+    expect(stop.dest).toBe('R8');
+    expect(plans.some((x) => x.bump)).toBe(true); // crashing is still allowed, just never forced
+    // right up against it, standing still is the way to avoid it
+    p.space = 'R8'; p.outer = 8;
+    const here = plansFor(room, p, 4).find((x) => x.stopShort === 'roadblock')!;
+    expect(here.dest).toBe('R8');
+    expect(here.path).toEqual([]);
   });
 
   it('walkers walk straight past a roadblock', () => {

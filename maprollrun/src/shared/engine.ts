@@ -184,6 +184,35 @@ function allowed(p: Player, to: string): boolean {
   return true;
 }
 
+/** The portals still worth visiting for this player: their own window, minus any whose key another player has already taken. */
+export function openPortals(room: Room, p: Player): number[] {
+  return portalsFor(p.spoke, room.S).filter((j) => { const by = room.spent?.[j]; return by === undefined || by === p.id; });
+}
+
+/** Invincible drives straight through roadblocks. */
+const ignoresRoadblocks = (p: Player) => p.shield?.kind === 'invincible';
+
+/** Give every player a different portal for their key, each inside their own window, in a random way. */
+function assignKeys(windows: number[][], rng: Rng): number[] {
+  const n = windows.length;
+  const out = new Array<number>(n).fill(-1);
+  const taken = new Set<number>();
+  const order = shuffle(Array.from({ length: n }, (_, i) => i), rng);
+  const solve = (k: number): boolean => {
+    if (k === n) return true;
+    const i = order[k];
+    for (const j of shuffle(windows[i], rng)) {
+      if (taken.has(j)) continue;
+      taken.add(j); out[i] = j;
+      if (solve(k + 1)) return true;
+      taken.delete(j);
+    }
+    return false;
+  };
+  if (!solve(0)) windows.forEach((w, i) => { out[i] = w[Math.floor(rng() * w.length)]; });
+  return out;
+}
+
 type Mover = { trail: Snapshot[]; space: string; outer: number; half: boolean; lap: boolean };
 
 /** Send a mover back over the spaces they most recently travelled. */
@@ -207,7 +236,8 @@ function stepSim(c: Mover, item: string, spoke: number, S: number) {
 
 export function plansFor(room: Room, p: Player, steps: number): Plan[] {
   const S = room.S, need = halfRing(S), own = startSpace(p.spoke);
-  const myPortals = portalsFor(p.spoke, S);
+  const myPortals = openPortals(room, p);
+  const toCore = p.hasKey && p.lap ? stepsToCore(S, p, p.space, p.outer, p.lap) : 999; // the exact roll that gets this piece into the Core
   const out = new Map<string, Plan>();
   const record = (s: Sim, blocked: boolean) => {
     const key = s.path.join('>');
@@ -239,9 +269,12 @@ export function plansFor(room: Room, p: Player, steps: number): Plan[] {
     for (const e of neighbours(s.space, S, p.transport, p.spoke, unl)) {
       if (!allowed(p, e.to)) continue;
       // a car or bus that reaches a roadblock runs into it: the rest of the roll is lost and it slides back
-      if (p.transport !== 'H' && blockerAt(room, e.to)) {
-        if (s.left < 1) continue;
+      if (p.transport !== 'H' && !ignoresRoadblocks(p) && blockerAt(room, e.to)) {
         moved = true;
+        // the road ahead is blocked: the mover may stop just before it (the rest of the roll is lost) ...
+        const sk = s.path.join('>');
+        if (!out.has(sk)) out.set(sk, { path: s.path, dest: s.space, portals: s.portals, steps: steps - s.left, outer: s.outer, lap: s.lap, stopShort: 'roadblock' });
+        if (s.left < 1) continue;
         const hit = advance(s, e.to, !!e.ring, 1, need, p.spoke, S, own);
         const key = hit.path.join('>');
         if (!out.has(key)) {
@@ -254,6 +287,13 @@ export function plansFor(room: Room, p: Player, steps: number): Plan[] {
       }
       const cost = enterCost(room, p, e.to);
       if (cost > s.left) continue;
+      // the Core needs an exact roll: a bigger roll stops at its door, and wandering about to burn the spare steps does not count
+      if (e.to === 'CORE' && (cost < s.left || steps !== toCore)) {
+        moved = true;
+        const sk = s.path.join('>');
+        if (!out.has(sk)) out.set(sk, { path: s.path, dest: s.space, portals: s.portals, steps: steps - s.left, outer: s.outer, lap: s.lap, stopShort: 'core' });
+        continue;
+      }
       moved = true;
       const next = advance(s, e.to, !!e.ring, cost, need, p.spoke, S, own);
       go(next);
@@ -283,13 +323,14 @@ export function startGame(room: Room, rng: Rng, now: number): ActResult {
   room.discard = [];
   room.finished = [];
   room.log = [];
-  room.logN = 0; room.events = []; room.eventN = 0;
+  room.logN = 0; room.events = []; room.eventN = 0; room.spent = {};
+  const spokes = room.players.map((_, i) => Math.round((i * room.S) / n) % room.S);
+  const keys = assignKeys(spokes.map((sp) => portalsFor(sp, room.S)), rng);
   room.players.forEach((p, i) => {
-    const spoke = Math.round((i * room.S) / n) % room.S;
-    const portals = portalsFor(spoke, room.S);
+    const spoke = spokes[i];
     Object.assign(p, {
       spoke, transport: 'H' as Transport, space: startSpace(spoke), trail: [], outer: 0, half: false, lap: false,
-      keyPortal: portals[Math.floor(rng() * portals.length)], hasKey: false, visited: [], hand: [], skip: 0, repair: false,
+      keyPortal: keys[i], hasKey: false, visited: [], hand: [], skip: 0, repair: false,
       rain: false, shield: null, pending: null, footpathOnly: null, noCore: false, finishedRank: null,
     });
   });
@@ -388,6 +429,7 @@ function visitPortal(room: Room, p: Player, j: number, rng: Rng) {
   const found = p.keyPortal === j;
   if (found) {
     p.hasKey = true;
+    (room.spent ??= {})[j] = p.id;
     log(room, `${p.name} opens a portal and finds their access key! They also take a card.`);
   } else log(room, `${p.name} checks a portal: no key here, but they take a card.`);
   // the card is only named to the player who took it; everyone else just learns that one was drawn
@@ -406,7 +448,7 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
     const prog = progressOf(item, p.spoke, room.S);
     if (prog != null && prog >= halfRing(room.S)) p.half = true;
     if (ring && item === own && p.outer >= need && !p.lap) { p.lap = true; log(room, `${p.name} completes their lap.`); }
-    const blk = p.transport !== 'H' ? blockerAt(room, item) : undefined;
+    const blk = p.transport !== 'H' && !ignoresRoadblocks(p) ? blockerAt(room, item) : undefined;
     if (blk) {
       retrace(p, BLOCKER_BACK);
       blk.leaving = now;
@@ -535,7 +577,7 @@ export function act(room: Room, playerId: string, action: Action, now: number, r
       if (room.phase !== 'finished') return fail('The game is not over.');
       if (playerId !== room.hostId) return fail('Only the host can start a rematch.');
       room.players = room.players.filter((x) => !x.out);
-      room.phase = 'lobby'; room.turn = null; room.finished = []; room.log = []; room.logN = 0; room.events = []; room.eventN = 0; room.blockers = [];
+      room.phase = 'lobby'; room.turn = null; room.finished = []; room.log = []; room.logN = 0; room.events = []; room.eventN = 0; room.blockers = []; room.spent = {};
       res = OK;
       break;
     case 'leave':
@@ -620,7 +662,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       const key = (action.path ?? []).join('>');
       const plan = plans.find((x) => x.path.join('>') === key);
       if (!plan) return fail('That move is not possible.');
-      emit(room, { type: 'move', by: p.id, steps: plan.steps, transport: p.transport, text: `${p.name} moved ${plan.steps}` });
+      emit(room, { type: 'move', by: p.id, steps: plan.path.filter((x) => x[0] !== 'P').length, transport: p.transport, text: `${p.name} moved ${plan.steps}` });
       execute(room, p, plan, rng, now);
       if (room.phase === 'playing') endTurn(room);
       return OK;
@@ -702,10 +744,11 @@ const KIND_ORDER = { core: 0, outer: 1, inner: 2, spoke: 3, footpath: 4 } as con
 
 /** Sort the choices best first and mark the few likeliest ones (one per kind of road) as `top`. */
 function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
-  // walking down a spoke and straight back to where you started is no move at all: only offer it if nothing else is possible
-  const moving = plans.filter((pl) => pl.dest !== p.space || pl.portals.length > 0);
+  // walking down a spoke and straight back to where you started is no move at all: only offer it if nothing else is possible.
+  // Stopping short on purpose (before a roadblock, or at the Core's door) is always a real choice.
+  const moving = plans.filter((pl) => pl.dest !== p.space || pl.portals.length > 0 || pl.stopShort);
   if (moving.length > 0) plans = moving;
-  const myPortals = portalsFor(p.spoke, room.S);
+  const myPortals = openPortals(room, p);
   const unvisited = myPortals.filter((j) => !p.visited.includes(j)).length;
   for (const pl of plans) {
     const d = pl.bump ? pl.bounceTo! : pl.dest;
@@ -716,26 +759,35 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
     const keyWork = p.hasKey ? 0 : 1.2 * Math.max(0, unvisited - pl.portals.length);
     pl.rest = Math.round((togo + keyWork + (pl.blocked ? 0.5 : 0)) * 10) / 10;
   }
-  const order = (a: Plan, b: Plan) => (a.rest! - b.rest!) || (KIND_ORDER[a.kind!] - KIND_ORDER[b.kind!]);
+  // Priority: until the key is found, opening portals comes first (the most portals first); after that, getting to the Core.
+  // Running into a roadblock always comes last within its tier.
+  const tier = (pl: Plan) => (p.hasKey ? 0 : -10 * pl.portals.length - (pl.stopsAtPortal != null ? 1 : 0)) + (pl.bump ? 5 : 0);
+  const order = (a: Plan, b: Plan) => (tier(a) - tier(b)) || (a.rest! - b.rest!) || (KIND_ORDER[a.kind!] - KIND_ORDER[b.kind!]);
   const sorted = plans.slice().sort(order);
+  // once the key is in hand, other portals are not worth the steps: they stay in "more routes" only
+  const cands = p.hasKey && sorted.some((pl) => pl.portals.length === 0) ? sorted.filter((pl) => pl.portals.length === 0) : sorted;
   const seen = new Set<string>();
   let n = 0;
-  for (const pl of sorted) {
+  for (const pl of cands) {
     const k = `${pl.kind}|${pl.portals.length > 0}`;
     if (seen.has(k) || n >= 3) continue;
     seen.add(k);
     pl.top = true;
     n += 1;
   }
-  // Until the key is found, never hide a portal: every portal a move can open, or stop beside to open next turn, is offered.
+  // Until the key is found, never hide a portal: every portal a move can open, or stop beside to open next turn, is offered,
+  // and so is the move that opens the most portals.
   if (!p.hasKey) {
+    const best = (list: Plan[]) => list.slice().sort((a, b) => (a.bump ? 1 : 0) - (b.bump ? 1 : 0) || a.rest! - b.rest!)[0];
     for (const j of myPortals) {
       if (p.visited.includes(j)) continue;
-      const opens = sorted.filter((pl) => pl.portals.includes(j)).sort((a, b) => (a.portals.length - b.portals.length) || (a.rest! - b.rest!))[0];
+      const opens = best(sorted.filter((pl) => pl.portals.includes(j)).filter((pl, _, all) => pl.portals.length === Math.min(...all.map((x) => x.portals.length))));
       if (opens) opens.top = true;
       const beside = sorted.find((pl) => pl.stopsAtPortal === j);
       if (beside) beside.top = true;
     }
+    const most = Math.max(0, ...sorted.map((pl) => pl.portals.length));
+    if (most > 0) best(sorted.filter((pl) => pl.portals.length === most))!.top = true;
   }
   return sorted;
 }
@@ -768,7 +820,9 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
     turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
-    events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined } : e)),
+    spent: Object.entries(room.spent ?? {}).map(([portal, by]) => ({ portal: Number(portal), by })),
+    // what a player opened is private: others learn only that a card was drawn, and which portal if (and only if) a key was found there
+    events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined, portal: e.found ? e.portal : undefined } : e)),
   };
 }
 

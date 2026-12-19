@@ -30,11 +30,13 @@ function nearSpoke(id: string, S: number): number | null {
 }
 
 function planLabel(p: Plan, S: number): string {
-  if (p.bump) return '🚧 Run into the roadblock: you slide back 3, lose the rest of the roll, and it drives off';
   const spokeIn = p.path.find((id) => id[0] === 'A' || id[0] === 'B');
   const n = spokeIn ? Number(spokeIn.slice(1)) + 1 : null;
   let text: string;
-  if (p.dest === 'CORE') text = 'Straight into the Core!';
+  if (p.bump) text = '🚧 Run into the roadblock: you slide back 3, lose the rest of the roll, and it drives off';
+  else if (p.stopShort === 'roadblock') text = '✋ Stop just before the roadblock and keep your place';
+  else if (p.stopShort === 'core') text = "🚪 Stop at the Core's door: the Core needs the exact roll";
+  else if (p.dest === 'CORE') text = 'Straight into the Core!';
   else if (p.kind === 'core') text = 'Down the road to the Core';
   else if (p.kind === 'outer') text = n ? `Cut through spoke ${n} and rejoin the outer ring` : 'Drive on along the outer ring';
   else if (p.kind === 'spoke') text = `Walk onto spoke ${n ?? ''}`.trim();
@@ -45,8 +47,9 @@ function planLabel(p: Plan, S: number): string {
   if (p.portals.length) {
     const endsAtPortal = p.path[p.path.length - 1]?.[0] === 'P';
     if (endsAtPortal) return `🔑 Open portal ${portals} and stay beside it`;
-    return `🔑 Open portal${p.portals.length > 1 ? 's' : ''} ${portals}, then ${text.charAt(0).toLowerCase()}${text.slice(1)}${ns != null ? ` · ending near spoke ${ns + 1}` : ''}`;
+    return `🔑 Open portal${p.portals.length > 1 ? 's' : ''} ${portals}, then ${text.charAt(0).toLowerCase()}${text.slice(1)}${!p.bump && !p.stopShort && ns != null ? ` · ending near spoke ${ns + 1}` : ''}`;
   }
+  if (p.bump || p.stopShort) return text;
   const bits = [text];
   if (ns != null && p.dest !== 'CORE') bits.push(`ending near spoke ${ns + 1}`);
   if (p.blocked) bits.push('stops short');
@@ -116,9 +119,12 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
     else setSel(i);
   };
 
-  // While the key is still hidden, routes that open portals come first, the ones opening the most portals at the very top.
-  const rank = (p: Plan) => (view.you.keyFound ? 0 : p.portals.length * 10 + (p.stopsAtPortal != null ? 1 : 0));
-  const shown = view.plans.map((p, i) => ({ p, i })).filter((x) => all || !!x.p.top).sort((x, y) => rank(y.p) - rank(x.p));
+  // The game already orders the routes: while your key is hidden the ones opening portals come first (most portals at the very top),
+  // after the key the road to the Core comes first, and running into a roadblock always comes last.
+  const shown = view.plans.map((p, i) => ({ p, i })).filter((x) => all || !!x.p.top);
+  /** The length of each player's latest move, so their piece slides for as long as the move is long. */
+  const moveSteps: Record<string, number> = {};
+  for (const e of view.events) if (e.type === 'move' && e.by && e.steps != null) moveSteps[e.by] = e.steps;
   const selectable = [me.transport, ...view.canSwap];
   // Nothing is pre-selected: every turn you choose how to travel. If only one way is possible it is chosen for you.
   const tKey = `${view.turn?.playerId}|${stage}`;
@@ -164,6 +170,8 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         keyFound={view.you.keyFound}
         plans={mine && stage === 'rolled' ? view.plans : []}
         blockers={view.blockers}
+        spent={view.spent}
+        moveSteps={moveSteps}
         visible={shown.map((x) => x.i)}
         sel={sel}
         onPick={pick}

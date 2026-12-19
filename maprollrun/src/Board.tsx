@@ -3,6 +3,7 @@ import { RADII, coords, portalCoords, portalRingSpace, polar, ringLen, spokeAngl
 import type { BlockerView, Plan, PublicPlayer } from './shared/types';
 import type { Burst } from './useGameEvents';
 import { T_ICON, color } from './palette';
+import { moveSeconds } from './timing';
 
 interface Props {
   S: number;
@@ -18,6 +19,10 @@ interface Props {
   blockers?: BlockerView[];
   turnId?: string | null;
   bursts?: Burst[];
+  /** portals whose key has been found, and by whom: everyone sees these */
+  spent?: { portal: number; by: string }[];
+  /** how long each player's latest move was, in spaces */
+  moveSteps?: Record<string, number>;
 }
 
 const BASE = [76, 76, 848, 848];
@@ -93,7 +98,7 @@ function Bush({ x, y, r }: { x: number; y: number; r: number }) {
   );
 }
 
-export function Board({ S, players, youId, portals, visited, keyFound, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [] }: Props) {
+export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], moveSteps = {} }: Props) {
   const N = ringLen(S);
   const unit = 360 / S;
   const you = players.find((p) => p.id === youId);
@@ -225,16 +230,32 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
         );
       })}
 
-      {/* portals */}
+      {/* portals: a portal whose key was found shows the finder's name to everybody; a miss is only ever shown to the one who opened it */}
       {Array.from({ length: S }, (_, j) => {
         const c = portalCoords(j, S), r = coords(portalRingSpace(j), S);
         const open = portals.includes(j);
         const seen = visited.includes(j);
+        const by = spent.find((x) => x.portal === j)?.by;
+        const finder = by ? players.find((p) => p.id === by) : undefined;
+        const fi = finder ? players.indexOf(finder) : -1;
+        const label = finder ? (finder.id === youId ? 'You' : finder.name.length > 7 ? finder.name.slice(0, 6) + '…' : finder.name) : '';
+        const w = label.length * 10 + 18;
+        const dy = c.y - 500;
+        // the name tag sits just above (top half of the board) or below the portal, kept inside the board
+        const tx = Math.max(BASE[0] + w / 2 + 2, Math.min(BASE[0] + BASE[2] - w / 2 - 2, c.x));
+        const ty = Math.max(BASE[1] + 12, Math.min(BASE[1] + BASE[3] - 12, c.y + (dy < -60 ? -40 : 40)));
         return (
-          <g key={j} opacity={open ? 1 : 0.5}>
+          <g key={j} opacity={open || finder ? 1 : 0.5} data-testid={finder ? `spent-${j}` : undefined}>
             <line x1={r.x} y1={r.y} x2={c.x} y2={c.y} stroke="#8a6d1d" strokeWidth="6" strokeLinecap="round" />
-            <circle cx={c.x} cy={c.y} r="21" fill={seen ? '#dcdcdc' : open ? '#ffd23f' : '#f3e7b0'} stroke="#6b5310" strokeWidth="3.5" filter="url(#shadow)" />
-            <text x={c.x} y={c.y + 8} textAnchor="middle" fontSize="22">{seen ? (keyFound ? '✔' : '✖') : '🗝️'}</text>
+            {finder && <circle cx={c.x} cy={c.y} r="30" fill="none" stroke={color(fi)} strokeWidth="3" opacity=".55" className="pulse" />}
+            <circle cx={c.x} cy={c.y} r="21" fill={finder ? color(fi) : seen ? '#dcdcdc' : open ? '#ffd23f' : '#f3e7b0'} stroke={finder ? '#fff' : '#6b5310'} strokeWidth="3.5" filter="url(#shadow)" />
+            <text x={c.x} y={c.y + 8} textAnchor="middle" fontSize="22">{finder ? '🔑' : seen ? '✖' : '🗝️'}</text>
+            {finder && (
+              <g>
+                <rect x={tx - w / 2} y={ty - 12} width={w} height="24" rx="12" fill={color(fi)} stroke="#fff" strokeWidth="2.5" />
+                <text x={tx} y={ty + 5.5} textAnchor="middle" fontSize="15" fontWeight="900" fill="#fff">{label}</text>
+              </g>
+            )}
           </g>
         );
       })}
@@ -302,7 +323,7 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
           <g key={dest} onClick={() => onPick?.(isSel && idxs.length > 1 ? idxs[(idxs.indexOf(sel!) + 1) % idxs.length] : idxs[0])} style={{ cursor: 'pointer' }} data-testid={`dest-${dest}`}>
             <circle cx={c.x} cy={c.y} r="30" fill="transparent" />
             <circle cx={c.x} cy={c.y} r="26" fill={isSel ? '#ff3d81' : '#ffffff'} fillOpacity={isSel ? 0.97 : 0.9} stroke="#ff3d81" strokeWidth="5" className={isSel ? '' : 'pulse'} filter="url(#shadow)" />
-            <text x={c.x} y={c.y + 7} textAnchor="middle" fontSize="20" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : plans[idxs[0]].bump ? '💥' : '▶'}</text>
+            <text x={c.x} y={c.y + 7} textAnchor="middle" fontSize="20" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : plans[idxs[0]].bump ? '💥' : plans[idxs[0]].stopShort ? '✋' : '▶'}</text>
           </g>
         );
       })}
@@ -325,7 +346,7 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
         const turn = p.id === turnId, me = p.id === youId;
         const tags = [p.rain ? '🌧️' : '', p.pending === 'marsh' ? '🌾' : p.pending === 'flood' ? '🌊' : '', p.skip > 0 && !p.repair ? '🚦' : '', p.repair ? '🔧' : ''].filter(Boolean).join('');
         return (
-          <g key={p.id} style={{ transform: `translate(${x}px, ${y}px)`, transition: 'transform .6s cubic-bezier(.3,.8,.3,1)' }}>
+          <g key={p.id} style={{ transform: `translate(${x}px, ${y}px)`, transition: `transform ${moveSeconds(moveSteps[p.id] ?? 4).toFixed(2)}s cubic-bezier(.3,.8,.3,1)` }}>
             {p.repair && <circle r={rad + 9} fill="#000" fillOpacity=".25" stroke="#ffb703" strokeWidth="3" strokeDasharray="5 5" />}
             <g opacity={p.repair ? 0.7 : 1}>
               {turn && <circle r={rad + 10} fill="none" stroke="#fff" strokeWidth="4" className="pulse" />}

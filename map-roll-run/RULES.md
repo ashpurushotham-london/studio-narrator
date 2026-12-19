@@ -23,8 +23,11 @@
 - Once you have finished your lap and have your access key, your own spoke becomes a wide road for every transport.
 
 ## Access key
-- Each player has one access key, hidden in one of their portals. Their portals open once they have completed half a rotation, whatever transport they use. Which portal holds the key is shuffled at random, with no fixed order: in the best case the first portal visited has it, in the worst case a player searches every portal.
+- Each player has one access key, hidden in one of their portals. Their portals open once they have completed half a rotation, whatever transport they use. Which portal holds the key is shuffled at random, with no fixed order: in the best case the first portal visited has it, in the worst case a player searches every portal. Every key is in a different portal, so a portal holds at most one player's key.
 - No key, no Core.
+- Until a player has their key, the game offers every route that opens a portal ahead of plain roads, and the route that opens the most portals comes first. After the key, the road to the Core comes first and other portals are not offered among the likeliest routes.
+- A miss is private: only the player who opened the portal knows it was not theirs, and the others see only that a card was taken. A find is public: the portal shows the finder's colour and name to everybody, and from then on it is closed to everyone else (no more visits, no more cards from it).
+- The Core needs the exact roll: if you are 6 spaces from the Core you enter only on a 6. A bigger roll stops you at the Core's door and you try again next turn. Wandering about to burn the spare steps does not count.
 - A visit from the ring to a portal and back costs 2 spaces for a walker, 3 for a car, 4 for a bus. Leftover steps carry on.
 - Every portal visit also rewards the player with the top card of the power-card deck, whether or not it held their key.
 
@@ -51,7 +54,9 @@
 - Neutral roadblock vehicles sit on ordinary outer-ring spaces (never on a start space or a portal space): 2 on the 48-space board, 3 on the 72-space board.
 - A roadblock stays about a minute, then turns left, drives off the board and turns up somewhere else. No timer is shown. Nothing moves while a player is choosing their move.
 - A car or bus that reaches a roadblock runs into it: the rest of the roll is lost, it slides back 3 spaces along the way it came, and the roadblock drives off. It is not damaged and loses no chance.
-- Walkers walk straight past roadblocks.
+- Invincible drives straight through roadblocks. (Shield 2 does not.)
+- A car or bus is never forced to crash: it may always stop just short of a roadblock and keep its place. The routes list shows crashing last.
+- Walkers walk straight past roadblocks. Switching to a walker is the way to get past one.
 - Placeholder numbers (to tune): count, one minute, 3 spaces back.
 
 ## Winning

@@ -17,7 +17,7 @@
 - A walker is never hit by a vehicle it walks past, and nothing can hit a walker on a portal spur.
 
 ## Lap and shortcuts
-- A lap ends back at your own start on the outer ring. At least 24 of the 48 outer-ring spaces (a semicircle) must have been driven on the outer ring. The rest may be shortcuts.
+- A lap ends back at your own start on the outer ring. At least 24 of the 48 outer-ring spaces (a semicircle) must have been driven on the outer ring. The rest may be shortcuts, in any mix of spokes, inner ring and footpath ring. Getting back to your own start counts however you arrive: along the outer ring, or out of your own spoke after a shortcut. From there your own spoke leads into the Core.
 - Shortcuts are for walkers only, from the very first move: any spoke, the inner ring or the footpath ring, clockwise only, then out by another spoke.
 - Walkers may use other players' spokes to dodge or cut across, but never to reach the Core. Only your own spoke goes in.
 - Once you have finished your lap and have your access key, your own spoke becomes a wide road for every transport.

@@ -231,7 +231,7 @@ function stepSim(c: Mover, item: string, spoke: number, S: number) {
   c.space = item;
   const prog = progressOf(item, spoke, S);
   if (prog != null && prog >= halfRing(S)) c.half = true;
-  if (ring && item === startSpace(spoke) && c.outer >= halfRing(S)) c.lap = true;
+  if (item === startSpace(spoke) && c.outer >= halfRing(S)) c.lap = true; // back at your own start, by the ring or by a spoke
 }
 
 export function plansFor(room: Room, p: Player, steps: number): Plan[] {
@@ -309,7 +309,7 @@ function advance(s: Sim, to: string, ring: boolean, cost: number, need: number, 
   if (ring) outer += 1;
   const prog = progressOf(to, spoke, S);
   if (prog != null && prog >= halfRing(S)) half = true;
-  if (ring && to === own && outer >= need) lap = true;
+  if (to === own && outer >= need) lap = true; // back at your own start, by the ring or by a spoke
   return { ...s, space: to, left: s.left - cost, outer, half, lap, path: [...s.path, to] };
 }
 
@@ -447,7 +447,7 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
     p.space = item;
     const prog = progressOf(item, p.spoke, room.S);
     if (prog != null && prog >= halfRing(room.S)) p.half = true;
-    if (ring && item === own && p.outer >= need && !p.lap) { p.lap = true; log(room, `${p.name} completes their lap.`); }
+    if (item === own && p.outer >= need && !p.lap) { p.lap = true; log(room, `${p.name} completes their lap.`); }
     const blk = p.transport !== 'H' && !ignoresRoadblocks(p) ? blockerAt(room, item) : undefined;
     if (blk) {
       retrace(p, BLOCKER_BACK);
@@ -716,7 +716,7 @@ function distTable(S: number, t: Player['transport'], spoke: number): Map<string
         for (const e of neighbours(sp, S, t, spoke, l)) {
           const ring = isRing(sp) && isRing(e.to);
           const o2 = ring ? Math.min(need, o + 1) : o;
-          const l2 = l || (ring && e.to === own && o2 >= need);
+          const l2 = l || (e.to === own && o2 >= need);
           const to = `${e.to}|${o2}|${l2 ? 1 : 0}`;
           const arr = rev.get(to);
           if (arr) arr.push(from); else rev.set(to, [from]);

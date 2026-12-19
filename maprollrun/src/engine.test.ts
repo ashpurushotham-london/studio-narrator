@@ -238,6 +238,30 @@ describe('portals and laps', () => {
     must(act(r2, q.id, { type: 'move', path: pl.path }, 0, g2));
     expect(q.lap).toBe(false);
   });
+  it('coming back to your own start down your own spoke also completes the lap, so the spoke then leads into the Core', () => {
+    const { room, rng } = game(3, 6);
+    const p = cur(room);
+    p.transport = 'H';
+    // 85% of the way round on the outer ring, then a footpath-ring shortcut that ends on the own spoke
+    p.space = `A${p.spoke}`; p.outer = 40; p.half = true; p.hasKey = true;
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
+    const home = plansFor(room, p, 1).find((x) => x.dest === startSpace(p.spoke))!;
+    expect(home).toBeTruthy();
+    expect(home.lap).toBe(true);
+    must(act(room, p.id, { type: 'move', path: home.path }, 0, rng));
+    expect(p.space).toBe(startSpace(p.spoke));
+    expect(p.lap).toBe(true);
+    // and from there the own spoke leads to the Core at the exact roll
+    let rolls = 0;
+    for (let n = 1; n <= 12; n++) if (plansFor(room, p, n).some((x) => x.dest === 'CORE')) rolls++;
+    expect(rolls).toBeGreaterThan(0);
+    // a walker that has not driven a semicircle gets no lap from walking back up its own spoke
+    const { room: r2 } = game(3, 6);
+    const q = cur(r2);
+    q.transport = 'H'; q.space = `A${q.spoke}`; q.outer = 10; q.half = true;
+    const back = plansFor(r2, q, 1).find((x) => x.dest === startSpace(q.spoke))!;
+    expect(back.lap).toBeFalsy();
+  });
   it('only your own spoke leads into the Core, once lap and key are done', () => {
     const { room } = game(3, 6);
     const p = cur(room);

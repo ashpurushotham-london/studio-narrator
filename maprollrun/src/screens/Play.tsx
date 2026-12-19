@@ -14,7 +14,20 @@ const Die = ({ n }: { n: number }) => (
 
 const ROAD: Record<string, string> = { outer: 'the outer ring', inner: 'the inner ring', footpath: 'the footpath ring', spoke: 'a spoke', core: 'the Core road' };
 
-function planLabel(p: Plan): string {
+/** The spoke a space is closest to, for telling similar routes apart. */
+function nearSpoke(id: string, S: number): number | null {
+  const m = /^([RABCMI])(\d+)(?:\.(\d+))?$/.exec(id);
+  if (!m) return null;
+  const n = Number(m[2]), k = m[3] == null ? 0 : Number(m[3]);
+  switch (m[1]) {
+    case 'R': return Math.round(n / 6) % S;
+    case 'M': return (n + (k >= 2 ? 1 : 0)) % S;
+    case 'I': return (n + (k >= 2 ? 1 : 0)) % S;
+    default: return n;
+  }
+}
+
+function planLabel(p: Plan, S: number): string {
   const spokeIn = p.path.find((id) => id[0] === 'A' || id[0] === 'B');
   const n = spokeIn ? Number(spokeIn.slice(1)) + 1 : null;
   let text: string;
@@ -24,6 +37,8 @@ function planLabel(p: Plan): string {
   else if (p.kind === 'spoke') text = `Walk onto spoke ${n ?? ''}`.trim();
   else text = n ? `Take spoke ${n}, then the ${p.kind} ring` : `Go on along ${ROAD[p.kind ?? 'outer']}`;
   const bits = [text];
+  const ns = nearSpoke(p.dest, S);
+  if (ns != null && p.dest !== 'CORE') bits.push(`ending near spoke ${ns + 1}`);
   if (p.portals.length) bits.push(`check portal${p.portals.length > 1 ? 's' : ''} ${p.portals.map((j) => j + 1).join(', ')}`);
   if (p.blocked) bits.push('stops short');
   return bits.join(' · ');
@@ -54,7 +69,7 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
     return !e;
   };
 
-  const shown = view.plans.map((p, i) => ({ p, i })).filter((x) => all || x.p.top || x.p.top === undefined);
+  const shown = view.plans.map((p, i) => ({ p, i })).filter((x) => all || !!x.p.top);
   const hidden = view.plans.length - shown.length;
   const pending = me.pending && me.transport === 'H' && mine && stage === 'start';
   const roll = turn?.roll;
@@ -137,8 +152,7 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
             <div className="plans">
               {shown.map(({ p, i }) => (
                 <button key={i} className={`plan ${sel === i ? 'on' : ''}`} onClick={() => setSel(i)}>
-                  <span>{planLabel(p)}</span>
-                  {p.rest != null && p.dest !== 'CORE' && <small>about {Math.round(p.rest)} to the Core after this</small>}
+                  <span>{planLabel(p, view.S)}</span>
                 </button>
               ))}
               {hidden > 0 && <button className="btn ghost" onClick={() => setAll(true)}>Show {hidden} more route{hidden === 1 ? '' : 's'}</button>}

@@ -444,3 +444,24 @@ describe('route ranking', () => {
     expect(a.map((x) => x[1])).toEqual(b.map((x) => x[1]));
   });
 });
+
+describe('pointless routes', () => {
+  it('does not offer walking down a spoke and straight back to the start when there is a real move', () => {
+    const { room } = game(4, 3);
+    const p = cur(room);
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [2], base: 2, steps: 2 };
+    expect(plansFor(room, p, 2).some((x) => x.dest === p.space)).toBe(true); // legal in the rules
+    const v = viewFor(room, p.id, 0);
+    expect(v.plans.some((x) => x.dest === p.space)).toBe(false);
+    expect(v.plans.length).toBeGreaterThan(0);
+  });
+  it('marks every route as top or not, never undecided, and shows at most three tops', () => {
+    const { room } = game(8, 5);
+    const p = cur(room);
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [6], base: 6, steps: 6 };
+    const v = viewFor(room, p.id, 0);
+    expect(v.plans.every((x) => typeof x.top === 'boolean')).toBe(true);
+    expect(v.plans.filter((x) => x.top).length).toBeLessThanOrEqual(3);
+    expect(v.plans.length).toBeGreaterThan(3);
+  });
+});

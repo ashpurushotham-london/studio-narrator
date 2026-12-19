@@ -549,11 +549,15 @@ const KIND_ORDER = { core: 0, outer: 1, inner: 2, spoke: 3, footpath: 4 } as con
 
 /** Sort the choices best first and mark the few likeliest ones (one per kind of road) as `top`. */
 function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
+  // walking down a spoke and straight back to where you started is no move at all: only offer it if nothing else is possible
+  const moving = plans.filter((pl) => pl.dest !== p.space || pl.portals.length > 0);
+  if (moving.length > 0) plans = moving;
   const memo = new Map<string, number>();
   const myPortals = portalsFor(p.spoke, room.S);
   const unvisited = myPortals.filter((j) => !p.visited.includes(j)).length;
   for (const pl of plans) {
     const d = pl.dest;
+    pl.top = false;
     pl.kind = d === 'CORE' || d[0] === 'C' ? 'core' : d[0] === 'R' ? 'outer' : d[0] === 'I' ? 'inner' : d[0] === 'M' ? 'footpath' : 'spoke';
     const togo = stepsToCore(room.S, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap, memo);
     // keys: each portal still unopened is expected extra work; a visit also pays a card. Never uses where the key really is.

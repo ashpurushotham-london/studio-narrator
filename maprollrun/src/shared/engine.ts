@@ -515,34 +515,51 @@ export function tick(room: Room, now: number, _rng: Rng): boolean {
 
 // ---------------------------------------------------------------- views
 
-/** Fewest steps from here to the Core, ignoring hits and cards. Used only to rank the choices on offer. */
-function stepsToCore(S: number, p: Player, space: string, outer: number, lap: boolean, memo: Map<string, number>): number {
-  const need = halfRing(S), own = startSpace(p.spoke);
-  const key = `${space}|${Math.min(outer, need)}|${lap ? 1 : 0}`;
-  const hit = memo.get(key);
-  if (hit != null) return hit;
-  const seen = new Set<string>([key]);
-  let frontier: [string, number, boolean][] = [[space, Math.min(outer, need), lap]];
-  let d = 0, found = 999;
-  while (frontier.length && found === 999 && d < 160) {
-    const next: [string, number, boolean][] = [];
-    for (const [sp, o, l] of frontier) {
-      if (sp === 'CORE') { found = d; break; }
-      for (const e of neighbours(sp, S, p.transport, p.spoke, l)) {
-        const ring = isRing(sp) && isRing(e.to);
-        const o2 = ring ? Math.min(need, o + 1) : o;
-        const l2 = l || (ring && e.to === own && o2 >= need);
-        const k = `${e.to}|${o2}|${l2 ? 1 : 0}`;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        next.push([e.to, o2, l2]);
+const distCache = new Map<string, Map<string, number>>();
+
+/** Steps to the Core from every state (space, outer-ring steps driven up to a semicircle, lap done), for one mover. Built once and cached. */
+function distTable(S: number, t: Player['transport'], spoke: number): Map<string, number> {
+  const ck = `${S}|${t}|${spoke}`;
+  const hit = distCache.get(ck);
+  if (hit) return hit;
+  const need = halfRing(S), own = startSpace(spoke), L = ringLen(S);
+  const nodes: string[] = ['CORE'];
+  for (let n = 0; n < L; n++) nodes.push(`R${n}`);
+  for (let i = 0; i < S; i++) {
+    nodes.push(`A${i}`, `B${i}`, `C${i}`);
+    for (let k = 0; k < 4; k++) nodes.push(`M${i}.${k}`);
+    for (let k = 0; k < 3; k++) nodes.push(`I${i}.${k}`);
+  }
+  const rev = new Map<string, string[]>();
+  for (const sp of nodes) {
+    for (let o = 0; o <= need; o++) {
+      for (const l of [false, true]) {
+        const from = `${sp}|${o}|${l ? 1 : 0}`;
+        for (const e of neighbours(sp, S, t, spoke, l)) {
+          const ring = isRing(sp) && isRing(e.to);
+          const o2 = ring ? Math.min(need, o + 1) : o;
+          const l2 = l || (ring && e.to === own && o2 >= need);
+          const to = `${e.to}|${o2}|${l2 ? 1 : 0}`;
+          const arr = rev.get(to);
+          if (arr) arr.push(from); else rev.set(to, [from]);
+        }
       }
     }
-    frontier = next;
-    d += 1;
   }
-  memo.set(key, found);
-  return found;
+  const dist = new Map<string, number>();
+  let frontier: string[] = [];
+  for (let o = 0; o <= need; o++) for (const l of [0, 1]) { const k = `CORE|${o}|${l}`; dist.set(k, 0); frontier.push(k); }
+  for (let d = 1; frontier.length; d++) {
+    const next: string[] = [];
+    for (const k of frontier) for (const from of rev.get(k) ?? []) if (!dist.has(from)) { dist.set(from, d); next.push(from); }
+    frontier = next;
+  }
+  distCache.set(ck, dist);
+  return dist;
+}
+
+function stepsToCore(S: number, p: Player, space: string, outer: number, lap: boolean): number {
+  return distTable(S, p.transport, p.spoke).get(`${space}|${Math.min(outer, halfRing(S))}|${lap ? 1 : 0}`) ?? 999;
 }
 
 const KIND_ORDER = { core: 0, outer: 1, inner: 2, spoke: 3, footpath: 4 } as const;
@@ -552,14 +569,13 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
   // walking down a spoke and straight back to where you started is no move at all: only offer it if nothing else is possible
   const moving = plans.filter((pl) => pl.dest !== p.space || pl.portals.length > 0);
   if (moving.length > 0) plans = moving;
-  const memo = new Map<string, number>();
   const myPortals = portalsFor(p.spoke, room.S);
   const unvisited = myPortals.filter((j) => !p.visited.includes(j)).length;
   for (const pl of plans) {
     const d = pl.dest;
     pl.top = false;
     pl.kind = d === 'CORE' || d[0] === 'C' ? 'core' : d[0] === 'R' ? 'outer' : d[0] === 'I' ? 'inner' : d[0] === 'M' ? 'footpath' : 'spoke';
-    const togo = stepsToCore(room.S, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap, memo);
+    const togo = stepsToCore(room.S, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap);
     // keys: each portal still unopened is expected extra work; a visit also pays a card. Never uses where the key really is.
     const keyWork = p.hasKey ? 0 : 1.2 * Math.max(0, unvisited - pl.portals.length);
     pl.rest = Math.round((togo + keyWork + (pl.blocked ? 0.5 : 0)) * 10) / 10;

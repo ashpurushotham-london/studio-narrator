@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { act, joinRoom, newRoom, openPortals, plansFor, startGame, tick, viewFor, type Rng } from './shared/engine';
-import { halfRing, neighbours, portalsFor, ringLen, startSpace } from './shared/board';
+import { coords, halfRing, neighbours, portalCoords, portalsFor, ringLen, startSpace } from './shared/board';
 import { DECK_SIZE } from './shared/cards';
 import type { Action, Room } from './shared/types';
 
@@ -367,6 +367,99 @@ describe('access keys and portals', () => {
     room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [5, 5], base: 10, steps: 10 }; room.turn!.turbo = 0;
     const plans = viewFor(room, p.id, 0).plans;
     expect(plans.filter((x) => x.top).every((x) => x.portals.length === 0)).toBe(true);
+  });
+});
+
+describe('drawing a route', () => {
+  const at = (room: Room, id: string): [number, number] => { const c = id[0] === 'P' ? portalCoords(Number(id.slice(1)), room.S) : coords(id, room.S); return [c.x, c.y]; };
+  /** a finger-like line over a plan's route: sampled every few units and wobbled by up to `wob` */
+  const draw = (room: Room, start: string, path: string[], wob: number, seed: number): [number, number][] => {
+    const rnd = seeded(seed);
+    const pts = [start, ...path].map((id) => at(room, id));
+    const out: [number, number][] = [];
+    for (let i = 1; i < pts.length; i++) {
+      for (let k = 0; k < 6; k++) {
+        const t = k / 6;
+        out.push([pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t + (rnd() - 0.5) * 2 * wob, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t + (rnd() - 0.5) * 2 * wob]);
+      }
+    }
+    out.push([pts[pts.length - 1][0] + (rnd() - 0.5) * wob, pts[pts.length - 1][1] + (rnd() - 0.5) * wob]);
+    return out;
+  };
+  const rolled = (room: Room, steps: number) => { room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [steps], base: steps, steps }; room.turn!.turbo = 0; };
+
+  it('follows a wobbly line to the very route it was drawn along, for every transport and roll', () => {
+    let tried = 0, wrong = 0;
+    for (const t of ['H', 'C', 'B'] as const) for (const steps of [3, 6, 9, 12]) for (const seed of [1, 2]) {
+      const { room, rng } = game(4, seed, 'first', true);
+      const p = cur(room);
+      p.transport = t; p.half = true; p.space = 'R20'; p.outer = 26; p.hasKey = false;
+      rolled(room, steps);
+      const plans = plansFor(room, p, steps).filter((x) => x.path.length > 0 && !x.bump && !x.stopShort);
+      for (const pl of plans.filter((_, i) => i % 7 === 0).slice(0, 12)) {
+        tried++;
+        const r = act(room, p.id, { type: 'trace', points: draw(room, p.space, pl.path, 12, tried) }, 0, rng);
+        if (!r.ok) { wrong++; continue; }
+        const got = room.turn!.traced!;
+        if (got.path.join('>') !== pl.path.join('>') && got.dest !== pl.dest) wrong++;
+      }
+    }
+    expect(tried).toBeGreaterThan(40);
+    expect(wrong).toBe(0);
+  });
+
+  it('moves along the drawn route, and works for a roll too long to list every route', () => {
+    const { room, rng } = game(3, 2);
+    const p = cur(room);
+    p.transport = 'H'; p.space = 'R20'; p.outer = 26; p.half = true;
+    rolled(room, 6); room.turn!.turbo = 10; // a 6 plus Turbo 10: more routes than the list can hold
+    const route = plansFor(room, p, 16).filter((x) => x.path.length === 16 && x.path.every((id) => id[0] !== 'P'))[200] ?? plansFor(room, p, 16)[100];
+    must(act(room, p.id, { type: 'trace', points: draw(room, p.space, route.path, 10, 7) }, 0, rng));
+    expect(room.turn!.traced).toBeTruthy();
+    expect(viewFor(room, p.id, 0).trace!.path).toEqual(room.turn!.traced!.path);
+    expect(viewFor(room, room.players.find((x) => x.id !== p.id)!.id, 0).trace).toBeNull(); // nobody else sees it
+    const dest = room.turn!.traced!.dest, path = room.turn!.traced!.path;
+    must(act(room, p.id, { type: 'move', path }, 0, rng));
+    expect(p.space).toBe(dest);
+  });
+
+  it('turns a path that is not allowed away, and says why', () => {
+    const { room, rng } = game(3, 2, 'first', true);
+    const p = cur(room);
+    p.transport = 'C'; p.space = 'R20'; p.outer = 26; p.half = true;
+    rolled(room, 6);
+    const here = at(room, p.space);
+    // straight across the farmland to the other side: no road does that
+    const across = act(room, p.id, { type: 'trace', points: [here, [500, 500], [700, 200]] }, 0, rng);
+    expect(across.ok).toBe(false);
+    expect((across as { error: string }).error).toMatch(/not allowed/i);
+    // starting somewhere other than the piece
+    const away = act(room, p.id, { type: 'trace', points: [[100, 100], [160, 160], [220, 220]] }, 0, rng);
+    expect(away.ok).toBe(false);
+    expect((away as { error: string }).error).toMatch(/piece/i);
+    // a tap is not a route
+    expect(act(room, p.id, { type: 'trace', points: [here, [here[0] + 3, here[1]]] }, 0, rng).ok).toBe(false);
+    // the right road but one space short of the roll
+    const full = plansFor(room, p, 6).find((x) => x.dest === 'R26')!;
+    const short = draw(room, p.space, full.path.slice(0, 4), 4, 3);
+    expect(act(room, p.id, { type: 'trace', points: short }, 0, rng).ok).toBe(false);
+    expect(room.turn!.traced).toBeFalsy();
+    // and a move that was never offered or drawn is still refused
+    expect(act(room, p.id, { type: 'move', path: ['R21'] }, 0, rng).ok).toBe(false);
+  });
+
+  it('forgets a drawn route when a card changes the roll, and only the player whose turn it is can draw', () => {
+    const { room, rng } = game(3, 2);
+    const p = cur(room), other = room.players.find((x) => x.id !== p.id)!;
+    p.transport = 'H'; p.space = 'R20'; p.outer = 26; p.half = true; p.hand = ['turbo'];
+    rolled(room, 4);
+    const route = plansFor(room, p, 4)[0];
+    must(act(room, p.id, { type: 'trace', points: draw(room, p.space, route.path, 5, 1) }, 0, rng));
+    expect(room.turn!.traced).toBeTruthy();
+    expect(act(room, other.id, { type: 'trace', points: draw(room, p.space, route.path, 5, 1) }, 0, rng).ok).toBe(false);
+    must(act(room, p.id, { type: 'card', index: 0 }, 0, rng));
+    expect(room.turn!.traced).toBeNull();
+    expect(act(room, p.id, { type: 'move', path: route.path }, 0, rng).ok).toBe(false); // 14 steps now: the old 4-step route no longer fits
   });
 });
 

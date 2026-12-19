@@ -69,6 +69,10 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const [picked, setPicked] = useState<'H' | 'C' | 'B' | null>(null);
   const [snd, setSnd] = useState(feedbackOn());
   const [shaking, setShaking] = useState(false);
+  // drawing a route on the board with a finger or the mouse
+  const [drawMode, setDrawMode] = useState(false);
+  const [verdict, setVerdict] = useState<'ok' | 'bad' | null>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
   useEffect(() => {
     if (!fx.shake) return;
     setShaking(true);
@@ -98,6 +102,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const plansKey = view.plans.map((p) => p.path.join('>')).join('|');
   useEffect(() => { setSel(view.plans.length === 1 ? 0 : null); setCard(null); setAll(false); }, [plansKey, view.turn?.playerId, stage, view.turn?.cardPlayed]);
   useEffect(() => { if (mine) setMsg(''); }, [mine]);
+  useEffect(() => { setDrawMode(false); setVerdict(null); setDismissed(null); }, [view.turn?.playerId, stage, view.turn?.cardPlayed]);
 
   const run = async (a: Action) => {
     if (a.type === 'roll' || (a.type === 'resolve' && a.choice === 'go')) { sfx('dice', 1); buzz([25, 30, 25, 30, 60]); }
@@ -125,6 +130,26 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   /** The length of each player's latest move, so their piece slides for as long as the move is long. */
   const moveSteps: Record<string, number> = {};
   for (const e of view.events) if (e.type === 'move' && e.by && e.steps != null) moveSteps[e.by] = e.steps;
+  const traceKey = view.trace ? view.trace.path.join('>') : '';
+  const going = drawMode && mine && stage === 'rolled' && !!traceKey && dismissed !== traceKey;
+  const startDrawing = () => { setDrawMode(true); setSel(null); setMsg(''); setVerdict(null); setDismissed(null); };
+  const stopDrawing = () => { setDrawMode(false); setVerdict(null); setMsg(''); };
+  const onStroke = async (points: [number, number][]) => {
+    if (points.length === 0) { setVerdict(null); setMsg(''); return; } // a new line starts
+    if (busy) return;
+    setDismissed(null);
+    const ok = await run({ type: 'trace', points });
+    if (ok) { setVerdict('ok'); buzz([18]); return; }
+    setVerdict('bad'); sfx('blocked', 0.6); buzz([40, 50, 40]);
+    window.setTimeout(() => { setVerdict(null); setMsg(''); }, 2200);
+  };
+  // a drawn route that the game accepted is followed after a moment, unless the player cancels
+  useEffect(() => {
+    if (!going || !view.trace) return;
+    const path = view.trace.path;
+    const id = window.setTimeout(() => { void run({ type: 'move', path }); }, 1300);
+    return () => window.clearTimeout(id);
+  }, [going, traceKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const selectable = [me.transport, ...view.canSwap];
   // Nothing is pre-selected: every turn you choose how to travel. If only one way is possible it is chosen for you.
   const tKey = `${view.turn?.playerId}|${stage}`;
@@ -168,16 +193,33 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         portals={me.half ? view.you.portals : []}
         visited={view.you.visited}
         keyFound={view.you.keyFound}
-        plans={mine && stage === 'rolled' ? view.plans : []}
+        plans={drawMode ? (view.trace ? [view.trace] : []) : mine && stage === 'rolled' ? view.plans : []}
         blockers={view.blockers}
         spent={view.spent}
         moveSteps={moveSteps}
-        visible={shown.map((x) => x.i)}
-        sel={sel}
-        onPick={pick}
+        visible={drawMode ? [0] : shown.map((x) => x.i)}
+        sel={drawMode ? (view.trace ? 0 : null) : sel}
+        onPick={drawMode ? undefined : pick}
+        drawing={drawMode && mine && stage === 'rolled' && !going}
+        verdict={verdict}
+        onStroke={onStroke}
         turnId={turn?.playerId ?? null}
         bursts={fx.bursts}
       />
+      {drawMode && (
+        <div className={`drawbar ${verdict === 'bad' ? 'bad' : going ? 'ok' : ''}`} role="status" data-testid="drawbar">
+          {going ? (
+            <>
+              <span>✅ Allowed. Going this way…</span>
+              <button className="btn ghost small" onClick={() => { if (traceKey) setDismissed(traceKey); setVerdict(null); }}>Cancel</button>
+            </>
+          ) : verdict === 'bad' && msg ? (
+            <span>⛔ {msg}</span>
+          ) : (
+            <span>✏️ Draw along the roads from your piece: {steps} step{steps === 1 ? '' : 's'}</span>
+          )}
+        </div>
+      )}
 
       </div>
 
@@ -220,8 +262,11 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {roll.dice.map((d, i) => <Die key={i} n={d} />)}
               <span className="sum">= {roll.base}{roll.steps !== roll.base ? ` → ${roll.steps}` : ''}{turn!.turbo ? ` +${turn!.turbo}` : ''}</span>
             </div>
-            <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} Tap a ▶ on the board to preview it, tap it again to move.</p>
-            <div className="plans">
+            <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} {drawMode ? 'Draw the way you want to go on the board.' : 'Tap a ▶ on the board to preview it, tap it again to move, or draw your own route.'}</p>
+            <button className={`btn drawbtn ${drawMode ? 'on' : ''}`} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : startDrawing}>
+              {drawMode ? '☰ Back to the route list' : '✏️ Draw your own route'}
+            </button>
+            <div className="plans" hidden={drawMode}>
               {shown.map(({ p, i }) => (
                 <button key={i} className={`plan ${sel === i ? 'on' : ''}`} onClick={() => pick(i)}>
                   <span>{planLabel(p, view.S)}</span>

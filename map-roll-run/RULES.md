@@ -49,6 +49,11 @@
 - Marsh Attack: played on a player in the farmland. Only that sector turns to marsh. A car or bus skips a chance. A walker may skip a chance or roll and move along the footpath, joining the inner or outer ring by another spoke.
 - Flood Attack: the same, for a player between the inner ring and the Core.
 
+## Drawing a route
+- After rolling, a player may draw the route they want on the board with a finger or the mouse, starting on their own piece, instead of picking from the list of routes.
+- The game follows the drawn line along the roads and only accepts it if it is a legal move for exactly the rolled number of steps (portal visits, roadblock stops and the exact roll into the Core included). Anything else is refused with a message and the player draws again.
+- An accepted route is shown on the board and the move is made after a moment; the player can cancel in that moment. Playing a card or changing the roll clears a drawn route.
+
 ## Roadblocks
 
 - Neutral roadblock vehicles sit on ordinary outer-ring spaces (never on a start space or a portal space): 2 on the 48-space board, 3 on the 72-space board.

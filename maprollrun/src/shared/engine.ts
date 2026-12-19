@@ -1,7 +1,8 @@
 import {
-  PORTAL_COST, angleOf, halfRing, isFarmland, isRing, mod, neighbours, parse, portalRingSpace, portalsFor, progressOf,
-  ringLen, sectorOf, spokesFor, startSpace, vehicleSpace, type Transport,
+  PORTAL_COST, angleOf, coords, halfRing, isFarmland, isRing, mod, neighbours, parse, portalRingSpace, portalsFor, progressOf,
+  portalCoords, ringLen, sectorOf, spokesFor, startSpace, vehicleSpace, type Transport,
 } from './board';
+import { TRACE, distToPoly, polyLen, traceScore, type Pt } from './trace';
 import { CARDS, CARD_KINDS, type CardKind } from './cards';
 import type { Action, Blocker, GameEvent, Pending, Plan, Player, PublicPlayer, Room, Snapshot, Turn, View } from './types';
 
@@ -234,7 +235,9 @@ function stepSim(c: Mover, item: string, spoke: number, S: number) {
   if (item === startSpace(spoke) && c.outer >= halfRing(S)) c.lap = true; // back at your own start, by the ring or by a spoke
 }
 
-export function plansFor(room: Room, p: Player, steps: number): Plan[] {
+/** `near` limits the search to spaces close to a drawn line, so even a very long roll can be checked against a stroke. */
+export function plansFor(room: Room, p: Player, steps: number, near?: (id: string) => boolean): Plan[] {
+  const cap = near ? 3000 : MAX_PLANS;
   const S = room.S, need = halfRing(S), own = startSpace(p.spoke);
   const myPortals = openPortals(room, p);
   const toCore = p.hasKey && p.lap ? stepsToCore(S, p, p.space, p.outer, p.lap) : 999; // the exact roll that gets this piece into the Core
@@ -244,7 +247,7 @@ export function plansFor(room: Room, p: Player, steps: number): Plan[] {
     if (!out.has(key)) out.set(key, { path: s.path, dest: s.space, portals: s.portals, blocked: blocked || undefined, steps: steps - s.left, outer: s.outer, lap: s.lap });
   };
   const go = (s: Sim) => {
-    if (out.size >= MAX_PLANS) return;
+    if (out.size >= cap) return;
     if (s.space === 'CORE' || s.left === 0) return record(s, false);
     let moved = false;
     // standing beside a portal with too few steps left to open it: the player may stop here and open it next turn
@@ -260,7 +263,7 @@ export function plansFor(room: Room, p: Player, steps: number): Plan[] {
     const pr = parse(s.space);
     if (pr.t === 'R' && pr.n % 6 === 3 && s.half) {
       const j = (pr.n - 3) / 6;
-      if (myPortals.includes(j) && !s.visited.includes(j) && s.left >= PORTAL_COST[p.transport]) {
+      if (myPortals.includes(j) && !s.visited.includes(j) && s.left >= PORTAL_COST[p.transport] && (!near || near(`P${j}`))) {
         moved = true;
         go({ ...s, left: s.left - PORTAL_COST[p.transport], visited: [...s.visited, j], hasKey: s.hasKey || p.keyPortal === j, path: [...s.path, `P${j}`], portals: [...s.portals, j] });
       }
@@ -268,6 +271,7 @@ export function plansFor(room: Room, p: Player, steps: number): Plan[] {
     const unl = s.lap && s.hasKey;
     for (const e of neighbours(s.space, S, p.transport, p.spoke, unl)) {
       if (!allowed(p, e.to)) continue;
+      if (near && !near(e.to)) { moved = true; continue; } // off the drawn line: not a dead end, just not wanted
       // a car or bus that reaches a roadblock runs into it: the rest of the roll is lost and it slides back
       if (p.transport !== 'H' && !ignoresRoadblocks(p) && blockerAt(room, e.to)) {
         moved = true;
@@ -302,6 +306,31 @@ export function plansFor(room: Room, p: Player, steps: number): Plan[] {
   };
   go({ space: p.space, left: steps, outer: p.outer, half: p.half, lap: p.lap, hasKey: p.hasKey, visited: p.visited.slice(), path: [], portals: [] });
   return [...out.values()];
+}
+
+/** Find the legal move that a drawn line follows, or say why there is none. */
+function traceMove(room: Room, p: Player, steps: number, points: unknown): Plan | string {
+  const S = room.S;
+  const raw = Array.isArray(points) ? points : [];
+  const stroke: Pt[] = [];
+  for (const q of raw.slice(0, 400)) {
+    if (Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) stroke.push([Number(q[0]), Number(q[1])]);
+  }
+  if (stroke.length < 2 || polyLen(stroke) < TRACE.minLen) return 'Draw a longer line along the roads, starting on your piece.';
+  const at = (id: string): Pt => { const c = id[0] === 'P' ? portalCoords(Number(id.slice(1)), S) : coords(id, S); return [c.x, c.y]; };
+  const start = at(p.space);
+  if (distToPoly(start, [stroke[0]]) > TRACE.startTol) return 'Start your line on your own piece.';
+  const plans = plansFor(room, p, steps, (id) => distToPoly(at(id), stroke) <= TRACE.near);
+  const moving = plans.filter((pl) => pl.dest !== p.space || pl.portals.length > 0 || pl.stopShort);
+  let best: Plan | null = null, bestScore = Infinity;
+  for (const pl of moving.length ? moving : plans) {
+    if (pl.path.length === 0) continue;
+    const route: Pt[] = [start, ...pl.path.map(at)];
+    const sc = traceScore(stroke, route);
+    if (sc.worst > TRACE.maxScore || sc.end > TRACE.endTol) continue;
+    if (sc.score < bestScore) { bestScore = sc.score; best = pl; }
+  }
+  return best ?? `That path is not allowed. Follow the roads from your piece for exactly ${steps} step${steps === 1 ? '' : 's'}.`;
 }
 
 function advance(s: Sim, to: string, ring: boolean, cost: number, need: number, spoke: number, S: number, own: string): Sim {
@@ -611,6 +640,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
   if (room.phase !== 'playing' || !room.turn) return fail('The game is not running.');
   const t: Turn = room.turn;
   if (t.playerId !== p.id) return fail('It is not your turn.');
+  if (action.type !== 'move' && action.type !== 'trace') t.traced = null; // a card or a swap changes the roll: draw again
   switch (action.type) {
     case 'swap': {
       if (t.stage !== 'start') return fail('You can change transport only before you roll.');
@@ -655,11 +685,19 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
     }
     case 'card':
       return playCard(room, p, action.index, action.target, rng);
+    case 'trace': {
+      if (t.stage !== 'rolled' || !t.roll) return fail('Roll first, then draw your route.');
+      const found = traceMove(room, p, t.roll.steps + t.turbo, action.points);
+      if (typeof found === 'string') { t.traced = null; return fail(found); }
+      t.traced = found;
+      return OK;
+    }
     case 'move': {
       if (t.stage !== 'rolled' || !t.roll) return fail('Roll first.');
       const steps = t.roll.steps + t.turbo;
-      const plans = plansFor(room, p, steps);
       const key = (action.path ?? []).join('>');
+      // a route drawn on the board was already checked against the rules when it was drawn
+      const plans = t.traced && t.traced.path.join('>') === key ? [t.traced] : plansFor(room, p, steps);
       const plan = plans.find((x) => x.path.join('>') === key);
       if (!plan) return fail('That move is not possible.');
       emit(room, { type: 'move', by: p.id, steps: plan.path.filter((x) => x[0] !== 'P').length, transport: p.transport, text: `${p.name} moved ${plan.steps}` });
@@ -819,7 +857,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
-    turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
+    turn: t ? { ...t, traced: undefined } : t, trace: mine && t?.stage === 'rolled' ? t.traced ?? null : null, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
     spent: Object.entries(room.spent ?? {}).map(([portal, by]) => ({ portal: Number(portal), by })),
     // what a player opened is private: others learn only that a card was drawn, and which portal if (and only if) a key was found there
     events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined, portal: e.found ? e.portal : undefined } : e)),

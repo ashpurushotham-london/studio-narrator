@@ -23,6 +23,11 @@ interface Props {
   spent?: { portal: number; by: string }[];
   /** how long each player's latest move was, in spaces */
   moveSteps?: Record<string, number>;
+  /** while true a finger or mouse can draw a route on the board */
+  drawing?: boolean;
+  /** how the drawn line was judged: allowed (green), not allowed (red), or not yet (yellow) */
+  verdict?: 'ok' | 'bad' | null;
+  onStroke?: (points: [number, number][]) => void;
 }
 
 const BASE = [76, 76, 848, 848];
@@ -98,11 +103,46 @@ function Bush({ x, y, r }: { x: number; y: number; r: number }) {
   );
 }
 
-export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], moveSteps = {} }: Props) {
+export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], moveSteps = {}, drawing = false, verdict = null, onStroke }: Props) {
   const N = ringLen(S);
   const unit = 360 / S;
   const you = players.find((p) => p.id === youId);
   const ownSpoke = you?.spoke ?? 0;
+
+  // drawing a route: the line is kept in board units so the server can compare it with the roads
+  const [pts, setPts] = useState<[number, number][]>([]);
+  const down = useRef(false);
+  const svgPoint = (e: React.PointerEvent<SVGRectElement>): [number, number] => {
+    const svg = e.currentTarget.ownerSVGElement!;
+    const m = svg.getScreenCTM();
+    if (!m) return [0, 0];
+    const q = svg.createSVGPoint(); q.x = e.clientX; q.y = e.clientY;
+    const r = q.matrixTransform(m.inverse());
+    return [Math.round(r.x * 10) / 10, Math.round(r.y * 10) / 10];
+  };
+  const penDown = (e: React.PointerEvent<SVGRectElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    down.current = true;
+    setPts([svgPoint(e)]);
+    onStroke?.([]); // a new line wipes the last verdict
+  };
+  const penMove = (e: React.PointerEvent<SVGRectElement>) => {
+    if (!down.current) return;
+    const q = svgPoint(e);
+    setPts((cur) => {
+      const last = cur[cur.length - 1];
+      return last && Math.hypot(q[0] - last[0], q[1] - last[1]) < 4 ? cur : [...cur, q];
+    });
+  };
+  const penUp = () => {
+    if (!down.current) return;
+    down.current = false;
+    // keep at most 150 points, spread along the whole line
+    const keep = pts.length > 150 ? Array.from({ length: 150 }, (_, i) => pts[Math.round((i * (pts.length - 1)) / 149)]) : pts;
+    onStroke?.(keep);
+  };
+  useEffect(() => { if (!drawing || (verdict === null && !down.current)) setPts([]); }, [drawing, verdict]);
 
   const ringSpaces = useMemo(() => Array.from({ length: N }, (_, n) => ({ n, ...coords(`R${n}`, S) })), [N, S]);
 
@@ -373,6 +413,16 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
           </g>
         );
       })}
+      {pts.length > 1 && (
+        <g pointerEvents="none">
+          <polyline points={pts.map((q) => q.join(',')).join(' ')} fill="none" stroke="#000" strokeOpacity=".35" strokeWidth="15" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points={pts.map((q) => q.join(',')).join(' ')} fill="none" stroke={verdict === 'bad' ? '#ff4d4d' : verdict === 'ok' ? '#2ee59d' : '#ffd23f'} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      )}
+      {drawing && (
+        <rect x="-200" y="-200" width="1400" height="1400" fill="transparent" data-testid="draw-pad" style={{ touchAction: 'none', cursor: 'crosshair' }}
+          onPointerDown={penDown} onPointerMove={penMove} onPointerUp={penUp} onPointerCancel={penUp} />
+      )}
     </svg>
   );
 }

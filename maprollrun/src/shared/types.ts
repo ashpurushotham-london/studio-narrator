@@ -48,6 +48,8 @@ export interface Turn {
   cardPlayed: boolean;
   roll: { dice: number[]; base: number; steps: number } | null;
   turbo: number;
+  /** the route a drawn line was matched to (checked against the rules), waiting for the move */
+  traced?: Plan | null;
 }
 
 export interface GameEvent {
@@ -113,6 +115,7 @@ export type Action =
   | { type: 'roll' }
   | { type: 'card'; index: number; target?: string }
   | { type: 'move'; path: string[] }
+  | { type: 'trace'; points: [number, number][] }
   | { type: 'rematch' }
   | { type: 'leave' };
 
@@ -158,6 +161,8 @@ export interface View {
   };
   turn: Turn | null;
   plans: Plan[];
+  /** the legal route the player's drawn line was matched to, if any */
+  trace: Plan | null;
   targets: Record<number, string[]>; // card index -> players it can be played on
   canSwap: Transport[];
   deckCount: number;

@@ -1,0 +1,60 @@
+// Matching a finger-drawn line to a legal route. Everything is in board units (the 1000-wide SVG space).
+export type Pt = [number, number];
+
+export const TRACE = {
+  near: 48, // a space further than this from the drawn line is not on the route
+  maxScore: 32, // mean distance between line and route, both ways
+  endTol: 42, // the line must finish within about one space of the route's end
+  startTol: 80, // and start on the piece
+  minLen: 40, // anything shorter is a tap, not a route
+};
+
+const d2 = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+function distToSeg(p: Pt, a: Pt, b: Pt): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  if (l2 === 0) return d2(p, a);
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+export function distToPoly(p: Pt, poly: Pt[]): number {
+  if (poly.length === 0) return Infinity;
+  if (poly.length === 1) return d2(p, poly[0]);
+  let best = Infinity;
+  for (let i = 1; i < poly.length; i++) best = Math.min(best, distToSeg(p, poly[i - 1], poly[i]));
+  return best;
+}
+
+export function polyLen(poly: Pt[]): number {
+  let l = 0;
+  for (let i = 1; i < poly.length; i++) l += d2(poly[i - 1], poly[i]);
+  return l;
+}
+
+/** n points spread evenly along the line. */
+export function resample(poly: Pt[], n: number): Pt[] {
+  const total = polyLen(poly);
+  if (poly.length === 0) return [];
+  if (poly.length === 1 || total === 0) return Array.from({ length: n }, () => poly[0]);
+  const out: Pt[] = [];
+  let seg = 1, acc = 0;
+  for (let k = 0; k < n; k++) {
+    const target = (total * k) / (n - 1);
+    while (seg < poly.length - 1 && acc + d2(poly[seg - 1], poly[seg]) < target) { acc += d2(poly[seg - 1], poly[seg]); seg++; }
+    const a = poly[seg - 1], b = poly[seg], l = d2(a, b) || 1;
+    const t = Math.max(0, Math.min(1, (target - acc) / l));
+    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+  }
+  return out;
+}
+
+const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / (xs.length || 1);
+
+/** How well a drawn line follows a route: lower is better. Both must cover each other, and the ends must meet. */
+export function traceScore(stroke: Pt[], route: Pt[]): { score: number; worst: number; end: number } {
+  const a = mean(resample(stroke, 40).map((p) => distToPoly(p, route)));
+  const b = mean(resample(route, 40).map((p) => distToPoly(p, stroke)));
+  const end = d2(stroke[stroke.length - 1], route[route.length - 1]);
+  return { score: a + b + end * 0.5, worst: Math.max(a, b), end };
+}

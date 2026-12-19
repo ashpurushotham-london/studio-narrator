@@ -545,6 +545,14 @@ describe('portal and roll events', () => {
     expect(theirs.card).toBeUndefined();
     expect(JSON.stringify(viewFor(room, other.id, 0))).not.toContain(`"card":"${p.hand.at(-1)}","found"`);
   });
+  it('emits a move event with the transport and the steps travelled', () => {
+    const { room, rng } = game(3, 8);
+    const p = cur(room);
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3], base: 3, steps: 3 };
+    const plan = plansFor(room, p, 3)[0];
+    must(act(room, p.id, { type: 'move', path: plan.path }, 0, rng));
+    expect(room.events!.find((e) => e.type === 'move')).toMatchObject({ by: p.id, steps: plan.steps, transport: 'H' });
+  });
   it('emits a roll event with the dice', () => {
     const { room, rng } = game(3, 6);
     const p = cur(room);

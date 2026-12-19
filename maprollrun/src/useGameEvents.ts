@@ -4,7 +4,7 @@ import { CARDS } from './shared/cards';
 import type { View } from './shared/types';
 
 export interface Toast { id: number; icon: string; text: string; tone: 'bad' | 'good' | 'info' }
-export interface Alert { id: number; icon: string; title: string; sub: string; tone: 'bad' | 'good' }
+export interface Alert { id: number; icon: string; title: string; sub: string; tone: 'bad' | 'good' | 'key' }
 export interface Burst { id: number; space: string; icon: string }
 
 const YOU_EFFECT: Record<string, string> = {
@@ -19,6 +19,7 @@ const YOU_EFFECT: Record<string, string> = {
 
 const MIN_ALERT_MS = 2000; // an alert about you cannot be dismissed before this
 const MAX_ALERT_MS = 4500;
+const KEY_ALERT_MS = 6500; // finding the access key is the big moment, so it stays longer
 
 let uid = 0;
 
@@ -45,7 +46,7 @@ export function useGameEvents(view: View | null) {
   /** Big alerts queue up so none is lost, and each one stays on screen for at least 2 seconds. */
   const notify = useCallback((a: Omit<Alert, 'id' | 'tone'> & { tone?: Alert['tone'] }) => {
     setQueue((q) => [...q.slice(-3), { id: ++uid, tone: 'bad', ...a }]);
-    if (a.tone !== 'good') setShake((n) => n + 1);
+    if (!a.tone || a.tone === 'bad') setShake((n) => n + 1);
   }, []);
 
   const head = queue[0];
@@ -53,7 +54,7 @@ export function useGameEvents(view: View | null) {
     if (!head) return;
     setCanDismiss(false);
     const unlock = setTimeout(() => setCanDismiss(true), MIN_ALERT_MS);
-    const gone = setTimeout(() => setQueue((q) => (q[0]?.id === head.id ? q.slice(1) : q)), MAX_ALERT_MS);
+    const gone = setTimeout(() => setQueue((q) => (q[0]?.id === head.id ? q.slice(1) : q)), head.tone === 'key' ? KEY_ALERT_MS : MAX_ALERT_MS);
     return () => { clearTimeout(unlock); clearTimeout(gone); };
   }, [head?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -103,20 +104,31 @@ export function useGameEvents(view: View | null) {
         const n = (e.portal ?? 0) + 1;
         if (e.by === me) {
           const info = e.card ? CARDS[e.card] : null;
-          notify({
-            tone: 'good',
-            icon: e.found ? '🔑' : (info?.icon ?? '🎴'),
-            title: e.found ? 'You found your access key!' : `Portal ${n}: no key here`,
-            sub: info ? `${e.found ? 'Portal ' + n + ' also' : 'It'} gave you a power card: ${info.icon} ${info.name}. ${info.rule}` : 'You drew a power card.',
-          });
-          sfx(e.found ? 'chime' : 'cardgain', 1); if (e.found) window.setTimeout(() => sfx('cardgain', 0.8), 450);
-          buzz([40, 40, 90]);
+          if (e.found) {
+            notify({
+              tone: 'key', icon: '🔑', title: 'You found your ACCESS KEY!',
+              sub: `Now finish your lap and head for the Core. Portal ${n} also gave you a power card${info ? `: ${info.icon} ${info.name}` : ''}.`,
+            });
+            sfx('keyfound', 1); buzz([60, 50, 60, 50, 60, 50, 220]);
+            window.setTimeout(() => sfx('cardgain', 0.7), 1300);
+          } else {
+            notify({
+              tone: 'good', icon: info?.icon ?? '🎴', title: 'You drew a power card',
+              sub: info ? `Portal ${n} has no key, but it gave you ${info.name}. ${info.rule}` : `Portal ${n} has no key, but it gave you a card.`,
+            });
+            sfx('cardgain', 1); buzz([40, 40, 40]);
+          }
+        } else if (e.found) {
+          toast({ icon: '🔑', text: `${name(e.by)} found their access key!`, tone: 'bad' }, 4800);
+          sfx('chime', 0.6); buzz([40, 40, 90]);
         } else {
-          toast({ icon: e.found ? '🔑' : '🎴', text: `${name(e.by)} took a power card from a portal${e.found ? ' and found their access key' : ''}`, tone: 'info' });
-          sfx('cardgain', 0.35);
+          toast({ icon: '🎴', text: `${name(e.by)} took a power card from a portal`, tone: 'info' });
+          sfx('cardgain', 0.3);
         }
       } else if (e.type === 'roll') {
         if (e.by !== me) sfx('dice', 0.3);
+      } else if (e.type === 'move' && e.transport) {
+        sfx(`move-${e.transport}`, e.by === me ? 0.9 : 0.3, e.steps ?? 4);
       } else if (e.type === 'finish') {
         toast({ icon: '🏆', text: e.text, tone: e.by === me ? 'good' : 'info' });
         sfx('fanfare'); buzz([60, 40, 60, 40, 140]);

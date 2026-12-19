@@ -14,6 +14,7 @@ export function FxLayer({ fx }: { fx: Fx }) {
       {fx.alert && (
         <div key={fx.alert.id} className={`alert-wrap ${fx.alert.tone}`} onClick={fx.dismiss} role="alert" data-testid="alert">
           <div className="alert-card">
+            {fx.alert.tone === 'key' && <div className="confetti" aria-hidden>{Array.from({ length: 26 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 9) * 0.12}s`, background: ['#ffd666', '#ff6b5e', '#35c28a', '#6ec6ff', '#ff8fd0'][i % 5] }} />)}</div>}
             <div className="alert-icon">{fx.alert.icon}</div>
             <h2>{fx.alert.title}</h2>
             <p>{fx.alert.sub}</p>

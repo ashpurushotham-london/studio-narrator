@@ -48,13 +48,15 @@ export interface Turn {
 
 export interface GameEvent {
   n: number;
-  type: 'hit' | 'card' | 'portal' | 'roll' | 'finish';
+  type: 'hit' | 'card' | 'portal' | 'roll' | 'move' | 'finish';
   by: string; // player id who did it
   to?: string; // player id it happened to
   card?: CardKind;
   at?: string; // space where it happened
   effect?: 'ok' | 'blocked' | 'lost';
   dice?: number[]; // roll
+  steps?: number; // move: spaces travelled
+  transport?: Transport; // move: how they travelled
   portal?: number; // portal opened
   found?: boolean; // the access key was in that portal
   text: string;

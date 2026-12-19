@@ -62,6 +62,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
+  const [picked, setPicked] = useState<'H' | 'C' | 'B' | null>(null);
   const [snd, setSnd] = useState(feedbackOn());
   const [shaking, setShaking] = useState(false);
   useEffect(() => {
@@ -102,8 +103,26 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
     setMsg(e ?? '');
     return !e;
   };
+  const rollNow = async () => {
+    if (!picked) return;
+    if (picked !== me.transport && !(await run({ type: 'swap', transport: picked }))) return;
+    await run({ type: 'roll' });
+  };
+  /** First tap previews a route (the board zooms to it), tapping the same route again moves there. */
+  const pick = (i: number) => {
+    if (busy) return;
+    if (sel === i) void run({ type: 'move', path: view.plans[i].path });
+    else setSel(i);
+  };
 
-  const shown = view.plans.map((p, i) => ({ p, i })).filter((x) => all || !!x.p.top);
+  // While the key is still hidden, routes that open portals come first, the ones opening the most portals at the very top.
+  const rank = (p: Plan) => (view.you.keyFound ? 0 : p.portals.length * 10 + (p.stopsAtPortal != null ? 1 : 0));
+  const shown = view.plans.map((p, i) => ({ p, i })).filter((x) => all || !!x.p.top).sort((x, y) => rank(y.p) - rank(x.p));
+  const selectable = [me.transport, ...view.canSwap];
+  // Nothing is pre-selected: every turn you choose how to travel. If only one way is possible it is chosen for you.
+  const tKey = `${view.turn?.playerId}|${stage}`;
+  const onlyOne = selectable.length === 1 ? selectable[0] : null;
+  useEffect(() => { setPicked(mine && stage === 'start' ? onlyOne : null); }, [tKey, mine]); // eslint-disable-line react-hooks/exhaustive-deps
   const hidden = view.plans.length - shown.length;
   const pending = me.pending && me.transport === 'H' && mine && stage === 'start';
   const roll = turn?.roll;
@@ -121,7 +140,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         <button className="chip snd" aria-label={snd ? 'Mute sound and vibration' : 'Turn on sound and vibration'} onClick={() => { setFeedback(!snd); setSnd(!snd); }}>{snd ? '🔊' : '🔇'}</button>
       </header>
 
-      <section className="cardbar" data-testid="hand" aria-label="Your power cards">
+      <section className={`cardbar ${view.you.hand.length > 5 ? 'scroll' : ''}`} data-testid="hand" aria-label="Your power cards">
         {view.you.hand.map((k, i) => {
           const playable = mine && stage === 'rolled' && !turn!.cardPlayed && (view.targets[i] ?? []).length > 0;
           return (
@@ -145,7 +164,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         plans={mine && stage === 'rolled' ? view.plans : []}
         visible={shown.map((x) => x.i)}
         sel={sel}
-        onPick={setSel}
+        onPick={pick}
         turnId={turn?.playerId ?? null}
         bursts={fx.bursts}
       />
@@ -167,22 +186,20 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         {mine && !pending && stage === 'start' && (
           <>
             <h2>Start of your turn</h2>
-            {view.canSwap.length > 0 && (
-              <div>
-                <p className="lbl">Swap transport (free, once)</p>
-                <div className="row">
-                  {view.canSwap.map((t) => (
-                    <button key={t} className="btn" disabled={busy} onClick={() => run({ type: 'swap', transport: t })} data-testid={`swap-${t}`}>{T_ICON[t]} {T_NAME[t]}</button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {view.canSwap.length === 0 && me.transport === 'H' && me.space[0] !== 'R' && (
+            <div className="tpick" role="group" aria-label="How do you travel this turn?">
+              {(['H', 'C', 'B'] as const).map((t) => (
+                <button key={t} className={`tbtn ${picked === t ? 'on' : ''}`} disabled={busy || !selectable.includes(t)} aria-pressed={picked === t} onClick={() => setPicked(t)} data-testid={`swap-${t}`}>
+                  <span className="ti">{T_ICON[t]}</span>
+                  <b>{T_NAME[t]}</b>
+                  <small>{T_DICE[t]}</small>
+                </button>
+              ))}
+            </div>
+            {me.transport === 'H' && me.space[0] !== 'R' && (
               <p className="hint">Cars and buses only run on the outer ring. You are on a footpath or spoke, so you stay a walker until you step back onto the ring.</p>
             )}
-            <p className="hint">{T_NAME[me.transport]}: {T_DICE[me.transport]}</p>
-            <button className="btn go big" disabled={busy} onClick={() => run({ type: 'roll' })} data-testid="roll">
-              🎲 Roll {me.transport === 'H' ? '1 die' : '2 dice'}
+            <button className="btn go big" disabled={busy || !picked} onClick={rollNow} data-testid="roll">
+              {picked ? `🎲 Roll ${picked === 'H' ? '1 die' : '2 dice'}` : 'Choose how you travel'}
             </button>
           </>
         )}
@@ -193,10 +210,10 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {roll.dice.map((d, i) => <Die key={i} n={d} />)}
               <span className="sum">= {roll.base}{roll.steps !== roll.base ? ` → ${roll.steps}` : ''}{turn!.turbo ? ` +${turn!.turbo}` : ''}</span>
             </div>
-            <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'}</p>
+            <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} Tap a ▶ on the board to preview it, tap it again to move.</p>
             <div className="plans">
               {shown.map(({ p, i }) => (
-                <button key={i} className={`plan ${sel === i ? 'on' : ''}`} onClick={() => setSel(i)}>
+                <button key={i} className={`plan ${sel === i ? 'on' : ''}`} onClick={() => pick(i)}>
                   <span>{planLabel(p, view.S)}</span>
                 </button>
               ))}
@@ -218,7 +235,6 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         {msg && <p role="alert" className="error">{msg}</p>}
         <section className="status">
         <span title="Transport">{T_ICON[me.transport]} {T_NAME[me.transport]}</span>
-        <span className={me.lap ? 'yes' : ''}>🏁 Lap {me.lap ? 'done' : `${Math.min(view.you.outer, view.you.outerNeeded)}/${view.you.outerNeeded}`}</span>
         <span className={view.you.keyFound ? 'yes' : ''}>🔑 {view.you.keyFound ? 'Key found' : me.half ? 'Portals open' : 'Portals closed'}</span>
         {me.shield && <span className="yes">{me.shield === 'shield' ? '🛡️ Shield' : '✨ Invincible'}</span>}
         {me.repair && <span className="warn">🔧 Repair</span>}

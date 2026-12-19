@@ -92,6 +92,7 @@ function noise(at: number, dur: number, vol0: number, from: number, to: number, 
 }
 
 export type Sfx =
+  | 'keyfound' | 'move-H' | 'move-C' | 'move-B'
   | 'crash' | 'thud' | 'alarm' | 'whoosh' | 'chime' | 'fanfare' | 'tick' | 'blocked' | 'dice' | 'cardgain'
   | 'card-turbo' | 'card-reverse' | 'card-shield' | 'card-invincible' | 'card-rain' | 'card-swap' | 'card-miss' | 'card-marsh' | 'card-flood';
 
@@ -101,7 +102,7 @@ export const cardSfx = (kind: string): Sfx => {
 };
 
 /** Play a sound. `vol` scales it (1 is full). A matching file in public/sounds wins over the synthesised version. */
-export function sfx(kind: Sfx, vol = 1) {
+export function sfx(kind: Sfx, vol = 1, n = 4) {
   if (!on || !ctx) return;
   if (playSample(kind, vol)) return;
   level = vol;
@@ -138,6 +139,40 @@ export function sfx(kind: Sfx, vol = 1) {
       for (let i = 0; i < 3; i++) { noise(i * 0.11, 0.07, 0.35, 3500, 1500, 2); tone(900 + i * 220, i * 0.11, 0.08, 'triangle', 0.1); }
       tone(1500, 0.38, 0.35, 'sine', 0.2);
       break;
+    case 'keyfound': { // a big moment: rising arpeggio, bell shimmer and a low hit
+      [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => { tone(f, i * 0.1, 0.45, 'triangle', 0.3); tone(f * 2, i * 0.1, 0.3, 'sine', 0.1); });
+      tone(1568, 0.62, 0.9, 'sine', 0.28);
+      tone(2093, 0.66, 0.8, 'sine', 0.14);
+      tone(98, 0, 0.5, 'sine', 0.6, 60);
+      for (let i = 0; i < 6; i++) noise(0.5 + i * 0.09, 0.08, 0.16, 6000, 3000, 3);
+      break;
+    }
+    case 'move-H': { // footsteps, one per space moved (up to ten), alternating feet
+      const k = Math.max(2, Math.min(10, n));
+      for (let i = 0; i < k; i++) {
+        const at = i * 0.17, foot = i % 2;
+        noise(at, 0.07, 0.5, foot ? 520 : 380, 160, 1.2);
+        tone(foot ? 105 : 85, at, 0.07, 'sine', 0.45, 55);
+        noise(at + 0.035, 0.03, 0.12, 3200, 1800, 2); // heel scuff
+      }
+      break;
+    }
+    case 'move-C': { // engine pulling away, tyres hissing
+      const d = Math.min(1.5, 0.55 + n * 0.06);
+      tone(80, 0, d, 'sawtooth', 0.22, 80 + n * 22);
+      tone(160, 0, d, 'square', 0.07, 160 + n * 44);
+      noise(0.05, d, 0.22, 900, 2600, 0.8);
+      tone(70 + n * 20, d - 0.05, 0.25, 'sawtooth', 0.1, 55);
+      break;
+    }
+    case 'move-B': { // heavy diesel rumble and an air-brake hiss at the end
+      const d = Math.min(1.6, 0.7 + n * 0.06);
+      tone(48, 0, d, 'sawtooth', 0.3, 48 + n * 9);
+      tone(96, 0, d, 'square', 0.08, 96 + n * 18);
+      noise(0, d, 0.2, 260, 160, 0.7);
+      noise(d - 0.05, 0.4, 0.38, 5200, 3200, 0.6);
+      break;
+    }
     case 'fanfare':
       [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, 0.32, 'triangle', 0.3));
       tone(1047, 0.55, 0.6, 'triangle', 0.3);

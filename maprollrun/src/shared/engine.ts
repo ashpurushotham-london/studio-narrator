@@ -39,7 +39,7 @@ function log(room: Room, text: string) {
 function emit(room: Room, ev: Omit<GameEvent, 'n'>) {
   room.eventN = (room.eventN ?? 0) + 1;
   (room.events ??= []).push({ n: room.eventN, ...ev });
-  if (room.events.length > 30) room.events.splice(0, room.events.length - 30);
+  if (room.events.length > 40) room.events.splice(0, room.events.length - 40);
 }
 
 const active = (p: Player) => !p.out && p.finishedRank == null;
@@ -519,6 +519,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng): ActResult 
       const key = (action.path ?? []).join('>');
       const plan = plans.find((x) => x.path.join('>') === key);
       if (!plan) return fail('That move is not possible.');
+      emit(room, { type: 'move', by: p.id, steps: plan.steps, transport: p.transport, text: `${p.name} moved ${plan.steps}` });
       execute(room, p, plan, rng);
       if (room.phase === 'playing') endTurn(room);
       return OK;
@@ -660,7 +661,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
-    turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), events: (room.events ?? []).slice(-15).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined } : e)),
+    turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined } : e)),
   };
 }
 

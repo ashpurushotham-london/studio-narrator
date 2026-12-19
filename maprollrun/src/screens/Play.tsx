@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Board } from '../Board';
 import { color, T_DICE, T_ICON, T_NAME } from '../palette';
 import { CARDS } from '../shared/cards';
-import { feedbackOn, setFeedback } from '../feedback';
+import { buzz, feedbackOn, setFeedback, sfx } from '../feedback';
 import type { useGameEvents } from '../useGameEvents';
 import type { Plan, Action, View } from '../shared/types';
 
@@ -39,12 +39,12 @@ function planLabel(p: Plan, S: number): string {
   else if (p.kind === 'spoke') text = `Walk onto spoke ${n ?? ''}`.trim();
   else text = n ? `Take spoke ${n}, then the ${p.kind} ring` : `Go on along ${ROAD[p.kind ?? 'outer']}`;
   const ns = nearSpoke(p.dest, S);
-  if (p.stopsAtPortal != null) return `🗝️ Stop beside portal ${p.stopsAtPortal + 1} and open it next turn`;
+  if (p.stopsAtPortal != null) return `🔑 Stop beside portal ${p.stopsAtPortal + 1} and open it next turn`;
   const portals = p.portals.map((j) => j + 1).join(', ');
   if (p.portals.length) {
     const endsAtPortal = p.path[p.path.length - 1]?.[0] === 'P';
-    if (endsAtPortal) return `🗝️ Open portal ${portals} and stay beside it`;
-    return `🗝️ Open portal${p.portals.length > 1 ? 's' : ''} ${portals}, then ${text.charAt(0).toLowerCase()}${text.slice(1)}${ns != null ? ` · ending near spoke ${ns + 1}` : ''}`;
+    if (endsAtPortal) return `🔑 Open portal ${portals} and stay beside it`;
+    return `🔑 Open portal${p.portals.length > 1 ? 's' : ''} ${portals}, then ${text.charAt(0).toLowerCase()}${text.slice(1)}${ns != null ? ` · ending near spoke ${ns + 1}` : ''}`;
   }
   const bits = [text];
   if (ns != null && p.dest !== 'CORE') bits.push(`ending near spoke ${ns + 1}`);
@@ -72,11 +72,30 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   }, [fx.shake]);
 
   const stage = turn?.stage;
+
+  // The roll panel sits right under the board: always start from the top, and come back to it when the turn is yours.
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+  useEffect(() => { if (mine) window.scrollTo({ top: 0, behavior: 'smooth' }); }, [mine, stage]);
+
+  // Cards that just arrived (from a portal) glow for a few seconds.
+  const handLen = view.you.hand.length;
+  const prevLen = useRef(handLen);
+  const [newFrom, setNewFrom] = useState<number | null>(null);
+  useEffect(() => {
+    if (handLen > prevLen.current) {
+      setNewFrom(prevLen.current);
+      const t = setTimeout(() => setNewFrom(null), 5000);
+      prevLen.current = handLen;
+      return () => clearTimeout(t);
+    }
+    prevLen.current = handLen;
+  }, [handLen]);
   const plansKey = view.plans.map((p) => p.path.join('>')).join('|');
   useEffect(() => { setSel(view.plans.length === 1 ? 0 : null); setCard(null); setAll(false); }, [plansKey, view.turn?.playerId, stage, view.turn?.cardPlayed]);
   useEffect(() => { if (mine) setMsg(''); }, [mine]);
 
   const run = async (a: Action) => {
+    if (a.type === 'roll' || (a.type === 'resolve' && a.choice === 'go')) { sfx('dice', 1); buzz([25, 30, 25, 30, 60]); }
     setBusy(true);
     const e = await act(a);
     setBusy(false);
@@ -106,9 +125,10 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         {view.you.hand.map((k, i) => {
           const playable = mine && stage === 'rolled' && !turn!.cardPlayed && (view.targets[i] ?? []).length > 0;
           return (
-            <button key={i} className={`ctile ${playable ? 'ready' : ''} ${card === i ? 'open' : ''}`} onClick={() => setCard(card === i ? null : i)} aria-label={CARDS[k].name}>
+            <button key={i} className={`ctile ${playable ? 'ready' : ''} ${card === i ? 'open' : ''} ${newFrom != null && i >= newFrom ? 'new' : ''}`} onClick={() => setCard(card === i ? null : i)} aria-label={CARDS[k].name}>
               <span className="ico">{CARDS[k].icon}</span>
               <span className="cn">{CARDS[k].short}</span>
+              {newFrom != null && i >= newFrom && <span className="newtag">NEW</span>}
             </button>
           );
         })}
@@ -130,13 +150,6 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         bursts={fx.bursts}
       />
 
-      <section className="status">
-        <span title="Transport">{T_ICON[me.transport]} {T_NAME[me.transport]}</span>
-        <span className={me.lap ? 'yes' : ''}>🏁 Lap {me.lap ? 'done' : `${Math.min(view.you.outer, view.you.outerNeeded)}/${view.you.outerNeeded}`}</span>
-        <span className={view.you.keyFound ? 'yes' : ''}>🗝️ {view.you.keyFound ? 'Key found' : me.half ? 'Portals open' : 'Portals closed'}</span>
-        {me.shield && <span className="yes">{me.shield === 'shield' ? '🛡️ Shield' : '✨ Invincible'}</span>}
-        {me.repair && <span className="warn">🔧 Repair</span>}
-      </section>
       </div>
 
       <section className="card panel" data-testid="panel">
@@ -203,27 +216,30 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
           </>
         )}
         {msg && <p role="alert" className="error">{msg}</p>}
+        <section className="status">
+        <span title="Transport">{T_ICON[me.transport]} {T_NAME[me.transport]}</span>
+        <span className={me.lap ? 'yes' : ''}>🏁 Lap {me.lap ? 'done' : `${Math.min(view.you.outer, view.you.outerNeeded)}/${view.you.outerNeeded}`}</span>
+        <span className={view.you.keyFound ? 'yes' : ''}>🔑 {view.you.keyFound ? 'Key found' : me.half ? 'Portals open' : 'Portals closed'}</span>
+        {me.shield && <span className="yes">{me.shield === 'shield' ? '🛡️ Shield' : '✨ Invincible'}</span>}
+        {me.repair && <span className="warn">🔧 Repair</span>}
+      </section>
       </section>
 
-      <section className="card">
-        <h2>Racers</h2>
+      <details className="card racers">
+        <summary>Racers <small>({view.players.length})</small></summary>
         <ul className="plist">
           {view.players.map((p) => (
             <li key={p.id} className={p.id === turn?.playerId ? 'now' : ''}>
               <span className="dot" style={{ background: color(p.color) }}>{T_ICON[p.transport]}</span>
               <span className="name">{p.name}{p.id === view.youId && <em> (you)</em>}{p.away && <em> · away</em>}</span>
               <span className="tags">
-                {p.finishedRank ? `#${p.finishedRank} ` : ''}{p.lap ? '🏁' : ''}{p.hasKey ? '🗝️' : ''}{p.shield ? (p.shield === 'shield' ? '🛡️' : '✨') : ''}{p.repair ? '🔧' : ''}{p.rain ? '🌧️' : ''}{p.skip > 0 && !p.repair ? '🚦' : ''}{p.pending ? (p.pending === 'marsh' ? '🌾' : '🌊') : ''} 🃏{p.cards}
+                {p.finishedRank ? `#${p.finishedRank} ` : ''}{p.lap ? '🏁' : ''}{p.hasKey ? '🔑' : ''}{p.shield ? (p.shield === 'shield' ? '🛡️' : '✨') : ''}{p.repair ? '🔧' : ''}{p.rain ? '🌧️' : ''}{p.skip > 0 && !p.repair ? '🚦' : ''}{p.pending ? (p.pending === 'marsh' ? '🌾' : '🌊') : ''} 🃏{p.cards}
               </span>
             </li>
           ))}
         </ul>
-      </section>
+      </details>
 
-      <section className="card">
-        <h2>Log</h2>
-        <ul className="log" data-testid="log">{view.log.slice(-8).reverse().map((l) => <li key={l.n}>{l.text}</li>)}</ul>
-      </section>
       <button className="btn ghost" onClick={() => act({ type: 'leave' }).then(onLeave)}>Leave game</button>
 
       {card != null && view.you.hand[card] && (() => {

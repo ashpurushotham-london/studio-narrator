@@ -16,9 +16,38 @@ export function unlockAudio() {
   try {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
+    const fresh = !ctx;
     ctx ??= new AC();
     if (ctx.state === 'suspended') void ctx.resume();
+    if (fresh) void loadSamples();
   } catch { /* no audio */ }
+}
+
+// Real sound files can replace any synthesised sound: list them in public/sounds/manifest.json as { "crash": "crash.mp3" }.
+const samples = new Map<string, AudioBuffer>();
+async function loadSamples() {
+  try {
+    const base = import.meta.env.BASE_URL;
+    const res = await fetch(`${base}sounds/manifest.json`);
+    if (!res.ok) return;
+    const list = (await res.json()) as Record<string, string>;
+    await Promise.all(Object.entries(list).map(async ([name, file]) => {
+      try {
+        const r = await fetch(`${base}sounds/${file}`);
+        if (r.ok && ctx) samples.set(name, await ctx.decodeAudioData(await r.arrayBuffer()));
+      } catch { /* keep the synthesised sound */ }
+    }));
+  } catch { /* no manifest */ }
+}
+
+function playSample(name: string, vol: number): boolean {
+  const buf = samples.get(name);
+  if (!buf || !ctx) return false;
+  const src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = buf; g.gain.value = vol;
+  src.connect(g).connect(ctx.destination);
+  src.start();
+  return true;
 }
 
 export function buzz(pattern: number[]) {
@@ -26,8 +55,11 @@ export function buzz(pattern: number[]) {
   try { navigator.vibrate?.(pattern); } catch { /* not supported */ }
 }
 
-function tone(freq: number, at: number, dur: number, type: OscillatorType, vol: number, slideTo?: number) {
+let level = 1; // volume multiplier for the sound being built
+
+function tone(freq: number, at: number, dur: number, type: OscillatorType, vol0: number, slideTo?: number) {
   if (!ctx) return;
+  const vol = vol0 * level;
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type;
   o.frequency.setValueAtTime(freq, ctx.currentTime + at);
@@ -40,8 +72,9 @@ function tone(freq: number, at: number, dur: number, type: OscillatorType, vol: 
   o.stop(ctx.currentTime + at + dur + 0.05);
 }
 
-function noise(at: number, dur: number, vol: number, from: number, to: number) {
+function noise(at: number, dur: number, vol0: number, from: number, to: number, q = 1) {
   if (!ctx) return;
+  const vol = vol0 * level;
   const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const d = buf.getChannelData(0);
@@ -49,6 +82,7 @@ function noise(at: number, dur: number, vol: number, from: number, to: number) {
   const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   src.buffer = buf;
   f.type = 'bandpass';
+  f.Q.value = q;
   f.frequency.setValueAtTime(from, ctx.currentTime + at);
   f.frequency.exponentialRampToValueAtTime(to, ctx.currentTime + at + dur);
   g.gain.setValueAtTime(vol, ctx.currentTime + at);
@@ -57,10 +91,20 @@ function noise(at: number, dur: number, vol: number, from: number, to: number) {
   src.start(ctx.currentTime + at);
 }
 
-export type Sfx = 'crash' | 'thud' | 'alarm' | 'whoosh' | 'chime' | 'fanfare' | 'tick' | 'blocked';
+export type Sfx =
+  | 'crash' | 'thud' | 'alarm' | 'whoosh' | 'chime' | 'fanfare' | 'tick' | 'blocked' | 'dice' | 'cardgain'
+  | 'card-turbo' | 'card-reverse' | 'card-shield' | 'card-invincible' | 'card-rain' | 'card-swap' | 'card-miss' | 'card-marsh' | 'card-flood';
 
-export function sfx(kind: Sfx) {
+export const cardSfx = (kind: string): Sfx => {
+  if (kind === 'miss1' || kind === 'miss2') return 'card-miss';
+  return `card-${kind}` as Sfx;
+};
+
+/** Play a sound. `vol` scales it (1 is full). A matching file in public/sounds wins over the synthesised version. */
+export function sfx(kind: Sfx, vol = 1) {
   if (!on || !ctx) return;
+  if (playSample(kind, vol)) return;
+  level = vol;
   switch (kind) {
     case 'crash': // you were hit
       noise(0, 0.4, 0.9, 1800, 120);
@@ -71,13 +115,13 @@ export function sfx(kind: Sfx) {
       noise(0, 0.22, 0.45, 700, 100);
       tone(120, 0, 0.22, 'sine', 0.6, 45);
       break;
-    case 'alarm': // a card was played on you
+    case 'alarm':
       tone(880, 0, 0.14, 'square', 0.22);
       tone(660, 0.16, 0.14, 'square', 0.22);
       tone(880, 0.32, 0.14, 'square', 0.22);
       tone(440, 0.48, 0.3, 'sawtooth', 0.2, 300);
       break;
-    case 'whoosh': // a card was played
+    case 'whoosh':
       noise(0, 0.38, 0.5, 300, 3200);
       tone(300, 0, 0.3, 'triangle', 0.12, 900);
       break;
@@ -90,6 +134,10 @@ export function sfx(kind: Sfx) {
       tone(880, 0.09, 0.25, 'sine', 0.3);
       tone(1320, 0.18, 0.4, 'sine', 0.3);
       break;
+    case 'cardgain': // a card is dealt to you
+      for (let i = 0; i < 3; i++) { noise(i * 0.11, 0.07, 0.35, 3500, 1500, 2); tone(900 + i * 220, i * 0.11, 0.08, 'triangle', 0.1); }
+      tone(1500, 0.38, 0.35, 'sine', 0.2);
+      break;
     case 'fanfare':
       [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, 0.32, 'triangle', 0.3));
       tone(1047, 0.55, 0.6, 'triangle', 0.3);
@@ -97,5 +145,59 @@ export function sfx(kind: Sfx) {
     case 'tick':
       tone(1100, 0, 0.05, 'square', 0.12);
       break;
+    case 'dice': // dice tumbling and settling: clicks that thin out and fade
+      for (let i = 0; i < 9; i++) {
+        const at = i * 0.045 + i * i * 0.004;
+        noise(at, 0.035, 0.55 * (1 - i / 11), 2600 + Math.random() * 1800, 900, 3);
+        tone(1500 + Math.random() * 900, at, 0.02, 'square', 0.06 * (1 - i / 11));
+      }
+      noise(0.5, 0.06, 0.3, 500, 250, 2);
+      break;
+    case 'card-turbo': // engine rev
+      tone(110, 0, 0.5, 'sawtooth', 0.28, 520);
+      tone(220, 0.05, 0.45, 'square', 0.12, 1040);
+      noise(0, 0.5, 0.3, 400, 3600);
+      break;
+    case 'card-reverse': // tape rewind
+      tone(1300, 0, 0.5, 'sawtooth', 0.2, 160);
+      noise(0, 0.5, 0.35, 2600, 500, 4);
+      for (let i = 0; i < 5; i++) tone(700 - i * 90, 0.08 * i, 0.05, 'square', 0.1);
+      break;
+    case 'card-shield': // metallic raise
+      tone(1050, 0, 0.5, 'sine', 0.3);
+      tone(1580, 0.02, 0.45, 'triangle', 0.2);
+      tone(2100, 0.04, 0.35, 'sine', 0.12);
+      noise(0, 0.12, 0.3, 5000, 2500, 3);
+      break;
+    case 'card-invincible': // sparkle
+      [1200, 1500, 1800, 2200, 2600, 3100].forEach((f, i) => tone(f, i * 0.07, 0.3, 'sine', 0.16));
+      tone(660, 0, 0.6, 'triangle', 0.12, 1320);
+      break;
+    case 'card-rain': // rain and a rumble of thunder
+      noise(0, 0.9, 0.3, 5200, 3800, 0.7);
+      noise(0.25, 0.7, 0.9, 140, 60, 0.6);
+      tone(55, 0.25, 0.7, 'sine', 0.5, 35);
+      break;
+    case 'card-swap': // there and back
+      noise(0, 0.25, 0.4, 500, 2800);
+      noise(0.22, 0.25, 0.4, 2800, 500);
+      tone(400, 0, 0.25, 'triangle', 0.18, 900);
+      tone(900, 0.22, 0.25, 'triangle', 0.18, 400);
+      break;
+    case 'card-miss': // car horn
+      tone(440, 0, 0.22, 'square', 0.2); tone(554, 0, 0.22, 'square', 0.2);
+      tone(440, 0.3, 0.35, 'square', 0.2); tone(554, 0.3, 0.35, 'square', 0.2);
+      noise(0.62, 0.3, 0.25, 3000, 1200, 2);
+      break;
+    case 'card-marsh': // squelchy mud
+      [0, 0.18, 0.36, 0.5].forEach((t, i) => tone(240 - i * 25, t, 0.16, 'sine', 0.5, 70));
+      noise(0, 0.7, 0.35, 380, 140, 1.5);
+      break;
+    case 'card-flood': // rushing water
+      noise(0, 0.9, 0.55, 700, 250, 0.8);
+      noise(0, 0.25, 0.45, 3800, 1400, 1);
+      tone(160, 0.1, 0.7, 'sine', 0.3, 90);
+      break;
   }
+  level = 1;
 }

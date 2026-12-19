@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { buzz, sfx } from './feedback';
+import { buzz, cardSfx, sfx } from './feedback';
 import { CARDS } from './shared/cards';
 import type { View } from './shared/types';
 
 export interface Toast { id: number; icon: string; text: string; tone: 'bad' | 'good' | 'info' }
-export interface Alert { id: number; icon: string; title: string; sub: string }
+export interface Alert { id: number; icon: string; title: string; sub: string; tone: 'bad' | 'good' }
 export interface Burst { id: number; space: string; icon: string }
 
 const YOU_EFFECT: Record<string, string> = {
@@ -17,20 +17,24 @@ const YOU_EFFECT: Record<string, string> = {
   swap: 'You and the player swapped places on the ring.',
 };
 
+const MIN_ALERT_MS = 2000; // an alert about you cannot be dismissed before this
+const MAX_ALERT_MS = 4500;
+
 let uid = 0;
 
 /** Turns new game events into toasts, a big alert when something happens to you, board bursts, sound and vibration. */
 export function useGameEvents(view: View | null) {
   const last = useRef<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [alert, setAlert] = useState<Alert | null>(null);
+  const [queue, setQueue] = useState<Alert[]>([]);
+  const [canDismiss, setCanDismiss] = useState(false);
   const [bursts, setBursts] = useState<Burst[]>([]);
   const [shake, setShake] = useState(0);
 
-  const toast = useCallback((t: Omit<Toast, 'id'>) => {
+  const toast = useCallback((t: Omit<Toast, 'id'>, ms = 3600) => {
     const id = ++uid;
     setToasts((a) => [...a.slice(-2), { id, ...t }]);
-    setTimeout(() => setToasts((a) => a.filter((x) => x.id !== id)), 3600);
+    setTimeout(() => setToasts((a) => a.filter((x) => x.id !== id)), ms);
   }, []);
   const burst = useCallback((space: string | undefined, icon: string) => {
     if (!space) return;
@@ -38,12 +42,20 @@ export function useGameEvents(view: View | null) {
     setBursts((a) => [...a, { id, space, icon }]);
     setTimeout(() => setBursts((a) => a.filter((x) => x.id !== id)), 1300);
   }, []);
-  const hurt = useCallback((a: Omit<Alert, 'id'>) => {
-    const id = ++uid;
-    setAlert({ id, ...a });
-    setShake((n) => n + 1);
-    setTimeout(() => setAlert((cur) => (cur && cur.id === id ? null : cur)), 3400);
+  /** Big alerts queue up so none is lost, and each one stays on screen for at least 2 seconds. */
+  const notify = useCallback((a: Omit<Alert, 'id' | 'tone'> & { tone?: Alert['tone'] }) => {
+    setQueue((q) => [...q.slice(-3), { id: ++uid, tone: 'bad', ...a }]);
+    if (a.tone !== 'good') setShake((n) => n + 1);
   }, []);
+
+  const head = queue[0];
+  useEffect(() => {
+    if (!head) return;
+    setCanDismiss(false);
+    const unlock = setTimeout(() => setCanDismiss(true), MIN_ALERT_MS);
+    const gone = setTimeout(() => setQueue((q) => (q[0]?.id === head.id ? q.slice(1) : q)), MAX_ALERT_MS);
+    return () => { clearTimeout(unlock); clearTimeout(gone); };
+  }, [head?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const events = view?.events;
   useEffect(() => {
@@ -59,7 +71,7 @@ export function useGameEvents(view: View | null) {
         const attacker = name(e.by), victim = name(e.to);
         burst(e.at, '💥');
         if (e.to === me) {
-          hurt({ icon: '💥', title: `${attacker} hit you!`, sub: 'You are shifted off the road for repairs and lose your next chance.' });
+          notify({ icon: '💥', title: `${attacker} hit you!`, sub: 'You are shifted off the road for repairs and lose your next chance.' });
           sfx('crash'); buzz([0, 160, 60, 160, 60, 380]);
         } else if (e.by === me) {
           toast({ icon: '💥', text: `You hit ${victim}! They lose a chance.`, tone: 'good' });
@@ -78,25 +90,40 @@ export function useGameEvents(view: View | null) {
           else if (e.by === me) { toast({ icon: '✨', text: `${to}'s Invincible blocked your ${info.name}`, tone: 'bad' }); sfx('blocked'); buzz([80]); }
           else { toast({ icon: '✨', text: `${to}'s Invincible blocked ${by}'s ${info.name}`, tone: 'info' }); sfx('tick'); }
         } else if (e.to === me && e.by !== me) {
-          hurt({ icon: info.icon, title: `${by} played ${info.name} on you!`, sub: lost ? 'It had no effect.' : YOU_EFFECT[e.card] ?? info.rule });
-          sfx('alarm'); buzz([0, 120, 60, 120, 60, 280]);
+          notify({ icon: info.icon, title: `${by} played ${info.name} on you!`, sub: lost ? 'It had no effect.' : YOU_EFFECT[e.card] ?? info.rule });
+          sfx(cardSfx(e.card), 1); buzz([0, 120, 60, 120, 60, 280]);
         } else if (e.by === me) {
           toast({ icon: info.icon, text: `You played ${info.name}${to ? ` on ${to}` : ''}${lost ? ', but it had no effect' : ''}`, tone: lost ? 'bad' : 'good' });
-          sfx('whoosh'); buzz([45]);
+          sfx(cardSfx(e.card), 0.7); buzz([45]);
         } else {
           toast({ icon: info.icon, text: `${by} played ${info.name}${to ? ` on ${to}` : ''}${lost ? ', but it failed' : ''}`, tone: 'info' });
-          sfx('whoosh'); buzz([25]);
+          sfx(cardSfx(e.card), 0.35); buzz([25]);
         }
-      } else if (e.type === 'key') {
-        if (e.by === me) { toast({ icon: '🗝️', text: 'You found your access key!', tone: 'good' }); sfx('chime'); buzz([40, 40, 90]); }
-        else { toast({ icon: '🗝️', text: `${name(e.by)} found their access key`, tone: 'info' }); sfx('tick'); }
+      } else if (e.type === 'portal') {
+        const n = (e.portal ?? 0) + 1;
+        if (e.by === me) {
+          const info = e.card ? CARDS[e.card] : null;
+          notify({
+            tone: 'good',
+            icon: e.found ? '🔑' : (info?.icon ?? '🎴'),
+            title: e.found ? 'You found your access key!' : `Portal ${n}: no key here`,
+            sub: info ? `${e.found ? 'Portal ' + n + ' also' : 'It'} gave you a power card: ${info.icon} ${info.name}. ${info.rule}` : 'You drew a power card.',
+          });
+          sfx(e.found ? 'chime' : 'cardgain', 1); if (e.found) window.setTimeout(() => sfx('cardgain', 0.8), 450);
+          buzz([40, 40, 90]);
+        } else {
+          toast({ icon: e.found ? '🔑' : '🎴', text: `${name(e.by)} took a power card from a portal${e.found ? ' and found their access key' : ''}`, tone: 'info' });
+          sfx('cardgain', 0.35);
+        }
+      } else if (e.type === 'roll') {
+        if (e.by !== me) sfx('dice', 0.3);
       } else if (e.type === 'finish') {
         toast({ icon: '🏆', text: e.text, tone: e.by === me ? 'good' : 'info' });
         sfx('fanfare'); buzz([60, 40, 60, 40, 140]);
       }
     }
-  }, [events, view, toast, burst, hurt]);
+  }, [events, view, toast, burst, notify]);
 
-  const dismiss = useCallback(() => setAlert(null), []);
-  return { toasts, alert, bursts, shake, dismiss };
+  const dismiss = useCallback(() => { if (canDismiss) setQueue((q) => q.slice(1)); }, [canDismiss]);
+  return { toasts, alert: head ?? null, more: Math.max(0, queue.length - 1), bursts, shake, dismiss };
 }

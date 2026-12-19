@@ -12,12 +12,12 @@ export function FxLayer({ fx }: { fx: Fx }) {
         ))}
       </div>
       {fx.alert && (
-        <div key={fx.alert.id} className="alert-wrap" onClick={fx.dismiss} role="alert" data-testid="alert">
+        <div key={fx.alert.id} className={`alert-wrap ${fx.alert.tone}`} onClick={fx.dismiss} role="alert" data-testid="alert">
           <div className="alert-card">
             <div className="alert-icon">{fx.alert.icon}</div>
             <h2>{fx.alert.title}</h2>
             <p>{fx.alert.sub}</p>
-            <small>Tap to continue</small>
+            <small>{fx.more > 0 ? `Tap for the next (${fx.more} more)` : 'Tap to continue'}</small>
           </div>
         </div>
       )}

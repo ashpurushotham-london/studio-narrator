@@ -528,3 +528,27 @@ describe('events for the other players', () => {
     expect(g.room.events!.at(-1)).toMatchObject({ type: 'card', card: 'swap', effect: 'lost' });
   });
 });
+
+describe('portal and roll events', () => {
+  it('tells everyone a portal gave a card, but names the card only to the player who took it', () => {
+    const { room, rng } = game(4, 4);
+    const p = cur(room), other = room.players.find((x) => x.id !== p.id)!;
+    const j = portalsFor(p.spoke, 8)[0];
+    p.half = true; p.space = `R${6 * j + 3}`; p.outer = 30; p.transport = 'C'; p.keyPortal = j;
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3, 3], base: 6, steps: 6 };
+    const plan = plansFor(room, p, 6).find((x) => x.portals.includes(j))!;
+    must(act(room, p.id, { type: 'move', path: plan.path }, 0, rng));
+    const mine = viewFor(room, p.id, 0).events.find((e) => e.type === 'portal')!;
+    const theirs = viewFor(room, other.id, 0).events.find((e) => e.type === 'portal')!;
+    expect(mine).toMatchObject({ by: p.id, portal: j, found: true });
+    expect(mine.card).toBe(p.hand.at(-1));
+    expect(theirs.card).toBeUndefined();
+    expect(JSON.stringify(viewFor(room, other.id, 0))).not.toContain(`"card":"${p.hand.at(-1)}","found"`);
+  });
+  it('emits a roll event with the dice', () => {
+    const { room, rng } = game(3, 6);
+    const p = cur(room);
+    must(act(room, p.id, { type: 'roll' }, 0, rng));
+    expect(room.events!.at(-1)).toMatchObject({ type: 'roll', by: p.id, dice: room.turn!.roll!.dice });
+  });
+});

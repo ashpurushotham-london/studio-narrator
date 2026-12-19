@@ -290,11 +290,13 @@ function visitPortal(room: Room, p: Player, j: number, rng: Rng) {
   p.visited.push(j);
   const card = draw(room, rng);
   p.hand.push(card);
-  if (p.keyPortal === j) {
+  const found = p.keyPortal === j;
+  if (found) {
     p.hasKey = true;
     log(room, `${p.name} opens a portal and finds their access key! They also take a card.`);
-    emit(room, { type: 'key', by: p.id, text: `${p.name} found their access key` });
   } else log(room, `${p.name} checks a portal: no key here, but they take a card.`);
+  // the card is only named to the player who took it; everyone else just learns that one was drawn
+  emit(room, { type: 'portal', by: p.id, portal: j, card, found, text: `${p.name} opened a portal${found ? ' and found their access key' : ''} and took a power card` });
 }
 
 function execute(room: Room, p: Player, plan: Plan, rng: Rng) {
@@ -504,6 +506,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng): ActResult 
       if (p.rain) { steps = Math.ceil(base / 2); p.rain = false; }
       t.roll = { dice, base, steps };
       t.stage = 'rolled';
+      emit(room, { type: 'roll', by: p.id, dice, text: `${p.name} rolled ${base}` });
       log(room, `${p.name} rolls ${dice.join(' + ')}${p.transport === 'B' ? ` and takes ${base}` : p.transport === 'C' ? ` = ${base}` : ''}${steps !== base ? `, halved to ${steps} by Rain Pain` : ''}.`);
       return OK;
     }
@@ -657,7 +660,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
-    turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), events: (room.events ?? []).slice(-15),
+    turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), events: (room.events ?? []).slice(-15).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined } : e)),
   };
 }
 

@@ -19,7 +19,7 @@ interface Props {
   bursts?: Burst[];
 }
 
-const BASE = [60, 60, 880, 880];
+const BASE = [76, 76, 848, 848];
 /** Token radius by transport: a bus is bigger than a car, a car bigger than a walker. */
 const TOKEN_R = { H: 21, C: 27, B: 33 } as const;
 
@@ -36,10 +36,10 @@ function fit(points: { x: number; y: number }[]): number[] {
   const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
   const pad = 105;
   const minx = Math.min(...xs) - pad, maxx = Math.max(...xs) + pad, miny = Math.min(...ys) - pad, maxy = Math.max(...ys) + pad;
-  const size = Math.min(880, Math.max(maxx - minx, maxy - miny, 330));
+  const size = Math.min(848, Math.max(maxx - minx, maxy - miny, 330));
   const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
-  const x = Math.min(Math.max(cx - size / 2, 60), 940 - size);
-  const y = Math.min(Math.max(cy - size / 2, 60), 940 - size);
+  const x = Math.min(Math.max(cx - size / 2, 76), 924 - size);
+  const y = Math.min(Math.max(cy - size / 2, 76), 924 - size);
   return [x, y, size, size];
 }
 

@@ -1,1 +1,5 @@
-{}
+{
+  "crash": "crash.mp3",
+  "move-C": "car-move.mp3",
+  "move-B": "bus-move.mp3"
+}

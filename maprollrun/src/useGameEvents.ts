@@ -73,13 +73,22 @@ export function useGameEvents(view: View | null) {
         burst(e.at, '💥');
         if (e.to === me) {
           notify({ icon: '💥', title: `${attacker} hit you!`, sub: 'You are shifted off the road for repairs and lose your next chance.' });
-          sfx('crash'); buzz([0, 160, 60, 160, 60, 380]);
+          sfx('crash', 1); buzz([0, 160, 60, 160, 60, 380]);
         } else if (e.by === me) {
           toast({ icon: '💥', text: `You hit ${victim}! They lose a chance.`, tone: 'good' });
-          sfx('thud'); buzz([70]);
+          sfx('crash', 0.7); buzz([70]);
         } else {
           toast({ icon: '💥', text: `${attacker} hit ${victim}`, tone: 'info' });
-          sfx('thud'); buzz([30]);
+          sfx('crash', 0.35); buzz([30]);
+        }
+      } else if (e.type === 'bump') {
+        burst(e.at, '💥');
+        if (e.by === me) {
+          notify({ icon: '🚧', title: 'Roadblock!', sub: 'You ran into a roadblock and slid back 3 spaces. The rest of your roll is lost, and the roadblock drives off.' });
+          sfx('crash', 1); buzz([0, 140, 60, 140, 200]);
+        } else {
+          toast({ icon: '🚧', text: `${name(e.by)} ran into a roadblock and slid back`, tone: 'info' });
+          sfx('crash', 0.4); buzz([30]);
         }
       } else if (e.type === 'card' && e.card) {
         const info = CARDS[e.card];

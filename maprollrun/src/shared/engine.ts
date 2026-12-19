@@ -3,13 +3,16 @@ import {
   ringLen, sectorOf, spokesFor, startSpace, vehicleSpace, type Transport,
 } from './board';
 import { CARDS, CARD_KINDS, type CardKind } from './cards';
-import type { Action, GameEvent, Pending, Plan, Player, PublicPlayer, Room, Snapshot, Turn, View } from './types';
+import type { Action, Blocker, GameEvent, Pending, Plan, Player, PublicPlayer, Room, Snapshot, Turn, View } from './types';
 
 export type Rng = () => number;
 export const MAX_PLAYERS = 12;
 export const HAND_SIZE = 5;
 const AWAY_MS = 75_000;
 const MAX_PLANS = 500;
+export const BLOCKER_LIFE_MS = 60_000; // a roadblock stays this long, then drives off and turns up somewhere else
+export const BLOCKER_LEAVE_MS = 2_600; // time it takes to turn left and leave the board
+export const BLOCKER_BACK = 3; // spaces a car or bus slides back after running into one
 
 export type ActResult = { ok: true } | { ok: false; error: string };
 const fail = (error: string): ActResult => ({ ok: false, error });
@@ -95,6 +98,62 @@ function occupants(room: Room, space: string, except?: string) {
   return room.players.filter((o) => active(o) && !o.repair && o.space === space && o.id !== except);
 }
 
+// ---------------------------------------------------------------- roadblocks
+
+/** One roadblock per 24 outer-ring spaces: 2 on the 48-space board, 3 on the 72-space board. */
+export const blockerCount = (S: number) => Math.max(1, Math.floor(ringLen(S) / 24));
+
+/** A roadblock that is still in the way (one that is driving off no longer blocks). */
+export const blockerAt = (room: Room, space: string): Blocker | undefined =>
+  isRing(space) ? (room.blockers ?? []).find((b) => !b.leaving && b.space === space) : undefined;
+
+/** A random free outer-ring space: not a start, not a portal space, nobody standing on it, and well away from other roadblocks. */
+function pickBlockerSpace(room: Room, rng: Rng, avoid: Blocker | null): string | null {
+  const L = ringLen(room.S);
+  const taken = new Set(room.players.filter((o) => !o.out && o.finishedRank == null).map((o) => o.space));
+  const others = (room.blockers ?? []).filter((b) => b !== avoid);
+  const far = (n: number, gap: number) => others.every((b) => { const m = Number(b.space.slice(1)); const d = Math.abs(m - n); return Math.min(d, L - d) >= gap; });
+  for (const gap of [8, 3, 1]) {
+    const cands: string[] = [];
+    for (let n = 0; n < L; n++) {
+      if (n % 6 === 0 || n % 6 === 3) continue;
+      const id = `R${n}`;
+      if (taken.has(id) || !far(n, gap)) continue;
+      if (avoid && avoid.space === id) continue;
+      cands.push(id);
+    }
+    if (cands.length) return cands[Math.floor(rng() * cands.length)];
+  }
+  return null;
+}
+
+function spawnBlockers(room: Room, rng: Rng, now: number) {
+  room.blockers = [];
+  for (let i = 0; i < blockerCount(room.S); i++) {
+    const space = pickBlockerSpace(room, rng, null);
+    if (space) room.blockers.push({ id: i, space, since: now, gen: 1 });
+  }
+}
+
+/** Roadblocks come and go by the clock. Nothing changes while a player is choosing a move, so the routes they see stay true. */
+function tickBlockers(room: Room, now: number, rng: Rng): boolean {
+  if (room.phase !== 'playing' || !room.blockers?.length || room.turn?.stage === 'rolled') return false;
+  let changed = false;
+  for (const b of room.blockers) {
+    if (b.leaving != null) {
+      if (now - b.leaving < BLOCKER_LEAVE_MS) continue;
+      const space = pickBlockerSpace(room, rng, b);
+      if (!space) continue;
+      b.space = space; b.since = now; b.gen += 1; delete b.leaving;
+      changed = true;
+    } else if (now - b.since >= BLOCKER_LIFE_MS) {
+      b.leaving = now;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /** Steps the mover must spend to enter a space: 1, or more if it has to hit a car (2) or a bus (3) first. */
 function enterCost(room: Room, p: Player, to: string): number {
   if (p.transport === 'H' || isSafe(room, to)) return 1;
@@ -123,6 +182,27 @@ function allowed(p: Player, to: string): boolean {
     if (to[0] === 'C') return false;
   }
   return true;
+}
+
+type Mover = { trail: Snapshot[]; space: string; outer: number; half: boolean; lap: boolean };
+
+/** Send a mover back over the spaces they most recently travelled. */
+function retrace(v: Mover, n: number) {
+  let snap: Snapshot | undefined;
+  for (let i = 0; i < n && v.trail.length; i++) snap = v.trail.shift();
+  if (snap) { v.space = snap.space; v.outer = snap.outer; v.half = snap.half; v.lap = snap.lap; }
+}
+
+/** Walk a copy of a player along a path, so a roadblock's slide-back can be shown before the move is chosen. */
+function stepSim(c: Mover, item: string, spoke: number, S: number) {
+  c.trail.unshift({ space: c.space, outer: c.outer, half: c.half, lap: c.lap });
+  if (c.trail.length > 12) c.trail.length = 12;
+  const ring = isRing(c.space) && isRing(item);
+  if (ring) c.outer += 1;
+  c.space = item;
+  const prog = progressOf(item, spoke, S);
+  if (prog != null && prog >= halfRing(S)) c.half = true;
+  if (ring && item === startSpace(spoke) && c.outer >= halfRing(S)) c.lap = true;
 }
 
 export function plansFor(room: Room, p: Player, steps: number): Plan[] {
@@ -158,6 +238,20 @@ export function plansFor(room: Room, p: Player, steps: number): Plan[] {
     const unl = s.lap && s.hasKey;
     for (const e of neighbours(s.space, S, p.transport, p.spoke, unl)) {
       if (!allowed(p, e.to)) continue;
+      // a car or bus that reaches a roadblock runs into it: the rest of the roll is lost and it slides back
+      if (p.transport !== 'H' && blockerAt(room, e.to)) {
+        if (s.left < 1) continue;
+        moved = true;
+        const hit = advance(s, e.to, !!e.ring, 1, need, p.spoke, S, own);
+        const key = hit.path.join('>');
+        if (!out.has(key)) {
+          const c: Mover = { trail: p.trail.map((x) => ({ ...x })), space: p.space, outer: p.outer, half: p.half, lap: p.lap };
+          for (const item of hit.path) if (item[0] !== 'P') stepSim(c, item, p.spoke, S);
+          retrace(c, BLOCKER_BACK);
+          out.set(key, { path: hit.path, dest: e.to, portals: hit.portals, steps, outer: c.outer, lap: c.lap, bump: true, bounceTo: c.space });
+        }
+        continue;
+      }
       const cost = enterCost(room, p, e.to);
       if (cost > s.left) continue;
       moved = true;
@@ -202,6 +296,7 @@ export function startGame(room: Room, rng: Rng, now: number): ActResult {
   room.players.forEach((p) => { for (let i = 0; i < HAND_SIZE; i++) p.hand.push(draw(room, rng)); });
   room.phase = 'playing';
   room.turn = null;
+  spawnBlockers(room, rng, now);
   log(room, 'The race is on. First to finish a lap, find their access key and reach the Core wins.');
   beginTurn(room, room.players.findIndex(active) - 1 + room.players.length);
   bump(room, now);
@@ -299,7 +394,7 @@ function visitPortal(room: Room, p: Player, j: number, rng: Rng) {
   emit(room, { type: 'portal', by: p.id, portal: j, card, found, text: `${p.name} opened a portal${found ? ' and found their access key' : ''} and took a power card` });
 }
 
-function execute(room: Room, p: Player, plan: Plan, rng: Rng) {
+function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
   const own = startSpace(p.spoke), need = halfRing(room.S);
   for (const item of plan.path) {
     if (item[0] === 'P') { visitPortal(room, p, Number(item.slice(1)), rng); continue; }
@@ -311,6 +406,14 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng) {
     const prog = progressOf(item, p.spoke, room.S);
     if (prog != null && prog >= halfRing(room.S)) p.half = true;
     if (ring && item === own && p.outer >= need && !p.lap) { p.lap = true; log(room, `${p.name} completes their lap.`); }
+    const blk = p.transport !== 'H' ? blockerAt(room, item) : undefined;
+    if (blk) {
+      retrace(p, BLOCKER_BACK);
+      blk.leaving = now;
+      log(room, `${p.name} runs into a roadblock and slides back ${BLOCKER_BACK} spaces. The roadblock drives off.`);
+      emit(room, { type: 'bump', by: p.id, at: item, text: `${p.name} crashed into a roadblock` });
+      break;
+    }
     if (p.transport !== 'H' && !isSafe(room, item)) {
       for (const o of occupants(room, item, p.id)) if (!o.shield) hitPiece(room, o, p);
     } else if (p.transport === 'H') { /* walkers never hit anyone */ }
@@ -373,9 +476,7 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
     case 'miss2': target!.skip += 2; log(room, `${label} on ${target!.name}: they skip two chances.`); break;
     case 'reverse': {
       const v = target!;
-      let snap: Snapshot | undefined;
-      for (let i = 0; i < 10 && v.trail.length; i++) snap = v.trail.shift();
-      if (snap) { v.space = snap.space; v.outer = snap.outer; v.half = snap.half; v.lap = snap.lap; }
+      retrace(v, 10);
       log(room, `${label} on ${v.name}: they retrace their steps.`);
       break;
     }
@@ -434,14 +535,14 @@ export function act(room: Room, playerId: string, action: Action, now: number, r
       if (room.phase !== 'finished') return fail('The game is not over.');
       if (playerId !== room.hostId) return fail('Only the host can start a rematch.');
       room.players = room.players.filter((x) => !x.out);
-      room.phase = 'lobby'; room.turn = null; room.finished = []; room.log = []; room.logN = 0; room.events = []; room.eventN = 0;
+      room.phase = 'lobby'; room.turn = null; room.finished = []; room.log = []; room.logN = 0; room.events = []; room.eventN = 0; room.blockers = [];
       res = OK;
       break;
     case 'leave':
       res = leave(room, p);
       break;
     default:
-      res = turnAction(room, p, action, rng);
+      res = turnAction(room, p, action, rng, now);
   }
   if (res.ok) bump(room, now);
   return res;
@@ -464,7 +565,7 @@ function leave(room: Room, p: Player): ActResult {
   return OK;
 }
 
-function turnAction(room: Room, p: Player, action: Action, rng: Rng): ActResult {
+function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number): ActResult {
   if (room.phase !== 'playing' || !room.turn) return fail('The game is not running.');
   const t: Turn = room.turn;
   if (t.playerId !== p.id) return fail('It is not your turn.');
@@ -520,7 +621,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng): ActResult 
       const plan = plans.find((x) => x.path.join('>') === key);
       if (!plan) return fail('That move is not possible.');
       emit(room, { type: 'move', by: p.id, steps: plan.steps, transport: p.transport, text: `${p.name} moved ${plan.steps}` });
-      execute(room, p, plan, rng);
+      execute(room, p, plan, rng, now);
       if (room.phase === 'playing') endTurn(room);
       return OK;
     }
@@ -530,8 +631,13 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng): ActResult 
 }
 
 /** Skip players who have gone quiet so the table is never stuck. */
-export function tick(room: Room, now: number, _rng: Rng): boolean {
-  void _rng;
+export function tick(room: Room, now: number, rng: Rng): boolean {
+  const moved = tickBlockers(room, now, rng);
+  if (moved) bump(room, now);
+  return tickAway(room, now) || moved;
+}
+
+function tickAway(room: Room, now: number): boolean {
   if (room.phase !== 'playing' || !room.turn) return false;
   const p = byId(room, room.turn.playerId);
   if (!p || now - p.lastSeen < AWAY_MS) return false;
@@ -602,7 +708,7 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
   const myPortals = portalsFor(p.spoke, room.S);
   const unvisited = myPortals.filter((j) => !p.visited.includes(j)).length;
   for (const pl of plans) {
-    const d = pl.dest;
+    const d = pl.bump ? pl.bounceTo! : pl.dest;
     pl.top = false;
     pl.kind = d === 'CORE' || d[0] === 'C' ? 'core' : d[0] === 'R' ? 'outer' : d[0] === 'I' ? 'inner' : d[0] === 'M' ? 'footpath' : 'spoke';
     const togo = stepsToCore(room.S, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap);
@@ -661,7 +767,8 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
-    turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined } : e)),
+    turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
+    events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined } : e)),
   };
 }
 

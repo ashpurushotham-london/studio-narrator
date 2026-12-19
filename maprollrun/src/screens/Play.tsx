@@ -30,6 +30,7 @@ function nearSpoke(id: string, S: number): number | null {
 }
 
 function planLabel(p: Plan, S: number): string {
+  if (p.bump) return '🚧 Run into the roadblock: you slide back 3, lose the rest of the roll, and it drives off';
   const spokeIn = p.path.find((id) => id[0] === 'A' || id[0] === 'B');
   const n = spokeIn ? Number(spokeIn.slice(1)) + 1 : null;
   let text: string;
@@ -162,6 +163,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         visited={view.you.visited}
         keyFound={view.you.keyFound}
         plans={mine && stage === 'rolled' ? view.plans : []}
+        blockers={view.blockers}
         visible={shown.map((x) => x.i)}
         sel={sel}
         onPick={pick}

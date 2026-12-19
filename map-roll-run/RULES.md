@@ -46,6 +46,14 @@
 - Marsh Attack: played on a player in the farmland. Only that sector turns to marsh. A car or bus skips a chance. A walker may skip a chance or roll and move along the footpath, joining the inner or outer ring by another spoke.
 - Flood Attack: the same, for a player between the inner ring and the Core.
 
+## Roadblocks
+
+- Neutral roadblock vehicles sit on ordinary outer-ring spaces (never on a start space or a portal space): 2 on the 48-space board, 3 on the 72-space board.
+- A roadblock stays about a minute, then turns left, drives off the board and turns up somewhere else. No timer is shown. Nothing moves while a player is choosing their move.
+- A car or bus that reaches a roadblock runs into it: the rest of the roll is lost, it slides back 3 spaces along the way it came, and the roadblock drives off. It is not damaged and loses no chance.
+- Walkers walk straight past roadblocks.
+- Placeholder numbers (to tune): count, one minute, 3 spaces back.
+
 ## Winning
 - The first player to complete a rotation, collect their access key and reach the Core wins.
 - With 4 or more players the game may continue until the first three players reach the Core. With 2 or 3 players the first player to reach the Core ends the game. The rulebook leaves the choice to the players: end at the first winner, or play on for the top 3.

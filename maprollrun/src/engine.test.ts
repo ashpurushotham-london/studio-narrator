@@ -9,13 +9,14 @@ function seeded(seed: number): Rng {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-function game(n: number, seed = 1, mode: 'first' | 'top3' = 'first') {
+function game(n: number, seed = 1, mode: 'first' | 'top3' = 'first', roadblocks = false) {
   const rng = seeded(seed);
   const { room } = newRoom('1234', 'P1', 0, rng);
   for (let i = 2; i <= n; i++) { const r = joinRoom(room, `P${i}`, 0, rng); if (!r.ok) throw new Error(r.error); }
   room.mode = mode;
   const r = startGame(room, rng, 0);
   if (!r.ok) throw new Error(r.error);
+  if (!roadblocks) room.blockers = []; // tests of other rules start with a clear road
   return { room, rng };
 }
 const cur = (room: Room) => room.players.find((p) => p.id === room.turn!.playerId)!;
@@ -558,5 +559,96 @@ describe('portal and roll events', () => {
     const p = cur(room);
     must(act(room, p.id, { type: 'roll' }, 0, rng));
     expect(room.events!.at(-1)).toMatchObject({ type: 'roll', by: p.id, dice: room.turn!.roll!.dice });
+  });
+});
+
+describe('roadblocks', () => {
+  const place = (room: Room, space: string) => { room.blockers = [{ id: 0, space, since: 0, gen: 1 }]; };
+
+  it('puts neutral roadblocks on free ordinary ring spaces when the game starts', () => {
+    for (const n of [2, 5, 9]) {
+      const { room } = game(n, 7 + n, 'first', true);
+      expect(room.blockers!.length).toBe(room.S === 8 ? 2 : 3);
+      const spaces = room.blockers!.map((b) => b.space);
+      expect(new Set(spaces).size).toBe(spaces.length);
+      for (const sp of spaces) {
+        expect(sp[0]).toBe('R');
+        const k = Number(sp.slice(1)) % 6;
+        expect(k !== 0 && k !== 3).toBe(true); // never on a start or a portal space
+        expect(room.players.some((p) => p.space === sp)).toBe(false);
+      }
+    }
+  });
+
+  it('a car that reaches a roadblock slides back 3 spaces, loses the rest of its roll and clears the roadblock', () => {
+    const { room, rng } = game(3, 4, 'first', true);
+    const p = cur(room);
+    p.transport = 'C';
+    const start = Number(p.space.slice(1));
+    // get the car out onto the ring first so it has a trail to slide back along
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [2, 2], base: 4, steps: 4 };
+    must(act(room, p.id, { type: 'move', path: plansFor(room, p, 4).find((x) => !x.bump)!.path }, 0, rng));
+    for (let guard = 0; guard < 20 && room.turn!.playerId !== p.id; guard++) {
+      const q = cur(room);
+      room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
+      must(act(room, q.id, { type: 'move', path: plansFor(room, q, 1)[0].path }, 0, rng));
+    }
+    room.blockers = [];
+    const here = Number(p.space.slice(1));
+    place(room, `R${here + 4}`);
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [6, 6], base: 12, steps: 12 };
+    const plans = plansFor(room, p, 12);
+    const bump = plans.find((x) => x.bump)!;
+    expect(bump).toBeTruthy();
+    expect(bump.dest).toBe(`R${here + 4}`);
+    expect(bump.bounceTo).toBe(`R${here + 1}`);
+    must(act(room, p.id, { type: 'move', path: bump.path }, 5_000, rng));
+    expect(p.space).toBe(`R${here + 1}`);
+    expect(p.skip).toBe(0);
+    expect(p.repair).toBe(false);
+    expect(room.blockers![0].leaving).toBe(5_000);
+    expect(room.events!.some((e) => e.type === 'bump' && e.by === p.id)).toBe(true);
+    expect(start).toBeGreaterThanOrEqual(0);
+  });
+
+  it('walkers walk straight past a roadblock', () => {
+    const { room } = game(3, 5, 'first', true);
+    const p = cur(room);
+    p.space = 'R7'; p.outer = 7; p.transport = 'H';
+    place(room, 'R9');
+    const plans = plansFor(room, p, 4);
+    expect(plans.some((x) => x.bump)).toBe(false);
+    expect(plans.some((x) => x.dest === 'R11')).toBe(true);
+  });
+
+  it('a roadblock stays for a minute, drives off, and turns up somewhere else; nothing moves while a player is choosing', () => {
+    const { room, rng } = game(3, 6, 'first', true);
+    const before = room.blockers!.map((b) => b.space);
+    expect(tick(room, 59_000, rng)).toBe(false);
+    room.turn!.stage = 'rolled';
+    expect(tick(room, 90_000, rng)).toBe(false); // held: the routes on screen must stay true
+    room.turn!.stage = 'start';
+    expect(tick(room, 90_000, rng)).toBe(true);
+    expect(room.blockers!.every((b) => b.leaving === 90_000)).toBe(true);
+    expect(tick(room, 91_000, rng)).toBe(false);
+    expect(tick(room, 90_000 + 3_000, rng)).toBe(true);
+    for (const b of room.blockers!) { expect(b.leaving).toBeUndefined(); expect(b.gen).toBe(2); expect(b.since).toBe(93_000); }
+    expect(room.blockers!.map((b) => b.space)).not.toEqual(before);
+  });
+
+  it('roadblocks never stop a random game from finishing', () => {
+    for (const n of [2, 4, 8, 12]) {
+      const { room, rng } = game(n, 20 + n, 'first', true);
+      let guard = 0;
+      while (room.phase === 'playing' && guard++ < 6000) {
+        const p = cur(room);
+        if (p.pending) { must(act(room, p.id, { type: 'resolve', choice: 'go' }, guard * 1000, rng)); continue; }
+        if (room.turn!.stage === 'start') must(act(room, p.id, { type: 'roll' }, guard * 1000, rng));
+        const t = room.turn!;
+        const plans = plansFor(room, p, t.roll!.steps + t.turbo);
+        must(act(room, p.id, { type: 'move', path: plans[Math.floor(rng() * plans.length)].path }, guard * 1000, rng));
+      }
+      expect(room.phase).toBe('finished');
+    }
   });
 });

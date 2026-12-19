@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RADII, coords, portalCoords, portalRingSpace, polar, ringLen, spokeAngle } from './shared/board';
-import type { Plan, PublicPlayer } from './shared/types';
+import type { BlockerView, Plan, PublicPlayer } from './shared/types';
 import type { Burst } from './useGameEvents';
 import { T_ICON, color } from './palette';
 
@@ -15,6 +15,7 @@ interface Props {
   visible?: number[]; // indices of plans to draw
   sel?: number | null;
   onPick?: (planIndex: number) => void;
+  blockers?: BlockerView[];
   turnId?: string | null;
   bursts?: Burst[];
 }
@@ -92,7 +93,7 @@ function Bush({ x, y, r }: { x: number; y: number; r: number }) {
   );
 }
 
-export function Board({ S, players, youId, portals, visited, keyFound, plans = [], visible, sel = null, onPick, turnId, bursts = [] }: Props) {
+export function Board({ S, players, youId, portals, visited, keyFound, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [] }: Props) {
   const N = ringLen(S);
   const unit = 360 / S;
   const you = players.find((p) => p.id === youId);
@@ -273,6 +274,26 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
         />
       )}
 
+      {/* roadblocks: neutral vehicles that cars and buses cannot pass. They turn left and drive off the board when their time is up. */}
+      {blockers.map((b) => {
+        const c = coords(b.space, S);
+        const head = (Math.atan2(c.y - 500, c.x - 500) * 180) / Math.PI + 90;
+        const k = S > 8 ? 1 : 1.3;
+        return (
+          <g key={`${b.id}:${b.gen}`} transform={`translate(${c.x} ${c.y}) rotate(${head})`} data-testid="roadblock">
+            <g className={b.leaving ? 'blk blk-out' : 'blk blk-in'}>
+              <g transform={`scale(${k})`} filter="url(#shadow)">
+                <rect x="-26" y="-14" width="52" height="28" rx="6" fill="#f2b705" stroke="#1b1b1b" strokeWidth="3" />
+                <path d="M-22,-14 L-14,-14 L-6,14 L-14,14 Z M-6,-14 L2,-14 L10,14 L2,14 Z" fill="#1b1b1b" />
+                <rect x="12" y="-14" width="14" height="28" rx="5" fill="#59616c" stroke="#1b1b1b" strokeWidth="3" />
+                <rect x="18" y="-9" width="6" height="18" rx="2" fill="#bfe3ff" />
+                <circle cx="-2" cy="0" r="4.5" fill="#ff6b3d" stroke="#1b1b1b" strokeWidth="1.5" className="blk-light" />
+              </g>
+            </g>
+          </g>
+        );
+      })}
+
       {/* destinations */}
       {[...destGroups.entries()].map(([dest, idxs]) => {
         const c = pos(dest, S);
@@ -281,7 +302,7 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
           <g key={dest} onClick={() => onPick?.(isSel && idxs.length > 1 ? idxs[(idxs.indexOf(sel!) + 1) % idxs.length] : idxs[0])} style={{ cursor: 'pointer' }} data-testid={`dest-${dest}`}>
             <circle cx={c.x} cy={c.y} r="30" fill="transparent" />
             <circle cx={c.x} cy={c.y} r="26" fill={isSel ? '#ff3d81' : '#ffffff'} fillOpacity={isSel ? 0.97 : 0.9} stroke="#ff3d81" strokeWidth="5" className={isSel ? '' : 'pulse'} filter="url(#shadow)" />
-            <text x={c.x} y={c.y + 7} textAnchor="middle" fontSize="20" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : '▶'}</text>
+            <text x={c.x} y={c.y + 7} textAnchor="middle" fontSize="20" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : plans[idxs[0]].bump ? '💥' : '▶'}</text>
           </g>
         );
       })}

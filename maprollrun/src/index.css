@@ -187,3 +187,12 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .tbtn.on { border-color: var(--go); background: linear-gradient(180deg, #5a4308, #3a2b05); transform: translateY(-2px); box-shadow: 0 0 0 3px rgba(255,183,3,.3), 0 4px 0 rgba(0,0,0,.3); }
 .tbtn.on small { color: #ffe29a; }
 .tbtn:disabled { opacity: .35; cursor: not-allowed; }
+
+/* roadblocks: a neutral truck that turns left and drives off the board, and another drives in somewhere else */
+.blk { transform-origin: 0 0; }
+.blk-in { animation: blk-in 1.7s ease-out both; }
+.blk-out { animation: blk-out 2.4s ease-in-out forwards; }
+.blk-light { animation: blkblink .8s steps(2, jump-none) infinite; }
+@keyframes blk-out { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 35% { transform: translate(0, -6px) rotate(-90deg); opacity: 1; } 100% { transform: translate(0, -210px) rotate(-90deg); opacity: 0; } }
+@keyframes blk-in { 0% { transform: translate(0, -210px) rotate(-90deg); opacity: 0; } 15% { opacity: 1; } 60% { transform: translate(0, -6px) rotate(-90deg); opacity: 1; } 100% { transform: translate(0, 0) rotate(0); opacity: 1; } }
+@keyframes blkblink { from { fill: #ff6b3d; } to { fill: #fff2a8; } }

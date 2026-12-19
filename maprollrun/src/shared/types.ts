@@ -7,6 +7,10 @@ export type Stage = 'start' | 'rolled';
 
 export interface Snapshot { space: string; outer: number; half: boolean; lap: boolean }
 
+/** A neutral roadblock vehicle parked on the outer ring. Cars and buses that run into it slide back; walkers just walk past. */
+export interface Blocker { id: number; space: string; since: number; gen: number; leaving?: number }
+export interface BlockerView { id: number; space: string; gen: number; leaving: boolean }
+
 export interface Pending { kind: 'marsh' | 'flood'; sector: number }
 
 export interface Player {
@@ -48,7 +52,7 @@ export interface Turn {
 
 export interface GameEvent {
   n: number;
-  type: 'hit' | 'card' | 'portal' | 'roll' | 'move' | 'finish';
+  type: 'hit' | 'bump' | 'card' | 'portal' | 'roll' | 'move' | 'finish';
   by: string; // player id who did it
   to?: string; // player id it happened to
   card?: CardKind;
@@ -80,6 +84,7 @@ export interface Room {
   logN: number;
   events?: GameEvent[];
   eventN?: number;
+  blockers?: Blocker[];
 }
 
 export interface Plan {
@@ -94,6 +99,8 @@ export interface Plan {
   kind?: 'core' | 'outer' | 'inner' | 'spoke' | 'footpath'; // what sort of road the move ends on
   top?: boolean; // one of the few likeliest choices, shown first
   stopsAtPortal?: number; // ends beside this portal because the roll cannot pay for opening it; open it next turn
+  bump?: boolean; // the move runs into a roadblock: the rest of the roll is lost and the mover slides back
+  bounceTo?: string; // where the mover ends up after sliding back
 }
 
 export type Action =
@@ -155,4 +162,5 @@ export interface View {
   finished: string[];
   log: { n: number; text: string }[];
   events: GameEvent[];
+  blockers: BlockerView[];
 }

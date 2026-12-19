@@ -40,11 +40,14 @@ async function loadSamples() {
   } catch { /* no manifest */ }
 }
 
+// the supplied car and bus clips are recorded quietly, so they get a lift
+const SAMPLE_GAIN: Record<string, number> = { 'move-C': 1.8, 'move-B': 2.0 };
+
 function playSample(name: string, vol: number): boolean {
   const buf = samples.get(name);
   if (!buf || !ctx) return false;
   const src = ctx.createBufferSource(), g = ctx.createGain();
-  src.buffer = buf; g.gain.value = vol;
+  src.buffer = buf; g.gain.value = vol * (SAMPLE_GAIN[name] ?? 1);
   src.connect(g).connect(ctx.destination);
   src.start();
   return true;

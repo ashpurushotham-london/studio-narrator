@@ -87,6 +87,8 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 @keyframes tumble { from { transform: rotate(-200deg) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .plans { display: flex; flex-direction: column; gap: 6px; }
 .plan { text-align: left; border: 3px solid var(--panel2); background: #16293a; color: var(--ink); font-weight: 800; padding: 10px 12px; border-radius: 12px; font-family: inherit; cursor: pointer; font-size: .92rem; }
+.plan { display: flex; flex-direction: column; gap: 2px; }
+.plan small { color: var(--mute); font-weight: 700; font-size: .78rem; }
 .plan.on { border-color: var(--pink); background: #3a1f31; }
 .hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .pcard { background: #16293a; border-radius: 14px; padding: 6px; display: flex; flex-direction: column; gap: 6px; border: 3px solid transparent; }

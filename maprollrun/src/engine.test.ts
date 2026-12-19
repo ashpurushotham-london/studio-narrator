@@ -415,3 +415,32 @@ describe('actions', () => {
     expect(joinRoom(room, 'Late', 0, rng).ok).toBe(false);
   });
 });
+
+describe('route ranking', () => {
+  it('marks at most three likeliest routes, one per kind of road, best first', () => {
+    for (const steps of [2, 4, 5, 9, 14]) {
+      const { room } = game(4, 3);
+      const p = cur(room);
+      const plans = viewFor(room, p.id, 0); // not rolled yet: no plans
+      expect(plans.plans).toEqual([]);
+      room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [steps], base: steps, steps };
+      const v = viewFor(room, p.id, 0);
+      const top = v.plans.filter((x) => x.top);
+      expect(top.length).toBeGreaterThan(0);
+      expect(top.length).toBeLessThanOrEqual(3);
+      expect(new Set(top.map((x) => `${x.kind}|${x.portals.length > 0}`)).size).toBe(top.length);
+      for (let i = 1; i < v.plans.length; i++) expect(v.plans[i].rest!).toBeGreaterThanOrEqual(v.plans[i - 1].rest!);
+      expect(v.plans[0].top).toBe(true);
+    }
+  });
+  it('does not let the ranking depend on where the key is hidden', () => {
+    const { room } = game(4, 3);
+    const p = cur(room);
+    p.half = true; p.space = `R${6 * portalsFor(p.spoke, 8)[0] + 3}`; p.outer = 26; p.transport = 'C';
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3, 3], base: 6, steps: 6 };
+    const a = viewFor(room, p.id, 0).plans.map((x) => [x.path.join('>'), x.rest]);
+    p.keyPortal = (p.keyPortal + 1) % 8;
+    const b = viewFor(room, p.id, 0).plans.map((x) => [x.path.join('>'), x.rest]);
+    expect(a.map((x) => x[1])).toEqual(b.map((x) => x[1]));
+  });
+});

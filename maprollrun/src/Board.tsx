@@ -12,6 +12,7 @@ interface Props {
   keyFound: boolean;
   plans?: Plan[];
   sel?: number | null;
+  visible?: number[]; // indices of plans to draw
   onPick?: (planIndex: number) => void;
   turnId?: string | null;
   focusSpace?: string | null;
@@ -22,7 +23,7 @@ const pos = (id: string, S: number) => {
   return coords(id, S);
 };
 
-export function Board({ S, players, youId, portals, visited, keyFound, plans = [], sel = null, onPick, turnId, focusSpace }: Props) {
+export function Board({ S, players, youId, portals, visited, keyFound, plans = [], visible, sel = null, onPick, turnId, focusSpace }: Props) {
   const N = ringLen(S);
   const ringSpaces = useMemo(() => Array.from({ length: N }, (_, n) => ({ n, ...coords(`R${n}`, S) })), [N, S]);
   const fields = useMemo(() => {
@@ -41,7 +42,7 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
   }
 
   const destGroups = new Map<string, number[]>();
-  plans.forEach((p, i) => destGroups.set(p.dest, [...(destGroups.get(p.dest) ?? []), i]));
+  plans.forEach((p, i) => { if (!visible || visible.includes(i)) destGroups.set(p.dest, [...(destGroups.get(p.dest) ?? []), i]); });
   const selected = sel != null ? plans[sel] : null;
   const pathPts = selected ? selected.path : [];
 

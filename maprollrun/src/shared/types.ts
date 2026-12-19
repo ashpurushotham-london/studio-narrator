@@ -70,6 +70,11 @@ export interface Plan {
   portals: number[];
   blocked?: boolean; // the move ends early because the remaining steps could not pay for a hit
   steps: number;
+  outer?: number; // outer-ring steps driven after this move
+  lap?: boolean; // lap done after this move
+  rest?: number; // rough steps still needed to reach the Core after this move (lower is better)
+  kind?: 'core' | 'outer' | 'inner' | 'spoke' | 'footpath'; // what sort of road the move ends on
+  top?: boolean; // one of the few likeliest choices, shown first
 }
 
 export type Action =

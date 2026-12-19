@@ -12,22 +12,19 @@ const Die = ({ n }: { n: number }) => (
   </span>
 );
 
-function where(id: string): string {
-  if (id === 'CORE') return 'the Core';
-  switch (id[0]) {
-    case 'R': return 'the outer ring';
-    case 'A': case 'B': return 'a spoke';
-    case 'C': return 'the road to the Core';
-    case 'M': return 'the footpath ring';
-    case 'I': return 'the inner ring';
-    case 'P': return 'a portal';
-    default: return id;
-  }
-}
+const ROAD: Record<string, string> = { outer: 'the outer ring', inner: 'the inner ring', footpath: 'the footpath ring', spoke: 'a spoke', core: 'the Core road' };
 
 function planLabel(p: Plan): string {
-  const bits = [`${p.steps} step${p.steps === 1 ? '' : 's'} to ${where(p.dest)}`];
-  if (p.portals.length) bits.push(`visits portal${p.portals.length > 1 ? 's' : ''} ${p.portals.map((j) => j + 1).join(', ')}`);
+  const spokeIn = p.path.find((id) => id[0] === 'A' || id[0] === 'B');
+  const n = spokeIn ? Number(spokeIn.slice(1)) + 1 : null;
+  let text: string;
+  if (p.dest === 'CORE') text = 'Straight into the Core!';
+  else if (p.kind === 'core') text = 'Down the road to the Core';
+  else if (p.kind === 'outer') text = n ? `Cut through spoke ${n} and rejoin the outer ring` : 'Drive on along the outer ring';
+  else if (p.kind === 'spoke') text = `Walk onto spoke ${n ?? ''}`.trim();
+  else text = n ? `Take spoke ${n}, then the ${p.kind} ring` : `Go on along ${ROAD[p.kind ?? 'outer']}`;
+  const bits = [text];
+  if (p.portals.length) bits.push(`check portal${p.portals.length > 1 ? 's' : ''} ${p.portals.map((j) => j + 1).join(', ')}`);
   if (p.blocked) bits.push('stops short');
   return bits.join(' · ');
 }
@@ -42,10 +39,11 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<number | null>(null);
+  const [all, setAll] = useState(false);
 
   const stage = turn?.stage;
   const plansKey = view.plans.map((p) => p.path.join('>')).join('|');
-  useEffect(() => { setSel(view.plans.length === 1 ? 0 : null); setCard(null); }, [plansKey, view.turn?.playerId, stage, view.turn?.cardPlayed]);
+  useEffect(() => { setSel(view.plans.length === 1 ? 0 : null); setCard(null); setAll(false); }, [plansKey, view.turn?.playerId, stage, view.turn?.cardPlayed]);
   useEffect(() => { if (mine) setMsg(''); }, [mine]);
 
   const run = async (a: Action) => {
@@ -56,6 +54,8 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
     return !e;
   };
 
+  const shown = view.plans.map((p, i) => ({ p, i })).filter((x) => all || x.p.top || x.p.top === undefined);
+  const hidden = view.plans.length - shown.length;
   const pending = me.pending && me.transport === 'H' && mine && stage === 'start';
   const roll = turn?.roll;
   const steps = roll ? roll.steps + (turn?.turbo ?? 0) : 0;
@@ -78,6 +78,7 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
         visited={view.you.visited}
         keyFound={view.you.keyFound}
         plans={mine && stage === 'rolled' ? view.plans : []}
+        visible={shown.map((x) => x.i)}
         sel={sel}
         onPick={setSel}
         turnId={turn?.playerId ?? null}
@@ -116,6 +117,9 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
                 </div>
               </div>
             )}
+            {view.canSwap.length === 0 && me.transport === 'H' && me.space[0] !== 'R' && (
+              <p className="hint">Cars and buses only run on the outer ring. You are on a footpath or spoke, so you stay a walker until you step back onto the ring.</p>
+            )}
             <p className="hint">{T_NAME[me.transport]}: {T_DICE[me.transport]}</p>
             <button className="btn go big" disabled={busy} onClick={() => run({ type: 'roll' })} data-testid="roll">
               🎲 Roll {me.transport === 'H' ? '1 die' : '2 dice'}
@@ -131,9 +135,14 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
             </div>
             <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'}</p>
             <div className="plans">
-              {view.plans.map((p, i) => (
-                <button key={i} className={`plan ${sel === i ? 'on' : ''}`} onClick={() => setSel(i)}>{planLabel(p)}</button>
+              {shown.map(({ p, i }) => (
+                <button key={i} className={`plan ${sel === i ? 'on' : ''}`} onClick={() => setSel(i)}>
+                  <span>{planLabel(p)}</span>
+                  {p.rest != null && p.dest !== 'CORE' && <small>about {Math.round(p.rest)} to the Core after this</small>}
+                </button>
               ))}
+              {hidden > 0 && <button className="btn ghost" onClick={() => setAll(true)}>Show {hidden} more route{hidden === 1 ? '' : 's'}</button>}
+              {all && view.plans.length > shown.filter((x) => x.p.top).length && <button className="btn ghost" onClick={() => { setAll(false); setSel(null); }}>Show fewer</button>}
             </div>
             <button className="btn go big" disabled={busy || sel == null} onClick={() => run({ type: 'move', path: view.plans[sel!].path })} data-testid="move">
               {sel == null ? 'Tap a ▶ on the board' : 'Move here'}

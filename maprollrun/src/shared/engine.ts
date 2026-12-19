@@ -125,7 +125,7 @@ export function plansFor(room: Room, p: Player, steps: number): Plan[] {
   const out = new Map<string, Plan>();
   const record = (s: Sim, blocked: boolean) => {
     const key = s.path.join('>');
-    if (!out.has(key)) out.set(key, { path: s.path, dest: s.space, portals: s.portals, blocked: blocked || undefined, steps: steps - s.left });
+    if (!out.has(key)) out.set(key, { path: s.path, dest: s.space, portals: s.portals, blocked: blocked || undefined, steps: steps - s.left, outer: s.outer, lap: s.lap });
   };
   const go = (s: Sim) => {
     if (out.size >= MAX_PLANS) return;
@@ -515,6 +515,65 @@ export function tick(room: Room, now: number, _rng: Rng): boolean {
 
 // ---------------------------------------------------------------- views
 
+/** Fewest steps from here to the Core, ignoring hits and cards. Used only to rank the choices on offer. */
+function stepsToCore(S: number, p: Player, space: string, outer: number, lap: boolean, memo: Map<string, number>): number {
+  const need = halfRing(S), own = startSpace(p.spoke);
+  const key = `${space}|${Math.min(outer, need)}|${lap ? 1 : 0}`;
+  const hit = memo.get(key);
+  if (hit != null) return hit;
+  const seen = new Set<string>([key]);
+  let frontier: [string, number, boolean][] = [[space, Math.min(outer, need), lap]];
+  let d = 0, found = 999;
+  while (frontier.length && found === 999 && d < 160) {
+    const next: [string, number, boolean][] = [];
+    for (const [sp, o, l] of frontier) {
+      if (sp === 'CORE') { found = d; break; }
+      for (const e of neighbours(sp, S, p.transport, p.spoke, l)) {
+        const ring = isRing(sp) && isRing(e.to);
+        const o2 = ring ? Math.min(need, o + 1) : o;
+        const l2 = l || (ring && e.to === own && o2 >= need);
+        const k = `${e.to}|${o2}|${l2 ? 1 : 0}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        next.push([e.to, o2, l2]);
+      }
+    }
+    frontier = next;
+    d += 1;
+  }
+  memo.set(key, found);
+  return found;
+}
+
+const KIND_ORDER = { core: 0, outer: 1, inner: 2, spoke: 3, footpath: 4 } as const;
+
+/** Sort the choices best first and mark the few likeliest ones (one per kind of road) as `top`. */
+function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
+  const memo = new Map<string, number>();
+  const myPortals = portalsFor(p.spoke, room.S);
+  const unvisited = myPortals.filter((j) => !p.visited.includes(j)).length;
+  for (const pl of plans) {
+    const d = pl.dest;
+    pl.kind = d === 'CORE' || d[0] === 'C' ? 'core' : d[0] === 'R' ? 'outer' : d[0] === 'I' ? 'inner' : d[0] === 'M' ? 'footpath' : 'spoke';
+    const togo = stepsToCore(room.S, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap, memo);
+    // keys: each portal still unopened is expected extra work; a visit also pays a card. Never uses where the key really is.
+    const keyWork = p.hasKey ? 0 : 1.2 * Math.max(0, unvisited - pl.portals.length);
+    pl.rest = Math.round((togo + keyWork + (pl.blocked ? 0.5 : 0)) * 10) / 10;
+  }
+  const order = (a: Plan, b: Plan) => (a.rest! - b.rest!) || (KIND_ORDER[a.kind!] - KIND_ORDER[b.kind!]);
+  const sorted = plans.slice().sort(order);
+  const seen = new Set<string>();
+  let n = 0;
+  for (const pl of sorted) {
+    const k = `${pl.kind}|${pl.portals.length > 0}`;
+    if (seen.has(k) || n >= 3) continue;
+    seen.add(k);
+    pl.top = true;
+    n += 1;
+  }
+  return sorted;
+}
+
 export function viewFor(room: Room, playerId: string, now: number): View {
   const me = byId(room, playerId)!;
   const t = room.turn;
@@ -525,7 +584,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
     finishedRank: o.finishedRank, away: now - o.lastSeen > AWAY_MS,
   }));
   let plans: Plan[] = [];
-  if (mine && t!.stage === 'rolled' && t!.roll) plans = plansFor(room, me, t!.roll.steps + t!.turbo);
+  if (mine && t!.stage === 'rolled' && t!.roll) plans = rankPlans(room, me, plansFor(room, me, t!.roll.steps + t!.turbo));
   const targets: Record<number, string[]> = {};
   if (mine && t!.stage === 'rolled' && !t!.cardPlayed) me.hand.forEach((k, i) => { targets[i] = cardTargets(room, me, k); });
   const canSwap: Transport[] = [];

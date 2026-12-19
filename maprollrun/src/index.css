@@ -199,7 +199,7 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 
 .drawbtn { background: #24485e; color: var(--ink); border: 2px dashed #ffd23f; font-weight: 900; }
 .drawbtn.on { background: #ffd23f; color: #3a2b00; border-style: solid; }
-.drawbar { position: absolute; left: 14px; right: 14px; bottom: 16px; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; border-radius: 14px; background: rgba(20,34,46,.93); color: #fff; font-weight: 800; font-size: .95rem; box-shadow: 0 4px 14px rgba(0,0,0,.45); border: 2px solid #ffd23f; }
+.drawbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; border-radius: 14px; background: rgba(20,34,46,.93); color: #fff; font-weight: 800; font-size: .95rem; box-shadow: 0 4px 14px rgba(0,0,0,.45); border: 2px solid #ffd23f; }
 .drawbar.bad { border-color: #ff4d4d; background: rgba(70,18,18,.95); }
 .drawbar.ok { border-color: #2ee59d; }
 .btn.small { padding: 5px 12px; min-height: 0; font-size: .9rem; }

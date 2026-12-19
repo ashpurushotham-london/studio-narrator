@@ -36,11 +36,12 @@
 - Placeholder deck of 40 until the final size is decided: Turbo 10 x9, Reverse 10 x4, Shield 2 x4, Invincible x2, Rain Pain x4, Position Swap x3, Traffic Miss 1 x3, Traffic Miss 2 x2, Marsh Attack x5, Flood Attack x4.
 - At the start of your own turn you may change transport, once, for free, before you roll.
 - Your starting space is a safe space for everyone: nobody standing there can be hit or attacked.
+- Card sheets say so when nobody can be targeted because everyone else is standing on a start space.
 - There are no card, hazard or boost spaces on the board. Cards come from the opening hand and from portal visits.
 - You may play one power card per turn.
 - Roll first and look at the number. Decide whether to play a card (one per turn) and on whom. Then move. If you have moved, you cannot play a card that turn.
 - Turbo 10: add 10 to the roll. Portal visits and marsh still apply.
-- Reverse 10: move your roll. A chosen opponent retraces their own steps back over the 10 spaces they most recently travelled.
+- Reverse 10: move your roll. A chosen opponent retraces their own steps back over the 10 spaces they most recently travelled. Cars and buses live only on the outer ring (and their own open spoke), so a vehicle pushed back onto a footpath carries on as a walker. The same applies after a roadblock slide-back.
 - Shield 2: for the next 2 chances of the other players, you cannot be hit by a car or bus.
 - Invincible: for the next 2 chances of the other players, you are safe from hits and power cards.
 - Rain Pain: for one turn the victim moves half the roll, rounded up.

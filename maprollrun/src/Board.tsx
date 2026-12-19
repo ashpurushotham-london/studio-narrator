@@ -112,6 +112,16 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
   // drawing a route: the line is kept in board units so the server can compare it with the roads
   const [pts, setPts] = useState<[number, number][]>([]);
   const down = useRef(false);
+  const svgRef = useRef<SVGSVGElement>(null);
+  // a finger on the board must draw, not scroll the page: the browser only honours this with a listener that is allowed to cancel
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!drawing || !el) return;
+    const stop = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+    el.addEventListener('touchstart', stop, { passive: false });
+    el.addEventListener('touchmove', stop, { passive: false });
+    return () => { el.removeEventListener('touchstart', stop); el.removeEventListener('touchmove', stop); };
+  }, [drawing]);
   const svgPoint = (e: React.PointerEvent<SVGRectElement>): [number, number] => {
     const svg = e.currentTarget.ownerSVGElement!;
     const m = svg.getScreenCTM();
@@ -142,6 +152,7 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
     const keep = pts.length > 150 ? Array.from({ length: 150 }, (_, i) => pts[Math.round((i * (pts.length - 1)) / 149)]) : pts;
     onStroke?.(keep);
   };
+  const penCancel = () => { if (down.current) { down.current = false; setPts([]); } }; // the browser took the gesture: nothing was drawn
   useEffect(() => { if (!drawing || (verdict === null && !down.current)) setPts([]); }, [drawing, verdict]);
 
   const ringSpaces = useMemo(() => Array.from({ length: N }, (_, n) => ({ n, ...coords(`R${n}`, S) })), [N, S]);
@@ -202,7 +213,7 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
   };
 
   return (
-    <svg viewBox={vb.join(' ')} className="board" role="img" aria-label="Game board">
+    <svg ref={svgRef} viewBox={vb.join(' ')} className="board" role="img" aria-label="Game board" style={drawing ? { touchAction: 'none' } : undefined}>
       <defs>
         <radialGradient id="grass" cx="50%" cy="50%" r="60%">
           <stop offset="0%" stopColor="#8bd06f" />
@@ -421,7 +432,7 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
       )}
       {drawing && (
         <rect x="-200" y="-200" width="1400" height="1400" fill="transparent" data-testid="draw-pad" style={{ touchAction: 'none', cursor: 'crosshair' }}
-          onPointerDown={penDown} onPointerMove={penMove} onPointerUp={penUp} onPointerCancel={penUp} />
+          onPointerDown={penDown} onPointerMove={penMove} onPointerUp={penUp} onPointerCancel={penCancel} />
       )}
     </svg>
   );

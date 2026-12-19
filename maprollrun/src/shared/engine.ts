@@ -223,6 +223,14 @@ function retrace(v: Mover, n: number) {
   if (snap) { v.space = snap.space; v.outer = snap.outer; v.half = snap.half; v.lap = snap.lap; }
 }
 
+/** Cars and buses live on the outer ring (and their own open spoke). A piece pushed back onto a footpath carries on as a walker. */
+function settleTransport(room: Room, v: Player) {
+  if (v.transport !== 'H' && !vehicleSpace(v.space, v.spoke, unlocked(v))) {
+    v.transport = 'H';
+    log(room, `${v.name} ends up on a footpath, where only walkers can go, and carries on on foot.`);
+  }
+}
+
 /** Walk a copy of a player along a path, so a roadblock's slide-back can be shown before the move is chosen. */
 function stepSim(c: Mover, item: string, spoke: number, S: number) {
   c.trail.unshift({ space: c.space, outer: c.outer, half: c.half, lap: c.lap });
@@ -480,6 +488,7 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
     const blk = p.transport !== 'H' && !ignoresRoadblocks(p) ? blockerAt(room, item) : undefined;
     if (blk) {
       retrace(p, BLOCKER_BACK);
+      settleTransport(room, p);
       blk.leaving = now;
       log(room, `${p.name} runs into a roadblock and slides back ${BLOCKER_BACK} spaces. The roadblock drives off.`);
       emit(room, { type: 'bump', by: p.id, at: item, text: `${p.name} crashed into a roadblock` });
@@ -549,6 +558,7 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
       const v = target!;
       retrace(v, 10);
       log(room, `${label} on ${v.name}: they retrace their steps.`);
+      settleTransport(room, v);
       break;
     }
     case 'swap': {
@@ -672,6 +682,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
     case 'roll': {
       if (t.stage !== 'start') return fail('You have already rolled.');
       if (p.pending) return fail('Deal with the marsh or flood first.');
+      settleTransport(room, p); // never roll for a vehicle that is standing where only walkers can go
       const d = () => 1 + Math.floor(rng() * 6);
       const dice = p.transport === 'H' ? [d()] : [d(), d()];
       const base = p.transport === 'C' ? dice[0] + dice[1] : Math.max(...dice);

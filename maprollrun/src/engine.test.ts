@@ -370,6 +370,43 @@ describe('access keys and portals', () => {
   });
 });
 
+describe('pushed back onto a footpath', () => {
+  it('a car sent back by Reverse 10 into the farmland carries on as a walker, and can move', () => {
+    const { room, rng } = game(3, 4);
+    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
+    a.hand = ['reverse']; b.transport = 'C'; b.space = 'R5'; b.outer = 5;
+    b.trail = Array.from({ length: 10 }, (_, i) => ({ space: i === 9 ? `M${b.spoke}.1` : `M${b.spoke}.${i % 4}`, outer: 0, half: false, lap: false }));
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3], base: 3, steps: 3 };
+    must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
+    expect(b.space).toBe(`M${b.spoke}.1`);
+    expect(b.transport).toBe('H');
+    // on their turn they roll one die and have somewhere to go
+    room.turn = { playerId: b.id, stage: 'start', swapped: false, cardPlayed: false, roll: null, turbo: 0 };
+    must(act(room, b.id, { type: 'roll' }, 0, rng));
+    expect(room.turn!.roll!.dice.length).toBe(1);
+    expect(plansFor(room, b, room.turn!.roll!.steps).length).toBeGreaterThan(0);
+  });
+  it('a vehicle left standing on a footpath is turned into a walker before it rolls', () => {
+    const { room, rng } = game(3, 4);
+    const p = cur(room);
+    p.transport = 'B'; p.space = `M${p.spoke}.2`;
+    must(act(room, p.id, { type: 'roll' }, 0, rng));
+    expect(p.transport).toBe('H');
+    expect(room.turn!.roll!.dice.length).toBe(1);
+  });
+  it('a player on their start space cannot be targeted by Miss 1 or Rain Pain', () => {
+    const { room } = game(3, 4);
+    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
+    a.hand = ['miss1', 'rain']; b.space = `R${6 * b.spoke}`;
+    room.players.filter((x) => x.id !== a.id && x.id !== b.id).forEach((x) => { x.space = `R${6 * x.spoke}`; });
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3], base: 3, steps: 3 };
+    expect(viewFor(room, a.id, 0).targets[0]).toEqual([]);
+    expect(viewFor(room, a.id, 0).targets[1]).toEqual([]);
+    b.space = `R${6 * b.spoke + 2}`;
+    expect(viewFor(room, a.id, 0).targets[0]).toContain(b.id);
+  });
+});
+
 describe('drawing a route', () => {
   const at = (room: Room, id: string): [number, number] => { const c = id[0] === 'P' ? portalCoords(Number(id.slice(1)), room.S) : coords(id, room.S); return [c.x, c.y]; };
   /** a finger-like line over a plan's route: sampled every few units and wobbled by up to `wob` */

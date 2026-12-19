@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Board } from '../Board';
 import { color, T_DICE, T_ICON, T_NAME } from '../palette';
-import { CARDS } from '../shared/cards';
+import { CARDS, type CardKind } from '../shared/cards';
+import { startSpace } from '../shared/board';
 import { buzz, feedbackOn, setFeedback, sfx } from '../feedback';
 import type { useGameEvents } from '../useGameEvents';
 import type { Plan, Action, View } from '../shared/types';
@@ -54,6 +55,19 @@ function planLabel(p: Plan, S: number): string {
   if (ns != null && p.dest !== 'CORE') bits.push(`ending near spoke ${ns + 1}`);
   if (p.blocked) bits.push('stops short');
   return bits.join(' · ');
+}
+
+/** Why a card has nobody to play it on right now, in words. */
+function noTargetReason(view: View, kind: CardKind): string {
+  const others = view.players.filter((o) => o.id !== view.youId && o.finishedRank == null);
+  if (others.length === 0) return 'There is nobody else to play this on.';
+  const safe = others.filter((o) => o.space === startSpace(o.spoke));
+  const names = (xs: typeof others) => xs.map((o) => o.name).join(' and ');
+  const safeNote = safe.length ? ` ${names(safe)} ${safe.length === 1 ? 'is' : 'are'} on their start space, which is safe: nobody can be attacked there.` : '';
+  if (kind === 'marsh') return `Marsh Attack only works on a player in the farmland, between the outer ring and the inner ring.${safeNote}`;
+  if (kind === 'flood') return `Flood Attack only works on a player on the last road between the inner ring and the Core.${safeNote}`;
+  if (safe.length === others.length) return `${names(safe)} ${safe.length === 1 ? 'is' : 'are'} on their start space, which is safe: nobody can be attacked there. Try again once they move on.`;
+  return 'No one can be targeted with this right now.' + safeNote;
 }
 
 export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) => Promise<string | null>; onLeave: () => void; fx: ReturnType<typeof useGameEvents> }) {
@@ -317,7 +331,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         const k = view.you.hand[card];
         const t = view.targets[card] ?? [];
         const playable = mine && stage === 'rolled' && !turn!.cardPlayed && t.length > 0;
-        const why = !mine ? 'You can play a card on your own turn, after you roll.' : stage !== 'rolled' ? 'Roll first, then decide whether to play a card.' : turn!.cardPlayed ? 'You already played a card this turn.' : 'No one can be targeted with this right now.';
+        const why = !mine ? 'You can play a card on your own turn, after you roll.' : stage !== 'rolled' ? 'Roll first, then decide whether to play a card.' : turn!.cardPlayed ? 'You already played a card this turn.' : noTargetReason(view, k);
         return (
           <div className="sheet-wrap" onClick={() => setCard(null)}>
             <div className="sheet" role="dialog" aria-label={CARDS[k].name} onClick={(e) => e.stopPropagation()}>

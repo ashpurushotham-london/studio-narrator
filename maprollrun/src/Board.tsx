@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RADII, coords, portalCoords, portalRingSpace, polar, ringLen, spokeAngle } from './shared/board';
 import type { Plan, PublicPlayer } from './shared/types';
+import type { Burst } from './useGameEvents';
 import { T_ICON, color } from './palette';
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
   sel?: number | null;
   onPick?: (planIndex: number) => void;
   turnId?: string | null;
+  bursts?: Burst[];
 }
 
 const BASE = [60, 60, 880, 880];
@@ -90,7 +92,7 @@ function Bush({ x, y, r }: { x: number; y: number; r: number }) {
   );
 }
 
-export function Board({ S, players, youId, portals, visited, keyFound, plans = [], visible, sel = null, onPick, turnId }: Props) {
+export function Board({ S, players, youId, portals, visited, keyFound, plans = [], visible, sel = null, onPick, turnId, bursts = [] }: Props) {
   const N = ringLen(S);
   const unit = 360 / S;
   const you = players.find((p) => p.id === youId);
@@ -284,27 +286,50 @@ export function Board({ S, players, youId, portals, visited, keyFound, plans = [
         );
       })}
 
-      {/* tokens: buses are biggest, then cars, then walkers */}
-      {[...bySpace.entries()].map(([space, list]) => {
-        const c = coords(space, S);
-        return list.map((p, k) => {
-          const rad = TOKEN_R[p.transport];
-          const ang = (k / list.length) * Math.PI * 2 - Math.PI / 2;
-          const off = list.length > 1 ? 20 : 0;
-          const x = c.x + Math.cos(ang) * off, y = c.y + Math.sin(ang) * off;
-          const turn = p.id === turnId, me = p.id === youId;
-          return (
-            <g key={p.id} transform={`translate(${x} ${y})`} opacity={p.repair ? 0.55 : 1} style={{ transition: 'transform .45s ease' }}>
+      {/* tokens: buses are biggest, then cars, then walkers. A hit piece waits just off the road, in repair. */}
+      {players.map((p) => {
+        const c = coords(p.space, S);
+        const mates = bySpace.get(p.space) ?? [p];
+        const k = mates.indexOf(p);
+        const rad = TOKEN_R[p.transport];
+        let x = c.x, y = c.y;
+        if (p.repair) {
+          const dx = c.x - 500, dy = c.y - 500, len = Math.hypot(dx, dy) || 1;
+          const push = p.space[0] === 'R' ? 46 : 34;
+          x = c.x + (dx / len) * push; y = c.y + (dy / len) * push;
+        } else if (mates.length > 1) {
+          const ang = (k / mates.length) * Math.PI * 2 - Math.PI / 2;
+          x = c.x + Math.cos(ang) * 20; y = c.y + Math.sin(ang) * 20;
+        }
+        const turn = p.id === turnId, me = p.id === youId;
+        const tags = [p.rain ? '🌧️' : '', p.pending === 'marsh' ? '🌾' : p.pending === 'flood' ? '🌊' : '', p.skip > 0 && !p.repair ? '🚦' : '', p.repair ? '🔧' : ''].filter(Boolean).join('');
+        return (
+          <g key={p.id} style={{ transform: `translate(${x}px, ${y}px)`, transition: 'transform .6s cubic-bezier(.3,.8,.3,1)' }}>
+            {p.repair && <circle r={rad + 9} fill="#000" fillOpacity=".25" stroke="#ffb703" strokeWidth="3" strokeDasharray="5 5" />}
+            <g opacity={p.repair ? 0.7 : 1}>
               {turn && <circle r={rad + 10} fill="none" stroke="#fff" strokeWidth="4" className="pulse" />}
               {p.shield && <circle r={rad + 5} fill="none" stroke={p.shield === 'invincible' ? '#ffd23f' : '#7fd1ff'} strokeWidth="4" strokeDasharray="6 4" />}
-              <circle r={rad} fill={color(p.color)} stroke={me ? '#fff' : '#1b1b1b'} strokeWidth={me ? 5 : 3} filter="url(#shadow)" />
+              <circle r={rad} fill={p.repair ? '#6b7480' : color(p.color)} stroke={me ? '#fff' : '#1b1b1b'} strokeWidth={me ? 5 : 3} filter="url(#shadow)" />
               <text y={rad * 0.36} textAnchor="middle" fontSize={rad * 1.1}>{T_ICON[p.transport]}</text>
               <circle cx={rad * 0.72} cy={rad * 0.72} r="9" fill="#14212b" stroke="#fff" strokeWidth="1.5" />
               <text x={rad * 0.72} y={rad * 0.72 + 4} textAnchor="middle" fontSize="11" fontWeight="900" fill="#fff">{p.name.slice(0, 1).toUpperCase()}</text>
               {p.hasKey && <text x={rad * 0.55} y={-rad * 0.45} fontSize="18">🗝️</text>}
             </g>
-          );
-        });
+            {tags && <text y={-rad - 10} textAnchor="middle" fontSize="18">{tags}</text>}
+          </g>
+        );
+      })}
+
+      {/* hit and card bursts */}
+      {bursts.map((b) => {
+        const c = coords(b.space, S);
+        return (
+          <g key={b.id} transform={`translate(${c.x} ${c.y})`} pointerEvents="none">
+            <circle r="22" className="burst-ring" />
+            <circle r="22" className="burst-ring two" />
+            <text className="burst-icon" textAnchor="middle" y="16" fontSize="50">{b.icon}</text>
+          </g>
+        );
       })}
     </svg>
   );

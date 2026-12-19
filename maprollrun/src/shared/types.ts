@@ -46,6 +46,17 @@ export interface Turn {
   turbo: number;
 }
 
+export interface GameEvent {
+  n: number;
+  type: 'hit' | 'card' | 'key' | 'finish';
+  by: string; // player id who did it
+  to?: string; // player id it happened to
+  card?: CardKind;
+  at?: string; // space where it happened
+  effect?: 'ok' | 'blocked' | 'lost';
+  text: string;
+}
+
 export interface Room {
   code: string;
   version: number;
@@ -62,6 +73,8 @@ export interface Room {
   finished: string[];
   log: { n: number; text: string }[];
   logN: number;
+  events?: GameEvent[];
+  eventN?: number;
 }
 
 export interface Plan {
@@ -75,6 +88,7 @@ export interface Plan {
   rest?: number; // rough steps still needed to reach the Core after this move (lower is better)
   kind?: 'core' | 'outer' | 'inner' | 'spoke' | 'footpath'; // what sort of road the move ends on
   top?: boolean; // one of the few likeliest choices, shown first
+  stopsAtPortal?: number; // ends beside this portal because the roll cannot pay for opening it; open it next turn
 }
 
 export type Action =
@@ -102,6 +116,7 @@ export interface PublicPlayer {
   skip: number;
   repair: boolean;
   shield: 'shield' | 'invincible' | null;
+  rain: boolean;
   pending: 'marsh' | 'flood' | null;
   finishedRank: number | null;
   away: boolean;
@@ -134,4 +149,5 @@ export interface View {
   deckCount: number;
   finished: string[];
   log: { n: number; text: string }[];
+  events: GameEvent[];
 }

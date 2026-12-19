@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Board } from '../Board';
 import { color, T_DICE, T_ICON, T_NAME } from '../palette';
 import { CARDS } from '../shared/cards';
+import { feedbackOn, setFeedback } from '../feedback';
+import type { useGameEvents } from '../useGameEvents';
 import type { Plan, Action, View } from '../shared/types';
 
 // pip positions on a 3x3 grid, numbered 0..8 left to right, top to bottom
@@ -36,15 +38,21 @@ function planLabel(p: Plan, S: number): string {
   else if (p.kind === 'outer') text = n ? `Cut through spoke ${n} and rejoin the outer ring` : 'Drive on along the outer ring';
   else if (p.kind === 'spoke') text = `Walk onto spoke ${n ?? ''}`.trim();
   else text = n ? `Take spoke ${n}, then the ${p.kind} ring` : `Go on along ${ROAD[p.kind ?? 'outer']}`;
-  const bits = [text];
   const ns = nearSpoke(p.dest, S);
+  if (p.stopsAtPortal != null) return `🗝️ Stop beside portal ${p.stopsAtPortal + 1} and open it next turn`;
+  const portals = p.portals.map((j) => j + 1).join(', ');
+  if (p.portals.length) {
+    const endsAtPortal = p.path[p.path.length - 1]?.[0] === 'P';
+    if (endsAtPortal) return `🗝️ Open portal ${portals} and stay beside it`;
+    return `🗝️ Open portal${p.portals.length > 1 ? 's' : ''} ${portals}, then ${text.charAt(0).toLowerCase()}${text.slice(1)}${ns != null ? ` · ending near spoke ${ns + 1}` : ''}`;
+  }
+  const bits = [text];
   if (ns != null && p.dest !== 'CORE') bits.push(`ending near spoke ${ns + 1}`);
-  if (p.portals.length) bits.push(`check portal${p.portals.length > 1 ? 's' : ''} ${p.portals.map((j) => j + 1).join(', ')}`);
   if (p.blocked) bits.push('stops short');
   return bits.join(' · ');
 }
 
-export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => Promise<string | null>; onLeave: () => void }) {
+export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) => Promise<string | null>; onLeave: () => void; fx: ReturnType<typeof useGameEvents> }) {
   const me = view.players.find((p) => p.id === view.youId)!;
   const turn = view.turn;
   const mine = !!turn && turn.playerId === view.youId;
@@ -54,6 +62,14 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
+  const [snd, setSnd] = useState(feedbackOn());
+  const [shaking, setShaking] = useState(false);
+  useEffect(() => {
+    if (!fx.shake) return;
+    setShaking(true);
+    const t = setTimeout(() => setShaking(false), 750);
+    return () => clearTimeout(t);
+  }, [fx.shake]);
 
   const stage = turn?.stage;
   const plansKey = view.plans.map((p) => p.path.join('>')).join('|');
@@ -76,13 +92,14 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
 
   return (
     <main className="screen play">
-      <div className="stage">
+      <div className={`stage ${shaking ? 'shake' : ''}`}>
       <header className="topbar">
         <span className="chip">Room {view.code}</span>
         <span className={`chip ${mine ? 'ok' : ''}`} data-testid="turn-chip">
           {mine ? 'Your turn!' : current ? `${current.name}'s turn` : '…'}
         </span>
         <span className="chip">🃏 {view.deckCount}</span>
+        <button className="chip snd" aria-label={snd ? 'Mute sound and vibration' : 'Turn on sound and vibration'} onClick={() => { setFeedback(!snd); setSnd(!snd); }}>{snd ? '🔊' : '🔇'}</button>
       </header>
 
       <section className="cardbar" data-testid="hand" aria-label="Your power cards">
@@ -110,6 +127,7 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
         sel={sel}
         onPick={setSel}
         turnId={turn?.playerId ?? null}
+        bursts={fx.bursts}
       />
 
       <section className="status">
@@ -195,7 +213,7 @@ export function Play({ view, act, onLeave }: { view: View; act: (a: Action) => P
               <span className="dot" style={{ background: color(p.color) }}>{T_ICON[p.transport]}</span>
               <span className="name">{p.name}{p.id === view.youId && <em> (you)</em>}{p.away && <em> · away</em>}</span>
               <span className="tags">
-                {p.finishedRank ? `#${p.finishedRank} ` : ''}{p.lap ? '🏁' : ''}{p.hasKey ? '🗝️' : ''}{p.shield ? (p.shield === 'shield' ? '🛡️' : '✨') : ''}{p.repair ? '🔧' : ''}{p.pending ? (p.pending === 'marsh' ? '🌾' : '🌊') : ''} 🃏{p.cards}
+                {p.finishedRank ? `#${p.finishedRank} ` : ''}{p.lap ? '🏁' : ''}{p.hasKey ? '🗝️' : ''}{p.shield ? (p.shield === 'shield' ? '🛡️' : '✨') : ''}{p.repair ? '🔧' : ''}{p.rain ? '🌧️' : ''}{p.skip > 0 && !p.repair ? '🚦' : ''}{p.pending ? (p.pending === 'marsh' ? '🌾' : '🌊') : ''} 🃏{p.cards}
               </span>
             </li>
           ))}

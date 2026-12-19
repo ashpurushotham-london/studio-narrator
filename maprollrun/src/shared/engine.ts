@@ -3,7 +3,7 @@ import {
   ringLen, sectorOf, spokesFor, startSpace, vehicleSpace, type Transport,
 } from './board';
 import { CARDS, CARD_KINDS, type CardKind } from './cards';
-import type { Action, Pending, Plan, Player, PublicPlayer, Room, Snapshot, Turn, View } from './types';
+import type { Action, GameEvent, Pending, Plan, Player, PublicPlayer, Room, Snapshot, Turn, View } from './types';
 
 export type Rng = () => number;
 export const MAX_PLAYERS = 12;
@@ -34,6 +34,12 @@ function log(room: Room, text: string) {
   room.logN += 1;
   room.log.push({ n: room.logN, text });
   if (room.log.length > 40) room.log.splice(0, room.log.length - 40);
+}
+
+function emit(room: Room, ev: Omit<GameEvent, 'n'>) {
+  room.eventN = (room.eventN ?? 0) + 1;
+  (room.events ??= []).push({ n: room.eventN, ...ev });
+  if (room.events.length > 30) room.events.splice(0, room.events.length - 30);
 }
 
 const active = (p: Player) => !p.out && p.finishedRank == null;
@@ -131,6 +137,15 @@ export function plansFor(room: Room, p: Player, steps: number): Plan[] {
     if (out.size >= MAX_PLANS) return;
     if (s.space === 'CORE' || s.left === 0) return record(s, false);
     let moved = false;
+    // standing beside a portal with too few steps left to open it: the player may stop here and open it next turn
+    const here = parse(s.space);
+    if (here.t === 'R' && here.n % 6 === 3 && s.half && s.path.length > 0) {
+      const jj = (here.n - 3) / 6;
+      if (myPortals.includes(jj) && !s.visited.includes(jj) && s.left < PORTAL_COST[p.transport]) {
+        const key = s.path.join('>');
+        if (!out.has(key)) out.set(key, { path: s.path, dest: s.space, portals: s.portals, steps: steps - s.left, outer: s.outer, lap: s.lap, stopsAtPortal: jj });
+      }
+    }
     // visit an access key portal from the ring
     const pr = parse(s.space);
     if (pr.t === 'R' && pr.n % 6 === 3 && s.half) {
@@ -174,7 +189,7 @@ export function startGame(room: Room, rng: Rng, now: number): ActResult {
   room.discard = [];
   room.finished = [];
   room.log = [];
-  room.logN = 0;
+  room.logN = 0; room.events = []; room.eventN = 0;
   room.players.forEach((p, i) => {
     const spoke = Math.round((i * room.S) / n) % room.S;
     const portals = portalsFor(spoke, room.S);
@@ -268,6 +283,7 @@ function hitPiece(room: Room, victim: Player, by: Player) {
   victim.repair = true;
   victim.skip = Math.max(victim.skip, 1);
   log(room, `${by.name} hits ${victim.name}, who is shifted off the road for repairs and loses a chance.`);
+  emit(room, { type: 'hit', by: by.id, to: victim.id, at: victim.space, text: `${by.name} hit ${victim.name}` });
 }
 
 function visitPortal(room: Room, p: Player, j: number, rng: Rng) {
@@ -277,6 +293,7 @@ function visitPortal(room: Room, p: Player, j: number, rng: Rng) {
   if (p.keyPortal === j) {
     p.hasKey = true;
     log(room, `${p.name} opens a portal and finds their access key! They also take a card.`);
+    emit(room, { type: 'key', by: p.id, text: `${p.name} found their access key` });
   } else log(room, `${p.name} checks a portal: no key here, but they take a card.`);
 }
 
@@ -303,6 +320,7 @@ function finishPlayer(room: Room, p: Player) {
   p.finishedRank = room.finished.length + 1;
   room.finished.push(p.id);
   log(room, `${p.name} reaches the Core in place ${p.finishedRank}!`);
+  emit(room, { type: 'finish', by: p.id, text: `${p.name} reached the Core in place ${p.finishedRank}` });
   if (room.finished.length >= targetCount(room) || room.players.filter(active).length === 0) endGame(room);
 }
 
@@ -337,7 +355,13 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
   t.cardPlayed = true;
   const blocked = target?.shield?.kind === 'invincible';
   const label = `${p.name} plays ${info.name}`;
-  if (target && blocked) { log(room, `${label} on ${target.name}, but Invincible blocks it.`); return OK; }
+  if (target && blocked) {
+    log(room, `${label} on ${target.name}, but Invincible blocks it.`);
+    emit(room, { type: 'card', by: p.id, to: target.id, card: kind, at: target.space, effect: 'blocked', text: `${p.name} played ${info.name} on ${target.name}, blocked` });
+    return OK;
+  }
+  let effect: 'ok' | 'lost' = 'ok';
+  const spaceAt = (target ?? p).space;
   switch (kind) {
     case 'turbo': t.turbo += 10; log(room, `${label}: +10 steps!`); break;
     case 'shield': p.shield = { kind: 'shield', left: 2 }; log(room, `${label}: safe from cars and buses for 2 chances.`); break;
@@ -357,6 +381,7 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
       const v = target!;
       if (!isRing(p.space) || !isRing(v.space) || isSafe(room, v.space) || isSafe(room, p.space)) {
         log(room, `${label} on ${v.name}, but both players must be on the outer ring. The card is lost.`);
+        effect = 'lost';
         break;
       }
       [p.space, v.space] = [v.space, p.space];
@@ -379,6 +404,7 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
       break;
     }
   }
+  emit(room, { type: 'card', by: p.id, to: target?.id, card: kind, at: spaceAt, effect, text: `${p.name} played ${info.name}${target ? ` on ${target.name}` : ''}` });
   void rng;
   return OK;
 }
@@ -406,7 +432,7 @@ export function act(room: Room, playerId: string, action: Action, now: number, r
       if (room.phase !== 'finished') return fail('The game is not over.');
       if (playerId !== room.hostId) return fail('Only the host can start a rematch.');
       room.players = room.players.filter((x) => !x.out);
-      room.phase = 'lobby'; room.turn = null; room.finished = []; room.log = []; room.logN = 0;
+      room.phase = 'lobby'; room.turn = null; room.finished = []; room.log = []; room.logN = 0; room.events = []; room.eventN = 0;
       res = OK;
       break;
     case 'leave':
@@ -591,6 +617,16 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
     pl.top = true;
     n += 1;
   }
+  // Until the key is found, never hide a portal: every portal a move can open, or stop beside to open next turn, is offered.
+  if (!p.hasKey) {
+    for (const j of myPortals) {
+      if (p.visited.includes(j)) continue;
+      const opens = sorted.filter((pl) => pl.portals.includes(j)).sort((a, b) => (a.portals.length - b.portals.length) || (a.rest! - b.rest!))[0];
+      if (opens) opens.top = true;
+      const beside = sorted.find((pl) => pl.stopsAtPortal === j);
+      if (beside) beside.top = true;
+    }
+  }
   return sorted;
 }
 
@@ -600,7 +636,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
   const mine = !!t && t.playerId === playerId && room.phase === 'playing';
   const players: PublicPlayer[] = room.players.map((o) => ({
     id: o.id, name: o.name, color: o.color, spoke: o.spoke, transport: o.transport, space: o.space, hasKey: o.hasKey, lap: o.lap,
-    half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, shield: o.shield?.kind ?? null, pending: o.pending?.kind ?? null,
+    half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, shield: o.shield?.kind ?? null, rain: o.rain, pending: o.pending?.kind ?? null,
     finishedRank: o.finishedRank, away: now - o.lastSeen > AWAY_MS,
   }));
   let plans: Plan[] = [];
@@ -621,7 +657,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
-    turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25),
+    turn: t, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), events: (room.events ?? []).slice(-15),
   };
 }
 

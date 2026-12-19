@@ -465,3 +465,66 @@ describe('pointless routes', () => {
     expect(v.plans.length).toBeGreaterThan(3);
   });
 });
+
+describe('portal options are never hidden', () => {
+  const setup = (t: 'H' | 'C' | 'B', at: number, steps: number) => {
+    const g = game(4, 3);
+    const p = cur(g.room);
+    const j = portalsFor(p.spoke, 8)[0];
+    p.transport = t; p.half = true; p.outer = 30; p.space = `R${6 * j + 3 - at}`;
+    g.room.turn!.stage = 'rolled'; g.room.turn!.roll = { dice: [steps], base: steps, steps };
+    return { ...g, p, j, plans: viewFor(g.room, p.id, 0).plans };
+  };
+  it('offers to open a portal you can reach, for every transport, among the top routes', () => {
+    for (const [t, steps] of [['H', 6], ['C', 8], ['B', 6]] as const) {
+      const at = t === 'B' ? 2 : 3; // a bus needs 4 steps for the visit, so it must be close
+      const { plans, j } = setup(t, at, steps);
+      const open = plans.find((x) => x.portals.includes(j));
+      expect(open, `${t} can open portal ${j}`).toBeTruthy();
+      expect(open!.top, `${t} option is shown`).toBe(true);
+    }
+  });
+  it('offers to stop beside a portal when the roll cannot also pay for the visit', () => {
+    const { plans, j } = setup('B', 3, 5); // 3 steps to reach it, 4 more needed to open it
+    expect(plans.some((x) => x.portals.includes(j))).toBe(false);
+    const beside = plans.find((x) => x.dest === `R${6 * j + 3}`);
+    expect(beside).toBeTruthy();
+    expect(beside!.stopsAtPortal).toBe(j);
+    expect(beside!.top).toBe(true);
+  });
+  it('stops forcing portals once the key is found', () => {
+    const { room, p } = setup('C', 3, 8);
+    p.hasKey = true;
+    const plans = viewFor(room, p.id, 0).plans;
+    expect(plans.filter((x) => x.top).length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('events for the other players', () => {
+  it('emits a hit event with who hit whom and where', () => {
+    const { room, rng } = game(4, 3);
+    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
+    a.transport = 'C'; b.transport = 'C'; a.space = 'R10'; b.space = 'R11';
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [4, 4], base: 8, steps: 8 };
+    must(act(room, a.id, { type: 'move', path: plansFor(room, a, 8)[0].path }, 0, rng));
+    const ev = room.events!.find((e) => e.type === 'hit');
+    expect(ev).toMatchObject({ by: a.id, to: b.id, at: 'R11' });
+    const v = viewFor(room, b.id, 0);
+    expect(v.events.some((e) => e.type === 'hit' && e.to === b.id)).toBe(true);
+  });
+  it('emits a card event for everyone, including blocked and lost ones', () => {
+    const { room, rng } = game(4, 8);
+    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
+    b.space = 'R5';
+    a.hand = ['miss1', 'swap']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
+    b.shield = { kind: 'invincible', left: 2 };
+    must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
+    expect(room.events!.at(-1)).toMatchObject({ type: 'card', card: 'miss1', by: a.id, to: b.id, effect: 'blocked' });
+    const g = game(4, 8);
+    const c = cur(g.room), d = g.room.players.find((x) => x.id !== c.id)!;
+    c.hand = ['swap']; g.room.turn!.stage = 'rolled'; g.room.turn!.roll = { dice: [1], base: 1, steps: 1 };
+    c.space = 'R10'; d.space = 'M3.1';
+    must(act(g.room, c.id, { type: 'card', index: 0, target: d.id }, 0, g.rng));
+    expect(g.room.events!.at(-1)).toMatchObject({ type: 'card', card: 'swap', effect: 'lost' });
+  });
+});

@@ -1305,6 +1305,41 @@ describe('bots', () => {
     expect(finishing).toBeGreaterThan(0);
   }, 60_000);
 
+  it('ends the game when the last person leaves, and the bots do nothing after that', () => {
+    const rng = seeded(7);
+    const { room, player: host } = newRoom('1234', 'Host', 0, rng);
+    const j = joinRoom(room, 'Guest', 0, rng);
+    if (!j.ok) throw new Error(j.error);
+    must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    must(startGame(room, rng, 0));
+    room.blockers = [];
+    must(act(room, host.id, { type: 'leave' }, 1000, rng));
+    expect(room.phase).toBe('playing'); // the guest is still here
+    touch(room, j.player.id, 2000);
+    must(act(room, j.player.id, { type: 'leave' }, 2000, rng));
+    expect(room.phase).toBe('finished');
+    expect(room.turn).toBeNull();
+    // bots never play on for nobody, even a long while later and with a poll from nobody in particular
+    const before = JSON.stringify(room);
+    expect(botStep(room, 2000 + BOT_PAUSE_MS * 10, rng)).toBe(false);
+    expect(tick(room, 2000 + BOT_PAUSE_MS * 10, rng)).toBe(false);
+    expect(JSON.stringify(room)).toBe(before);
+  });
+
+  it('ends the game when the last person leaves even if everyone else left a while ago without telling the game', () => {
+    const rng = seeded(9);
+    const { room, player: host } = newRoom('1234', 'Host', 0, rng);
+    const j = joinRoom(room, 'Guest', 0, rng);
+    if (!j.ok) throw new Error(j.error);
+    must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    must(startGame(room, rng, 0));
+    // the guest closed their tab long ago; the host now leaves: nobody is left to play for
+    touch(room, host.id, 200_000);
+    must(act(room, host.id, { type: 'leave' }, 200_000, rng));
+    expect(room.phase).toBe('finished');
+  });
+
   it('hands the host to a real player when the host leaves, and empties a room with only bots left', () => {
     const { room, host, rng } = lobby();
     const j = joinRoom(room, 'Guest', 0, rng);

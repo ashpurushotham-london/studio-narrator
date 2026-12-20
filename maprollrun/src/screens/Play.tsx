@@ -302,7 +302,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
                   </button>
                 ))}
               </div>
-              <button className="btn go big" disabled={busy || !picked} onClick={rollNow} data-testid="roll">🎲 Roll</button>
+              <button className="btn go big" disabled={busy || !picked} onClick={rollNow} data-testid="roll"><span className="rolldice" aria-hidden>🎲</span>Roll</button>
             </div>
             {me.transport === 'H' && me.space[0] !== 'R' && <p className="tiny">Step back onto the outer ring to drive again.</p>}
           </>

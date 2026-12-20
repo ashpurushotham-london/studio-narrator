@@ -160,7 +160,7 @@ export const Still = memo(function Still({ S }: { S: number }) {
     <g>
       {/* lawn with mowing stripes */}
       <rect x="0" y="0" width={BOARD_W} height={BOARD_H} fill="url(#lawn)" />
-      {stripes.map((i) => <rect key={i} x="0" y={i * 90} width={BOARD_W} height="90" fill="#fff" opacity=".055" />)}
+      {stripes.map((i) => <rect key={i} x="0" y={i * 90} width={BOARD_W} height="90" fill="#fff" opacity=".07" />)}
       {STAND.map((s, i) => <Grandstand key={i} {...s} />)}
 
       <Fields S={S} />
@@ -189,8 +189,8 @@ export const Still = memo(function Still({ S }: { S: number }) {
       {/* footpath ring and inner ring */}
       <path d={ringPath(SCALES.foot)} fill="none" stroke="#f6e9bb" strokeWidth="14" strokeOpacity=".95" strokeLinejoin="round" />
       <path d={ringPath(SCALES.foot)} fill="none" stroke="#b79a52" strokeWidth="2.2" strokeDasharray="3 9" strokeLinecap="round" />
-      <path d={ringPath(SCALES.inner)} fill="none" stroke="#f6e9bb" strokeWidth="16" strokeOpacity=".97" strokeLinejoin="round" />
-      <path d={ringPath(SCALES.inner)} fill="none" stroke="#b79a52" strokeWidth="2.2" strokeDasharray="3 9" strokeLinecap="round" />
+      <path d={ringPath(SCALES.inner)} fill="none" stroke="#d4d8de" strokeWidth="16" strokeLinejoin="round" />
+      <path d={ringPath(SCALES.inner)} fill="none" stroke="#8a929d" strokeWidth="2.2" strokeDasharray="3 9" strokeLinecap="round" />
     </g>
   );
 });
@@ -225,8 +225,8 @@ export const Trees = memo(function Trees({ S, keepClear }: { S: number; keepClea
 export function SceneryDefs() {
   return (
     <>
-      <radialGradient id="lawn" cx="50%" cy="48%" r="75%"><stop offset="0" stopColor="#74c45a" /><stop offset=".6" stopColor="#62b34e" /><stop offset="1" stopColor="#4a9a45" /></radialGradient>
-      <pattern id="chequer" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#fff" /><rect width="5" height="5" fill="#111" /><rect x="5" y="5" width="5" height="5" fill="#111" /></pattern>
+      <radialGradient id="lawn" cx="50%" cy="48%" r="75%"><stop offset="0" stopColor="#a6e58c" /><stop offset=".6" stopColor="#98dc7f" /><stop offset="1" stopColor="#86cc70" /></radialGradient>
+      <pattern id="chequer" width="13" height="13" patternUnits="userSpaceOnUse"><rect width="13" height="13" fill="#fff" /><rect width="6.5" height="6.5" fill="#111" /><rect x="6.5" y="6.5" width="6.5" height="6.5" fill="#111" /></pattern>
     </>
   );
 }

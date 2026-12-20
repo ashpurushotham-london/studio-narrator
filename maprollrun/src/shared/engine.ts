@@ -707,7 +707,7 @@ export function act(room: Room, playerId: string, action: Action, now: number, r
       res = OK;
       break;
     case 'leave':
-      res = leave(room, p);
+      res = leave(room, p, now);
       break;
     default:
       res = turnAction(room, p, action, rng, now);
@@ -716,7 +716,7 @@ export function act(room: Room, playerId: string, action: Action, now: number, r
   return res;
 }
 
-function leave(room: Room, p: Player): ActResult {
+function leave(room: Room, p: Player, now: number): ActResult {
   if (room.phase === 'lobby') {
     room.players = room.players.filter((x) => x.id !== p.id);
     room.players.forEach((x, i) => { x.color = i; });
@@ -728,7 +728,10 @@ function leave(room: Room, p: Player): ActResult {
   log(room, `${p.name} left the game.`);
   if (room.hostId === p.id) { const next = room.players.find((x) => !x.out && !x.bot); if (next) room.hostId = next.id; }
   if (room.phase === 'playing') {
-    if ((room.players.filter(active).length < 2 || room.players.filter((x) => active(x) && !x.bot).length === 0) && room.finished.length === 0) endGame(room);
+    // once the last person has gone (left, or gone quiet) the game is over: the bots never play on for nobody
+    const anyoneHere = room.players.some((x) => !x.bot && !x.out && now - x.lastSeen < AWAY_MS);
+    if (!anyoneHere) { log(room, 'Everyone has left, so the game is over.'); endGame(room); }
+    else if (room.players.filter(active).length < 2 && room.finished.length === 0) endGame(room);
     else if (room.turn?.playerId === p.id) endTurn(room);
   }
   return OK;

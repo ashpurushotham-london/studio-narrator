@@ -258,10 +258,12 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 
 
 /* ---------- Uno-style power cards ---------- */
-.cardbar { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 6px 8px 5px; margin: 0 -8px; align-items: flex-end; min-height: 96px; }
+.cardbar { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; padding: 6px 8px 5px; margin: 0 -8px; align-items: flex-end; min-height: 96px; }
 .cardbar::-webkit-scrollbar { display: none; }
 .cardbar:not(.scroll) { justify-content: center; }
-.cardbar.scroll { scroll-snap-type: x proximity; padding-right: 8px; }
+.cardbar:not(.scroll) .ucardbtn { flex: 0 1 72px; min-width: 0; }
+.cardbar.scroll { scroll-snap-type: x proximity; padding-right: 8px; gap: 10px; }
+.cardbar.scroll .ucardbtn { flex: 0 0 min(72px, calc((100% - 42px) / 5.5)); width: auto; }
 .cardbar.scroll .ucardbtn { scroll-snap-align: start; }
 .nocards { margin: 0 auto; align-self: center; padding: 12px 4px; }
 .ucardbtn { appearance: none; border: 0; background: none; padding: 0; flex: 0 0 72px; width: 72px; cursor: pointer; position: relative; font-family: inherit; transition: transform .14s; }
@@ -280,7 +282,7 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .sheet .sheethead .x { align-self: flex-start; }
 
 /* ---------- the board takes the width it can, in a tall frame ---------- */
-.stage .boardwrap { background: #4f9f48; }
+.stage .boardwrap { background: #86d06c; }
 .stage .board { max-height: calc(100svh - 332px); min-height: 360px; margin: 0 auto; }
 @media (max-height: 740px) { .stage .board { max-height: calc(100svh - 316px); } }
 .boardsnd { position: absolute; top: 8px; right: 10px; z-index: 3; width: 38px; height: 38px; border-radius: 50%; background: rgba(23,48,63,.82); font-size: 1.1rem; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
@@ -316,3 +318,12 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .u-oval b { font-size: 38cqw; line-height: 1; transform: rotate(24deg); font-weight: 400; filter: drop-shadow(0 1px 0 rgba(0,0,0,.18)); }
 .u-val { position: absolute; left: 7%; top: 2%; font-size: 27cqw; font-weight: 1000; font-style: italic; color: #fff; line-height: 1.1; text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 5px rgba(0,0,0,.25); }
 .u-name { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); font-weight: 1000; color: #fff; white-space: nowrap; background: rgba(0,0,0,.34); padding: 1px 7px 2px; border-radius: 99px; text-shadow: 0 1px 0 rgba(0,0,0,.5); letter-spacing: .01em; }
+
+/* lobby: the waiting message sits on top */
+.waitbanner { margin: 0; padding: 14px 16px; text-align: center; font-size: 1.3rem; font-weight: 900; color: #3a2a00; background: linear-gradient(180deg, #ffe08a, #ffc233); border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.28), inset 0 -3px 0 rgba(0,0,0,.12); }
+.waitdots { display: inline-block; margin-right: 8px; font-size: .8rem; letter-spacing: 3px; animation: waitpulse 1.2s ease-in-out infinite; }
+@keyframes waitpulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .waitdots { animation: none; } }
+
+/* the dice on the Roll button */
+.btn .rolldice { font-size: 2.1em; line-height: 0; vertical-align: -.16em; margin-right: 8px; display: inline-block; }

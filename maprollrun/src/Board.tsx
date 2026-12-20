@@ -271,30 +271,22 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         const i = s.n / 6, f = s.n / N;
         const owner = players.find((p) => p.spoke === i);
         const mineHome = i === ownSpoke;
-        const c = owner ? color(owner.color) : '#9aa5b1';
+        const c = owner ? color(owner.color) : '#ffffff';
         const head = ringHeading(f);
-        const line = warp(SCALES.outer, f - 36 / RING_LENGTH);
+        const line = warp(SCALES.outer, f - (mineHome ? 84 : 72) / RING_LENGTH); // just clear of the home disc
         const flag = warp(1 - (ROAD + 40) / 440, f + 92 / RING_LENGTH); // inside the track, a little way on from the home
-        const name = mineHome ? 'HOME' : owner ? (owner.name.length > 6 ? owner.name.slice(0, 5) + '…' : owner.name) : '';
-        const fw = Math.max(72, name.length * (mineHome ? 19 : 13) + (mineHome ? 64 : 40));
+        const name = mineHome ? 'HOME' : owner ? (owner.name.length > 8 ? owner.name.slice(0, 7) + '…' : owner.name).toLowerCase() : '';
         return (
           <g key={s.n} data-testid={mineHome ? 'my-home' : undefined}>
-            <g transform={`translate(${line.x} ${line.y}) rotate(${head})`}>
-              <rect x="-8" y={-ROAD + 3} width="16" height={ROAD * 2 - 6} fill="url(#chequer)" stroke="#111" strokeWidth="1.5" />
-            </g>
-            {owner ? (
-              <>
-                <circle cx={s.x} cy={s.y} r={mineHome ? 64 : 54} fill={c} fillOpacity=".34" />
-                <circle cx={s.x} cy={s.y} r={mineHome ? 64 : 54} fill="none" stroke={c} strokeWidth={mineHome ? 9 : 6.5} />
-                <circle cx={s.x} cy={s.y} r={mineHome ? 64 : 54} fill="none" stroke="#fff" strokeWidth="2.5" strokeDasharray="4 9" strokeLinecap="round" />
-                {mineHome && <circle cx={s.x} cy={s.y} r="75" fill="none" stroke="#ffd23f" strokeWidth="4.5" strokeOpacity=".95" />}
-                <g>
-                  <rect x={flag.x - fw / 2} y={flag.y - (mineHome ? 20 : 15)} width={fw} height={mineHome ? 40 : 30} rx={mineHome ? 20 : 15} fill={c} stroke="#fff" strokeWidth="3" filter="url(#shadow)" />
-                  <text x={flag.x} y={flag.y + (mineHome ? 8 : 5.5)} textAnchor="middle" fontSize={mineHome ? 23 : 16} fontWeight="900" fill="#fff" stroke="rgba(0,0,0,.35)" strokeWidth="2.4" paintOrder="stroke" letterSpacing={mineHome ? 2 : 0}>{mineHome ? '🏠 ' : ''}{name}</text>
-                </g>
-              </>
-            ) : (
-              <circle cx={s.x} cy={s.y} r="30" fill="#9aa5b1" fillOpacity=".3" stroke="#9aa5b1" strokeWidth="4" strokeDasharray="5 7" />
+            {owner && (
+              <g transform={`translate(${line.x} ${line.y}) rotate(${head})`}>
+                <rect x="-13" y="-32.5" width="26" height="65" fill="url(#chequer)" stroke="#111" strokeWidth="2" />
+              </g>
+            )}
+            {/* a solid disc in the owner's colour (white when nobody sits here), with the name written beside it in outlined letters */}
+            <circle cx={s.x} cy={s.y} r={owner ? (mineHome ? 66 : 54) : 44} fill={c} stroke={owner ? '#fff' : '#c4ccd6'} strokeWidth={owner ? 4 : 3} filter="url(#shadow)" />
+            {owner && (
+              <text x={flag.x} y={flag.y + (mineHome ? 12 : 8)} textAnchor="middle" fontSize={mineHome ? 36 : 25} fontWeight="900" fill="#fff" stroke="#10202b" strokeWidth={mineHome ? 7 : 6} strokeLinejoin="round" paintOrder="stroke" letterSpacing={mineHome ? 2 : 0}>{name}</text>
             )}
           </g>
         );

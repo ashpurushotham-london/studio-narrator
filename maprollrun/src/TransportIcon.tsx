@@ -2,7 +2,6 @@ import { memo, useMemo } from 'react';
 import busSvg from './assets/icons/bus.svg?raw';
 import carSvg from './assets/icons/car.svg?raw';
 import manSvg from './assets/icons/walker-man.svg?raw';
-import womanSvg from './assets/icons/walker-woman.svg?raw';
 
 type T = 'H' | 'C' | 'B';
 
@@ -19,17 +18,17 @@ const BODY: Record<string, [string, 'main' | 'light' | 'lighter' | 'dark' | 'dar
   bus: [['#6ba4ab', 'main'], ['#3e717a', 'dark']],
   car: [['#D2555A', 'main'], ['#FF6464', 'light'], ['#FF8B8B', 'lighter']],
   man: [['#FA743E', 'main'], ['#DD551F', 'dark'], ['#C63900', 'darker']],
-  woman: [['#DD2E44', 'main'], ['#BE1931', 'dark'], ['#A0041E', 'darker']],
 };
-const SRC: Record<string, string> = { bus: busSvg, car: carSvg, man: manSvg, woman: womanSvg };
-const FACES_LEFT: Record<string, boolean> = { bus: true, car: false, man: false, woman: false };
+const SRC: Record<string, string> = { bus: busSvg, car: carSvg, man: manSvg };
+const FACES_LEFT: Record<string, boolean> = { bus: true, car: false, man: false };
 
 const parsed = Object.fromEntries(Object.entries(SRC).map(([k, raw]) => {
   const m = /<svg[^>]*viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/i.exec(raw)!;
   return [k, { box: m[1], inner: m[2].replace(/<!--[\s\S]*?-->/g, '') }];
 }));
 
-export const iconKey = (t: T, seat: number) => (t === 'C' ? 'car' : t === 'B' ? 'bus' : seat % 2 ? 'woman' : 'man');
+/** Walkers are always the runner man. (`seat` stays in the signature so a per-player choice can come back later.) */
+export const iconKey = (t: T, _seat: number) => (t === 'C' ? 'car' : t === 'B' ? 'bus' : 'man');
 export const iconFacesLeft = (t: T, seat: number) => FACES_LEFT[iconKey(t, seat)];
 
 /** The picture of a transport, with its body painted in the player's colour. Works inside the board (give x, y, size) and in the page. */

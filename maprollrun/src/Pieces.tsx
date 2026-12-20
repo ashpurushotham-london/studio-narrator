@@ -3,6 +3,15 @@ import { CENTER, SCALES, bandPath, coords, outside, portalCoords, ringHeading, r
 import type { PublicPlayer } from './shared/types';
 import type { CardFx, MoveAnim } from './useGameEvents';
 import { color } from './palette';
+
+const mixHex = (hex: string, to: number, k: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (to - v) * k).toString(16).padStart(2, '0')).join('');
+};
+/** A light pastel of the player's colour for the disc behind their picture. */
+const pastel = (hex: string) => mixHex(hex, 255, 0.8);
+/** The line around your own piece: one neon colour that no player colour uses, so you can always find yourself. */
+const NEON = '#00f0ff';
 import { TransportIcon, iconFacesLeft } from './TransportIcon';
 
 type Pt = { x: number; y: number };
@@ -220,11 +229,14 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
         const seat = players.indexOf(p);
         const head = run ? run.heading : p.space[0] === 'R' ? ringHeading(Number(p.space.slice(1)) / N) : heads.current.get(p.id) ?? 0;
         heads.current.set(p.id, head);
-        const right = Math.cos((head * Math.PI) / 180) >= -0.05;
+        // facing: along the travel direction when it goes sideways; on the up and down stretches by the half of the board it is on
+        // (right half faces right, left half faces left), so a piece going round the loop never flips mid-side
+        const cosH = Math.cos((head * Math.PI) / 180);
+        const right = Math.abs(cosH) > 0.3 ? cosH > 0 : c.x >= CENTER.x;
         const fxFor = cardFx.filter((f) => (f.to ?? f.by) === p.id && f.card !== 'reverse');
         return (
           <g key={p.id} data-pid={p.id} data-moving={run ? '1' : undefined} style={{ transform: `translate(${c.x}px, ${c.y}px)`, transition: run ? 'none' : 'transform .45s ease-out' }}>
-            {p.repair && <circle r={rad + 9} fill="#000" fillOpacity=".25" stroke="#ffb703" strokeWidth="3" strokeDasharray="5 5" />}
+            {p.repair && <circle r={rad + 9} fill="#000" fillOpacity=".25" stroke="#ffb703" strokeWidth="4" />}
             {/* a bubble (Shield) or a golden aura (Invincible) around the piece for as long as it protects */}
             {p.shield === 'shield' && (
               <g className="bubble" data-testid="shield-fx">
@@ -242,8 +254,8 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
             )}
             <g opacity={p.repair ? 0.7 : 1} transform={`translate(0 ${bob})`}>
               {/* a pale disc ringed in the player's colour, with the transport's picture painted in the same colour, turned the way it is travelling */}
-              <circle r={rad} fill={p.repair ? '#9aa3ad' : '#fffaf0'} stroke={p.repair ? '#59616c' : color(p.color)} strokeWidth="7" filter="url(#shadow)" />
-              {me && <circle r={rad + 4} fill="none" stroke="#fff" strokeWidth="3.4" />}
+              {me && !p.repair && <circle r={rad + 5} fill="none" stroke={NEON} strokeWidth="15" strokeOpacity=".32" />}
+              <circle r={me ? rad + 3 : rad} fill={p.repair ? '#c9ced4' : pastel(color(p.color))} stroke={p.repair ? '#59616c' : me ? NEON : color(p.color)} strokeWidth={me ? 9 : 6} filter="url(#shadow)" />
               <g transform={`scale(${(right ? 1 : -1) * (iconFacesLeft(p.transport, seat) ? -1 : 1)} 1)`}>
                 <TransportIcon t={p.transport} seat={seat} tint={p.repair ? '#8d96a1' : color(p.color)} size={rad * 1.74} x={-rad * 0.87} y={-rad * 0.87} />
               </g>

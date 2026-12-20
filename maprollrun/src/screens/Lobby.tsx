@@ -1,5 +1,4 @@
-import QRCode from 'qrcode';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { joinUrl } from '../net';
 import { color, T_ICON } from '../palette';
 import { CARDS, CARD_KINDS, DECK_SIZE } from '../shared/cards';
@@ -7,14 +6,11 @@ import type { Action, View } from '../shared/types';
 
 export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => Promise<string | null>; onLeave: () => void }) {
   const host = view.youId === view.hostId;
-  const [qr, setQr] = useState('');
   const [msg, setMsg] = useState('');
   const [rules, setRules] = useState(false);
   const url = joinUrl(view.code);
   const n = view.players.length;
   const run = async (a: Action) => setMsg((await act(a)) ?? '');
-
-  useEffect(() => { QRCode.toDataURL(url, { margin: 1, width: 320, color: { dark: '#14212b', light: '#ffffff' } }).then(setQr); }, [url]);
 
   const share = async () => {
     try {
@@ -25,11 +21,13 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
 
   return (
     <main className="screen">
+      {!host && (
+        <p className="waitbanner" role="status" data-testid="waiting-host"><span className="waitdots" aria-hidden>●●●</span> Waiting for host to start</p>
+      )}
       <section className="card center">
         <p className="lbl">Join with code</p>
         <p className="bigcode" data-testid="room-code">{view.code}</p>
-        {qr && <img src={qr} alt={`QR code to join room ${view.code}`} className="qr" />}
-        <p className="hint">Scan the QR or type the code at this page.</p>
+        <p className="hint">Friends type this code on the home page.</p>
         <button className="btn ghost" onClick={share}>Share invite link</button>
       </section>
 
@@ -54,15 +52,6 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
       </section>
 
       <section className="card">
-        <h2>How does the game end?</h2>
-        <div className="seg">
-          <button className={view.mode === 'first' ? 'on' : ''} disabled={!host} onClick={() => run({ type: 'setMode', mode: 'first' })}>First to the Core</button>
-          <button className={view.mode === 'top3' ? 'on' : ''} disabled={!host || n < 4} onClick={() => run({ type: 'setMode', mode: 'top3' })}>Top 3</button>
-        </div>
-        <p className="hint">Top 3 needs 4 or more players. Your table can pick either.</p>
-      </section>
-
-      <section className="card">
         <button className="btn ghost" onClick={() => setRules(!rules)}>{rules ? 'Hide' : 'Show'} the quick rules and cards</button>
         {rules && (
           <div className="rules">
@@ -82,11 +71,7 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
         )}
       </section>
 
-      {host ? (
-        <button className="btn go big" disabled={n < 2} onClick={() => run({ type: 'start' })} data-testid="start">Start the race</button>
-      ) : (
-        <p className="hint center">Waiting for the host to start…</p>
-      )}
+      {host && <button className="btn go big" disabled={n < 2} onClick={() => run({ type: 'start' })} data-testid="start">Start the race</button>}
       {msg && <p role="alert" className="error">{msg}</p>}
       <button className="btn ghost" onClick={() => run({ type: 'leave' }).then(onLeave)}>Leave room</button>
     </main>

@@ -20,7 +20,7 @@ function Game({ session, onLeave }: { session: Session; onLeave: () => void }) {
       {view.phase === 'lobby' && <Lobby view={view} act={act} onLeave={leave} />}
       {view.phase === 'playing' && <Play view={view} act={act} onLeave={leave} fx={fx} />}
       {view.phase === 'finished' && <Final view={view} act={act} onLeave={leave} />}
-      <FxLayer fx={fx} />
+      <FxLayer fx={fx} finished={view.phase === 'finished'} />
     </>
   );
 }

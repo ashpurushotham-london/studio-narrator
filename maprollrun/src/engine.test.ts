@@ -914,6 +914,28 @@ describe('roadblocks', () => {
     expect(room.events!.some((e) => e.type === 'bump')).toBe(false);
   });
 
+  it('Shield 2 drives through a roadblock too, and a roll event tells everyone what was rolled', () => {
+    const { room } = game(3, 5, 'first', true);
+    const p = cur(room);
+    p.space = 'R7'; p.outer = 7; p.transport = 'C';
+    place(room, 'R9');
+    p.shield = { kind: 'shield', left: 2 };
+    const plans = plansFor(room, p, 4);
+    expect(plans.some((x) => x.bump || x.stopShort)).toBe(false);
+    expect(plans.some((x) => x.dest === 'R11')).toBe(true);
+    p.shield = null;
+    expect(plansFor(room, p, 4).some((x) => x.bump)).toBe(true);
+    // the roll is public: dice, the score and the halving by Rain Pain
+    const { room: r2, rng: g2 } = game(3, 6, 'first', true);
+    const q = cur(r2);
+    q.rain = true; q.transport = 'C';
+    must(act(r2, q.id, { type: 'roll' }, 0, g2));
+    const ev = r2.events!.find((e) => e.type === 'roll')!;
+    expect(ev.dice!.length).toBe(2);
+    expect(ev.text).toMatch(/rolled \d+, halved to \d+ by Rain Pain/);
+    expect(viewFor(r2, r2.players.find((x) => x.id !== q.id)!.id, 0).turn!.roll).toBeTruthy();
+  });
+
   it('a car or bus may always stop just short of a roadblock instead of crashing', () => {
     const { room } = game(3, 5, 'first', true);
     const p = cur(room);

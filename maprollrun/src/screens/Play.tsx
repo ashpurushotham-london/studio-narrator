@@ -333,6 +333,15 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         {!mine && (
           <>
             <h2>{current ? `${current.name} is ${current.transport === 'H' ? 'walking' : 'driving'}…` : 'Waiting…'}</h2>
+            {current && roll && stage === 'rolled' && (
+              <div className="theirroll" data-testid="their-roll">
+                <span>{current.name} rolled</span>
+                <div className="dice">{roll.dice.map((d, i) => <Die key={i} n={d} />)}</div>
+                <b>= {roll.steps + (turn?.turbo ?? 0)}</b>
+                {roll.steps !== roll.base && <small>halved by Rain Pain</small>}
+                {(turn?.turbo ?? 0) > 0 && <small>+{turn!.turbo} Turbo</small>}
+              </div>
+            )}
             <p className="hint">Watch the board. Your cards come out when it is your turn.</p>
           </>
         )}

@@ -335,13 +335,27 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         </g>
       ))}
 
-      {/* start spaces */}
+      {/* start spaces: only your own home is big and labelled; everybody else's is a small quiet marker (still a safe space) */}
       {ringSpaces.filter((s) => s.n % 6 === 0).map((s) => {
-        const owner = players.find((p) => p.spoke === s.n / 6);
+        const mineHome = s.n / 6 === ownSpoke;
+        if (!mineHome) {
+          return (
+            <g key={s.n}>
+              <circle cx={s.x} cy={s.y} r="14" fill="#f3efe0" stroke="#fff" strokeWidth="3" filter="url(#shadow)" />
+              <text x={s.x} y={s.y + 5} textAnchor="middle" fontSize="12">🏁</text>
+            </g>
+          );
+        }
+        const dx = s.x - 500, dy = s.y - 500, len = Math.hypot(dx, dy) || 1;
+        const lx = s.x + (dx / len) * 54, ly = s.y + (dy / len) * 54;
+        const c = you ? color(you.color) : '#ffd666';
         return (
-          <g key={s.n}>
-            <circle cx={s.x} cy={s.y} r="23" fill={owner ? color(owner.color) : '#fff'} stroke="#fff" strokeWidth="4.5" filter="url(#shadow)" />
-            <text x={s.x} y={s.y + 7} textAnchor="middle" fontSize="19">🏁</text>
+          <g key={s.n} data-testid="my-home">
+            <circle cx={s.x} cy={s.y} r="40" fill={c} fillOpacity=".28" className="pulse" />
+            <circle cx={s.x} cy={s.y} r="31" fill={c} stroke="#fff" strokeWidth="5" filter="url(#shadow)" />
+            <text x={s.x} y={s.y + 10} textAnchor="middle" fontSize="27">🏠</text>
+            <rect x={lx - 30} y={ly - 12} width="60" height="24" rx="12" fill={c} stroke="#fff" strokeWidth="2.5" />
+            <text x={lx} y={ly + 5} textAnchor="middle" fontSize="14" fontWeight="900" fill="#fff" letterSpacing="1.5">HOME</text>
           </g>
         );
       })}

@@ -42,7 +42,7 @@
 - Roll first and look at the number. Decide whether to play a card (one per turn) and on whom. Then move. If you have moved, you cannot play a card that turn.
 - Turbo 10: add 10 to the roll. Portal visits and marsh still apply.
 - Reverse 10: move your roll. A chosen opponent retraces their own steps back over the 10 spaces they most recently travelled. Cars and buses live only on the outer ring (and their own open spoke), so a vehicle pushed back onto a footpath carries on as a walker. The same applies after a roadblock slide-back.
-- Shield 2: for the next 2 chances of the other players, you cannot be hit by a car or bus.
+- Shield 2: for the next 2 chances of the other players, you cannot be hit by a car or bus, and you drive through roadblocks.
 - Invincible: for the next 2 chances of the other players, you are safe from hits and power cards.
 - Rain Pain: for one turn the victim moves half the roll, rounded up.
 - Position Swap: swap places with an opponent. Outer ring only; if the target is not on the outer ring the card has no effect and is lost.
@@ -68,7 +68,7 @@
 - Neutral roadblock vehicles sit on ordinary outer-ring spaces (never on a start space or a portal space): 2 on the 48-space board, 3 on the 72-space board.
 - A roadblock stays about a minute, then turns left, drives off the board and turns up somewhere else. No timer is shown. Nothing moves while a player is choosing their move.
 - A car or bus that reaches a roadblock runs into it: the rest of the roll is lost, it slides back 3 spaces along the way it came, and the roadblock drives off. It is not damaged and loses no chance.
-- Invincible drives straight through roadblocks. (Shield 2 does not.)
+- Shield 2 and Invincible both drive straight through roadblocks while they last (the next 2 chances of other players).
 - A car or bus is never forced to crash: it may always stop just short of a roadblock and keep its place. The routes list shows crashing last.
 - Walkers walk straight past roadblocks. Switching to a walker is the way to get past one.
 - Placeholder numbers (to tune): count, one minute, 3 spaces back.
@@ -79,3 +79,8 @@
 
 ## Still open
 - The final deck size and how many of each card.
+
+## What everyone sees
+- A roll is public: when anybody rolls, every player gets a toast with the dice and the score (and a note if Rain Pain halved it), and the waiting panel keeps showing "Name rolled [dice] = N" until they move.
+- On the board your own home (start space) is drawn large with a HOME label. Other players' homes are small, quiet markers: they are still safe spaces, but they are not labelled or highlighted.
+- When the game ends, a victory page replaces the log: confetti, the winner, a podium for the top three and who was still racing.

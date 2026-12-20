@@ -204,3 +204,43 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .drawbar.ok { border-color: #2ee59d; }
 .btn.small { padding: 5px 12px; min-height: 0; font-size: .9rem; }
 .plans[hidden] { display: none; }
+
+/* what an opponent rolled, shown to everybody while they decide */
+.theirroll { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #16293a; border-radius: 14px; padding: 8px 12px; margin: 6px 0; font-weight: 800; }
+.theirroll .dice { display: flex; gap: 6px; }
+.theirroll .die { transform: scale(.8); transform-origin: left center; margin-right: -6px; }
+.theirroll b { font-size: 1.5rem; color: #ffd666; }
+.theirroll small { color: var(--mute); font-weight: 700; }
+
+/* ---- victory page ---- */
+.victory { position: relative; overflow: hidden; }
+.vconf { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.vconf i { position: absolute; top: -20px; opacity: 0; animation: vfall linear infinite; }
+@keyframes vfall {
+  0% { transform: translate3d(0, -4vh, 0) rotate(0); opacity: 0; }
+  8% { opacity: 1; }
+  100% { transform: translate3d(var(--dx), 108vh, 0) rotate(var(--rot)); opacity: .95; }
+}
+.vhero { position: relative; z-index: 6; text-align: center; padding: 26px 12px 10px; }
+.vcrown { font-size: 4.6rem; line-height: 1; filter: drop-shadow(0 6px 18px rgba(255, 210, 90, .65)); animation: vbounce 1.6s ease-in-out infinite; }
+@keyframes vbounce { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-10px) scale(1.07); } }
+.vkicker { margin: 8px 0 0; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: #ffd666; font-size: .95rem; }
+.vname { margin: 4px 0 6px; font-size: 3rem; line-height: 1.05; font-weight: 900; color: #fff; text-shadow: 0 0 22px var(--c, #ffd666), 0 4px 0 rgba(0, 0, 0, .25); word-break: break-word; }
+.vsub { margin: 0; color: #cfe0ee; font-weight: 800; display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.vdot { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; font-size: 1rem; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); font-style: normal; }
+.vdot.big { width: 54px; height: 54px; font-size: 1.7rem; }
+.vdot.sm { width: 22px; height: 22px; font-size: .75rem; border-width: 2px; margin-right: 6px; }
+.vpodium { position: relative; z-index: 6; display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; padding: 6px 4px 0; }
+.vcol { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.vcol.empty { visibility: hidden; }
+.vwho { font-weight: 900; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vwho em { color: var(--mute); font-style: normal; font-weight: 700; }
+.vblock { width: 100%; border-radius: 14px 14px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 8px; gap: 2px; font-size: 1.9rem; box-shadow: inset 0 3px 0 rgba(255, 255, 255, .25); }
+.vblock b { font-size: 1.05rem; opacity: .9; }
+.vcol.r0 .vblock { height: 150px; background: linear-gradient(180deg, #f6c445, #b8861b); color: #3a2900; }
+.vcol.r1 .vblock { height: 112px; background: linear-gradient(180deg, #d6dde6, #8b97a6); color: #20303f; }
+.vcol.r2 .vblock { height: 84px; background: linear-gradient(180deg, #d99a63, #8f5a2c); color: #3b2108; }
+.vrest { position: relative; z-index: 6; }
+.vchips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+.victory .btn { position: relative; z-index: 6; }
+@media (prefers-reduced-motion: reduce) { .vconf i, .vcrown { animation: none; } .vconf { display: none; } }

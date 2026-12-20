@@ -135,7 +135,12 @@ export function useGameEvents(view: View | null) {
           sfx('cardgain', 0.3);
         }
       } else if (e.type === 'roll') {
-        if (e.by !== me) sfx('dice', 0.3);
+        if (e.by !== me) {
+          sfx('dice', 0.3);
+          // everybody sees what was rolled, with the dice
+          const faces = (e.dice ?? []).map((d) => '⚀⚁⚂⚃⚄⚅'[d - 1] ?? String(d)).join(' ');
+          toast({ icon: '🎲', text: `${faces}  ${e.text}`, tone: 'info' }, 4600);
+        }
       } else if (e.type === 'move' && e.transport) {
         sfx(`move-${e.transport}`, e.by === me ? 0.9 : 0.3, e.steps ?? 4);
       } else if (e.type === 'finish') {

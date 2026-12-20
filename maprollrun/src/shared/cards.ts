@@ -16,8 +16,8 @@ export interface CardInfo {
 export const CARDS: Record<CardKind, CardInfo> = {
   turbo: { kind: 'turbo', short: 'Turbo 10', name: 'Turbo 10', icon: '⚡', target: 'self', count: 9, rule: 'Add 10 steps to the roll you just made.' },
   reverse: { kind: 'reverse', short: 'Reverse 10', name: 'Reverse 10', icon: '↩️', target: 'other', count: 4, rule: 'An opponent retraces the 10 spaces they most recently travelled.' },
-  shield: { kind: 'shield', short: 'Shield 2', name: 'Shield 2', icon: '🛡️', target: 'self', count: 4, rule: 'For the next 2 chances of other players, no car or bus can hit you.' },
-  invincible: { kind: 'invincible', short: 'Invincible', name: 'Invincible', icon: '✨', target: 'self', count: 2, rule: 'For the next 2 chances of other players, you are safe from hits and power cards.' },
+  shield: { kind: 'shield', short: 'Shield 2', name: 'Shield 2', icon: '🛡️', target: 'self', count: 4, rule: 'For the next 2 chances of other players, no car or bus can hit you, and you drive straight through roadblocks.' },
+  invincible: { kind: 'invincible', short: 'Invincible', name: 'Invincible', icon: '✨', target: 'self', count: 2, rule: 'For the next 2 chances of other players, you are safe from hits and power cards, and you drive straight through roadblocks.' },
   rain: { kind: 'rain', short: 'Rain Pain', name: 'Rain Pain', icon: '🌧️', target: 'other', count: 4, rule: 'An opponent moves half their next roll, rounded up.' },
   swap: { kind: 'swap', short: 'Swap', name: 'Position Swap', icon: '🔄', target: 'other', count: 3, rule: 'Swap places with an opponent. Outer ring only; no effect, and the card is lost, if the target is elsewhere.' },
   miss1: { kind: 'miss1', short: 'Miss 1', name: 'Traffic Miss 1', icon: '🚦', target: 'other', count: 3, rule: 'An opponent skips their next chance.' },

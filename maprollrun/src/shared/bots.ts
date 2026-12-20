@@ -31,7 +31,7 @@ function wantedTransport(room: Room, p: Player, can: Transport[]): Transport {
     const ranked = can.map((t) => ({ t, c: chance(t, coreSteps(room, p, t)) })).sort((a, b) => b.c - a.c);
     if (ranked[0] && ranked[0].c > 0) return ranked[0].t;
   }
-  if (p.shield?.kind === 'invincible') return pick('C') ?? p.transport;
+  if (p.shield) return pick('C') ?? p.transport; // Shield 2 and Invincible both drive through roadblocks
   if (roadblockAhead(room, p, 14)) return pick('H') ?? p.transport;
   return pick('C') ?? p.transport;
 }

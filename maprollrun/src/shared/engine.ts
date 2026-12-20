@@ -193,7 +193,7 @@ export function openPortals(room: Room, p: Player): number[] {
 }
 
 /** Invincible drives straight through roadblocks. */
-const ignoresRoadblocks = (p: Player) => p.shield?.kind === 'invincible';
+const ignoresRoadblocks = (p: Player) => p.shield != null; // Shield 2 and Invincible both drive straight through
 
 /** Give every player a different portal for their key, each inside their own window, in a random way. */
 function assignKeys(windows: number[][], rng: Rng): number[] {
@@ -747,7 +747,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       if (p.rain) { steps = Math.ceil(base / 2); p.rain = false; }
       t.roll = { dice, base, steps };
       t.stage = 'rolled';
-      emit(room, { type: 'roll', by: p.id, dice, text: `${p.name} rolled ${base}` });
+      emit(room, { type: 'roll', by: p.id, dice, steps, text: `${p.name} rolled ${base}${steps !== base ? `, halved to ${steps} by Rain Pain` : ''}` });
       log(room, `${p.name} rolls ${dice.join(' + ')}${p.transport === 'B' ? ` and takes ${base}` : p.transport === 'C' ? ` = ${base}` : ''}${steps !== base ? `, halved to ${steps} by Rain Pain` : ''}.`);
       return OK;
     }

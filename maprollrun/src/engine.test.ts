@@ -611,21 +611,51 @@ describe('cards', () => {
     expect([s.a.space, s.b.space]).toEqual(['R10', 'M3.1']);
     expect(s.a.hand).toEqual(['turbo']);
   });
-  it('a roll too big for the Core just waits: no hit, no move, the turn passes on', () => {
+  it('a roll too big for the Core, Turbo included, leaves the piece where it is and passes the turn with a message', () => {
     const { room, rng } = game(3, 6);
     const p = cur(room);
     p.space = `I${p.spoke}.0`; p.lap = true; p.hasKey = true; p.transport = 'H';
-    const exact = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => plansFor(room, p, n).some((x) => x.dest === 'CORE'))!;
-    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [exact + 2], base: exact + 2, steps: exact + 2 }; room.turn!.turbo = 0;
-    const view = viewFor(room, p.id, 0);
-    expect(view.plans).toHaveLength(1);
-    expect(view.plans[0].path).toEqual([]);
-    expect(act(room, p.id, { type: 'trace', points: [[0, 0], [400, 400]] }, 0, rng).ok).toBe(false);
-    const before = p.space;
-    must(act(room, p.id, { type: 'move', path: [] }, 0, rng));
-    expect(p.space).toBe(before);
-    expect(room.turn!.playerId).not.toBe(p.id);
-    expect(p.finishedRank).toBeNull();
+    const need = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => plansFor(room, p, n).some((x) => x.dest === 'CORE'))!;
+    let saw = false;
+    for (let seed = 0; seed < 40 && !saw; seed++) {
+      room.turn!.playerId = p.id; room.turn!.stage = 'start'; room.turn!.roll = null; room.turn!.turbo = 0; room.turn!.swapped = false; room.turn!.cardPlayed = false;
+      const before = room.eventN ?? 0;
+      must(act(room, p.id, { type: 'roll' }, 0, seeded(seed)));
+      if (room.turn!.playerId === p.id) { expect(room.turn!.roll!.steps).toBeLessThanOrEqual(need); continue; }
+      saw = true;
+      expect(p.space).toBe(`I${p.spoke}.0`);
+      expect(room.events!.some((e) => e.n > before && e.type === 'toobig' && e.text.includes(`needs exactly ${need}`))).toBe(true);
+    }
+    expect(saw).toBe(true);
+    // Turbo that carries a small roll past the Core ends the turn the same way
+    const q = game(3, 6).room, qp = cur(q);
+    qp.space = `I${qp.spoke}.0`; qp.lap = true; qp.hasKey = true; qp.transport = 'H'; qp.hand = ['turbo'];
+    q.turn!.stage = 'rolled'; q.turn!.roll = { dice: [1], base: 1, steps: 1 }; q.turn!.turbo = 0;
+    must(act(q, qp.id, { type: 'card', index: 0 }, 0, rng));
+    expect(q.turn!.playerId).not.toBe(qp.id);
+    expect(qp.space).toBe(`I${qp.spoke}.0`);
+    // but Turbo that makes the exact roll is fine
+    const r = game(3, 6).room, rp = cur(r);
+    rp.space = `I${rp.spoke}.0`; rp.lap = true; rp.hasKey = true; rp.transport = 'H'; rp.hand = ['turbo'];
+    const exactNeed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].find((n) => plansFor(r, rp, n).some((x) => x.dest === 'CORE'))!;
+    if (exactNeed > 10) {
+      r.turn!.stage = 'rolled'; r.turn!.roll = { dice: [exactNeed - 10], base: exactNeed - 10, steps: exactNeed - 10 }; r.turn!.turbo = 0;
+      must(act(r, rp.id, { type: 'card', index: 0 }, 0, rng));
+      expect(r.turn!.playerId).toBe(rp.id);
+    }
+  });
+  it('a car or bus that moves through or onto an opponent car hits it, with Turbo too, and the route says so', () => {
+    const { room, rng } = game(3, 4);
+    const p = cur(room);
+    const o = room.players.find((x) => x.id !== p.id)!;
+    p.transport = 'C'; o.transport = 'C'; p.space = 'R7'; o.space = 'R14'; p.outer = 7; p.trail = [];
+    for (const x of room.players) if (x.id !== p.id && x.id !== o.id) x.space = 'R41';
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [2, 2], base: 4, steps: 4 }; room.turn!.turbo = 10;
+    const through = viewFor(room, p.id, 0).plans.filter((x) => x.path.includes('R14'));
+    expect(through.length).toBeGreaterThan(0);
+    expect(through[0].hits).toEqual([o.name]);
+    must(act(room, p.id, { type: 'move', path: through[0].path }, 0, rng));
+    expect(room.log.some((l: any) => String(l.text ?? l).includes(`hits ${o.name}`))).toBe(true);
   });
   it('a swap credits the spaces jumped on the outer ring: forward gains them, the one sent back loses them', () => {
     const { room, rng, a, b } = setup('swap');
@@ -745,6 +775,7 @@ describe('winning', () => {
         const c = cur(room);
         c.lap = true; c.hasKey = true; c.space = `C${c.spoke}`;
         must(act(room, c.id, { type: 'roll' }, 0, rng));
+        if (room.turn!.playerId !== c.id) continue; // a roll too big for the Core passes the turn
         const plan = plansFor(room, c, room.turn!.roll!.steps)[0];
         must(act(room, c.id, { type: 'move', path: plan.path }, 0, rng));
       }
@@ -762,12 +793,14 @@ describe('winning', () => {
         if (c.pending) { must(act(room, c.id, { type: 'resolve', choice: rng() < 0.5 || c.transport !== 'H' ? 'skip' : 'go' }, 0, rng)); continue; }
         if (v.canSwap.length && rng() < 0.3) must(act(room, c.id, { type: 'swap', transport: v.canSwap[Math.floor(rng() * v.canSwap.length)] }, 0, rng));
         must(act(room, c.id, { type: 'roll' }, 0, rng));
+        if (room.turn!.playerId !== c.id) continue; // a roll too big for the Core passes the turn
         const v2 = viewFor(room, c.id, 0);
         const idxs = Object.keys(v2.targets).map(Number).filter((i) => v2.targets[i].length);
         if (idxs.length && rng() < 0.5) {
           const i = idxs[Math.floor(rng() * idxs.length)], t = v2.targets[i];
           must(act(room, c.id, { type: 'card', index: i, target: t[0] === 'self' ? undefined : t[Math.floor(rng() * t.length)] }, 0, rng));
         }
+        if (room.turn!.playerId !== c.id || room.turn!.stage !== 'rolled') continue;
         const v3 = viewFor(room, c.id, 0);
         // prefer plans that visit portals and head inwards
         const best = v3.plans.slice().sort((x, y) => y.portals.length - x.portals.length || (rng() < 0.5 ? 1 : -1))[0];
@@ -1083,6 +1116,7 @@ describe('roadblocks', () => {
         const p = cur(room);
         if (p.pending) { must(act(room, p.id, { type: 'resolve', choice: 'go' }, guard * 1000, rng)); continue; }
         if (room.turn!.stage === 'start') must(act(room, p.id, { type: 'roll' }, guard * 1000, rng));
+        if (room.turn!.playerId !== p.id || room.turn!.stage !== 'rolled') continue; // a roll too big for the Core passes the turn
         const t = room.turn!;
         const plans = plansFor(room, p, t.roll!.steps + t.turbo);
         must(act(room, p.id, { type: 'move', path: plans[Math.floor(rng() * plans.length)].path }, guard * 1000, rng));

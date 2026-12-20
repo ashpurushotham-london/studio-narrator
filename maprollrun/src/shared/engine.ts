@@ -536,6 +536,23 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
   if (p.space === 'CORE') finishPlayer(room, p);
 }
 
+/**
+ * The Core needs the exact roll. When the whole roll (Turbo included) is more than the Core needs, the piece stays where it is and
+ * the turn passes on, with a short message for everyone. A roll that is too small can still be fixed with Turbo.
+ */
+function waitIfTooBig(room: Room, p: Player): boolean {
+  const t = room.turn;
+  if (!t || t.stage !== 'rolled' || !t.roll || !p.hasKey || !p.lap) return false;
+  const need = stepsToCore(room.S, p, p.space, p.outer, p.lap);
+  const steps = t.roll.steps + t.turbo;
+  if (need >= 999 || steps <= need) return false;
+  const text = `${p.name} rolled ${steps} but needs exactly ${need} to reach the Core`;
+  log(room, `${text}, and waits for the next turn.`);
+  emit(room, { type: 'toobig', by: p.id, steps, text });
+  endTurn(room);
+  return true;
+}
+
 function finishPlayer(room: Room, p: Player) {
   p.finishedRank = room.finished.length + 1;
   room.finished.push(p.id);
@@ -637,6 +654,7 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
   }
   emit(room, { type: 'card', by: p.id, to: target?.id, card: kind, at: spaceAt, effect, text: `${p.name} played ${info.name}${target ? ` on ${target.name}` : ''}` });
   void rng;
+  if (kind === 'turbo') waitIfTooBig(room, p);
   return OK;
 }
 
@@ -762,6 +780,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       t.stage = 'rolled';
       emit(room, { type: 'roll', by: p.id, dice, steps, text: `${p.name} rolled ${base}${steps !== base ? `, halved to ${steps} by Rain Pain` : ''}` });
       log(room, `${p.name} rolls ${dice.join(' + ')}${p.transport === 'B' ? ` and takes ${base}` : p.transport === 'C' ? ` = ${base}` : ''}${steps !== base ? `, halved to ${steps} by Rain Pain` : ''}.`);
+      waitIfTooBig(room, p);
       return OK;
     }
     case 'card':
@@ -898,6 +917,21 @@ function reachFrom(S: number, t: Transport, spoke: number, from: string): Map<st
 const KIND_ORDER = { core: 0, outer: 1, inner: 2, spoke: 3, footpath: 4 } as const;
 
 /** Sort the choices best first and mark the few likeliest ones (one per kind of road) as `top`. */
+/** Name the players a move would hit, so the route says so before it is chosen. Walkers never hit; start spaces are safe; a shield blocks. */
+function markHits(room: Room, p: Player, plans: Plan[]): Plan[] {
+  if (p.transport === 'H') return plans;
+  for (const pl of plans) {
+    const items = pl.bump ? pl.path.slice(0, -1) : pl.path;
+    const names: string[] = [];
+    for (const item of items) {
+      if (item[0] === 'P' || isSafe(room, item)) continue;
+      for (const o of occupants(room, item, p.id)) if (!o.shield && !names.includes(o.name)) names.push(o.name);
+    }
+    pl.hits = names.length ? names : undefined;
+  }
+  return plans;
+}
+
 function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
   // walking down a spoke and straight back to where you started is no move at all: only offer it if nothing else is possible.
   // Stopping short on purpose (before a roadblock, or at the Core's door) is always a real choice.
@@ -969,7 +1003,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
     finishedRank: o.finishedRank, away: !o.bot && now - o.lastSeen > AWAY_MS, bot: !!o.bot,
   }));
   let plans: Plan[] = [];
-  if (mine && t!.stage === 'rolled' && t!.roll) plans = rankPlans(room, me, plansFor(room, me, t!.roll.steps + t!.turbo));
+  if (mine && t!.stage === 'rolled' && t!.roll) plans = markHits(room, me, rankPlans(room, me, plansFor(room, me, t!.roll.steps + t!.turbo)));
   const targets: Record<number, string[]> = {};
   if (mine && t!.stage === 'rolled' && !t!.cardPlayed) me.hand.forEach((k, i) => { targets[i] = cardTargets(room, me, k); });
   const canSwap: Transport[] = [];
@@ -986,7 +1020,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
-    turn: t ? { ...t, traced: undefined, tracedOptions: undefined, tracedInfo: undefined } : t, trace: mine && t?.stage === 'rolled' ? t.traced ?? null : null, traceOptions: mine && t?.stage === 'rolled' ? t.tracedOptions ?? [] : [], traceInfo: mine && t?.stage === 'rolled' ? t.tracedInfo ?? null : null, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
+    turn: t ? { ...t, traced: undefined, tracedOptions: undefined, tracedInfo: undefined } : t, trace: mine && t?.stage === 'rolled' ? (t.traced ? markHits(room, me, [{ ...t.traced }])[0] : null) : null, traceOptions: mine && t?.stage === 'rolled' ? markHits(room, me, (t.tracedOptions ?? []).map((x) => ({ ...x }))) : [], traceInfo: mine && t?.stage === 'rolled' ? t.tracedInfo ?? null : null, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
     spent: Object.entries(room.spent ?? {}).map(([portal, by]) => ({ portal: Number(portal), by })),
     // what a player opened is private: others learn only that a card was drawn, and which portal if (and only if) a key was found there
     events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined, portal: e.found ? e.portal : undefined } : e)),

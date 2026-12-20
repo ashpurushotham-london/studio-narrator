@@ -142,6 +142,8 @@ export function useGameEvents(view: View | null) {
           const faces = (e.dice ?? []).map((d) => '⚀⚁⚂⚃⚄⚅'[d - 1] ?? String(d)).join(' ');
           toast({ icon: '🎲', text: `${faces}  ${e.text}`, tone: 'info' }, 4600);
         }
+      } else if (e.type === 'toobig') {
+        toast({ icon: '🚪', text: `${e.text}. ${e.by === me ? 'You stay where you are.' : 'They stay where they are.'}`, tone: 'info' }, 4200);
       } else if (e.type === 'move' && e.transport) {
         sfx(`move-${e.transport}`, e.by === me ? 0.9 : 0.3, e.steps ?? 4);
       } else if (e.type === 'finish') {

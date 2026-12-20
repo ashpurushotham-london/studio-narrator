@@ -59,7 +59,7 @@ export interface Turn {
 
 export interface GameEvent {
   n: number;
-  type: 'hit' | 'bump' | 'card' | 'portal' | 'roll' | 'move' | 'finish';
+  type: 'hit' | 'bump' | 'card' | 'portal' | 'roll' | 'move' | 'finish' | 'toobig';
   by: string; // player id who did it
   to?: string; // player id it happened to
   card?: CardKind;
@@ -110,6 +110,7 @@ export interface Plan {
   stopShort?: 'roadblock' | 'core'; // the move ends early on purpose: just before a roadblock, or at the Core's door when the roll is too big to go in
   bump?: boolean; // the move runs into a roadblock: the rest of the roll is lost and the mover slides back
   bounceTo?: string; // where the mover ends up after sliding back
+  hits?: string[]; // names of the players this move hits on the way (a car or bus passing or landing on them)
 }
 
 export type Action =

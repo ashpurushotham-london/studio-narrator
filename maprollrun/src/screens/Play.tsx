@@ -32,10 +32,14 @@ function nearSpoke(id: string, S: number): number | null {
 }
 
 function planLabel(p: Plan, S: number): string {
+  const label = planLabelBase(p, S);
+  return p.hits?.length ? `${label} · 💥 hits ${p.hits.join(' and ')}` : label;
+}
+
+function planLabelBase(p: Plan, S: number): string {
   const spokeIn = p.path.find((id) => id[0] === 'A' || id[0] === 'B');
   const n = spokeIn ? Number(spokeIn.slice(1)) + 1 : null;
   let text: string;
-  if (p.path.length === 0 && p.stopShort === 'core') return '⏳ Wait here: this roll is more than the Core needs, so you stay put until your next turn';
   if (p.bump) text = '🚧 Run into the roadblock: you slide back 3, lose the rest of the roll, and it drives off';
   else if (p.stopShort === 'roadblock') text = '✋ Stop just before the roadblock and keep your place';
   else if (p.stopShort === 'core') text = "🚪 Stop at the Core's door: the Core needs the exact roll";
@@ -193,7 +197,6 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const onlyOne = selectable.length === 1 ? selectable[0] : null;
   useEffect(() => { setPicked(mine && stage === 'start' ? onlyOne : null); }, [tKey, mine]); // eslint-disable-line react-hooks/exhaustive-deps
   const hidden = view.plans.length - shown.length;
-  const stayOnly = view.plans.length === 1 && view.plans[0].path.length === 0;
   const pending = me.pending && me.transport === 'H' && mine && stage === 'start';
   const roll = turn?.roll;
   const steps = roll ? roll.steps + (turn?.turbo ?? 0) : 0;
@@ -313,12 +316,10 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {roll.dice.map((d, i) => <Die key={i} n={d} />)}
               <span className="sum">= {roll.base}{roll.steps !== roll.base ? ` → ${roll.steps}` : ''}{turn!.turbo ? ` +${turn!.turbo}` : ''}</span>
             </div>
-            <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} {stayOnly ? 'This is more than you need to enter the Core, so there is nothing to move. You wait here until your next turn.' : drawMode ? 'Draw the way you want to go on the board.' : 'Tap a ▶ on the board to preview it, tap it again to move, or draw your own route.'}</p>
-            {!stayOnly && (
-              <button className={`btn drawbtn ${drawMode ? 'on' : ''}`} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : startDrawing}>
-                {drawMode ? '☰ Back to the route list' : '✏️ Draw your own route'}
-              </button>
-            )}
+            <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} {drawMode ? 'Draw the way you want to go on the board.' : 'Tap a ▶ on the board to preview it, tap it again to move, or draw your own route.'}</p>
+            <button className={`btn drawbtn ${drawMode ? 'on' : ''}`} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : startDrawing}>
+              {drawMode ? '☰ Back to the route list' : '✏️ Draw your own route'}
+            </button>
             <div className="plans" hidden={drawMode}>
               {shown.map(({ p, i }) => (
                 <button key={i} className={`plan ${sel === i ? 'on' : ''}`} onClick={() => pick(i)}>
@@ -329,7 +330,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {all && view.plans.length > shown.filter((x) => x.p.top).length && <button className="btn ghost" onClick={() => { setAll(false); setSel(null); }}>Show fewer</button>}
             </div>
             <button className="btn go big" disabled={busy || sel == null} onClick={() => run({ type: 'move', path: view.plans[sel!].path })} data-testid="move">
-              {stayOnly ? 'Wait here' : sel == null ? 'Tap a ▶ on the board' : 'Move here'}
+              {sel == null ? 'Tap a ▶ on the board' : 'Move here'}
             </button>
           </>
         )}

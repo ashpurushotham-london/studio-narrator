@@ -60,7 +60,7 @@
 ## Bots
 - The host can add a bot (and remove it) in the lobby, alone or next to real players, up to the 12-player limit. A bot is an ordinary player played by the game: it takes one step of its turn (change transport, roll, maybe one card, move) whenever the room has been quiet for about a second, so everybody can watch it.
 - A bot only plays while at least one person is connected, is never counted as away, and cannot be added once the game has started.
-- Its play is simple: it prefers a car, becomes a walker to step round a roadblock or to hit the exact roll into the Core, goes for portals while its key is hidden, then for the Core, plays an attack card on a random legal target about half the time, and never chooses to run into a roadblock if another move exists.
+- Its play is "medium": it drives a car whenever it is on the outer ring and only walks to step past a roadblock that is within 3 spaces of its front (then it is a car again next turn), to use the transport that best hits the exact roll into the Core, or when it is already on a footpath or spoke. It judges a move by turns, not spaces: a footpath or inner-ring shortcut means walking (about 3.5 spaces a turn) while staying on the ring means driving (about 7), so it takes a shortcut only when that really is quicker, and it avoids stopping just in front of an opponent's car or bus unless it is on a start space. It goes for portals while its key is hidden, then for the Core. It plays an attack card on a random legal target about half the time, and never chooses to run into a roadblock if another move exists.
 - While a player's key is hidden the "likeliest routes" are ranked by how close the move leaves them to the nearest unopened portal, not by distance to the Core.
 
 ## Roadblocks

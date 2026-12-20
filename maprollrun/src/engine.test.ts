@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { act, joinRoom, newRoom, openPortals, plansFor, startGame, tick, viewFor, type Rng } from './shared/engine';
 import { coords, halfRing, neighbours, portalCoords, portalsFor, ringLen, startSpace } from './shared/board';
 import { DECK_SIZE } from './shared/cards';
-import { BOT_PAUSE_MS, botStep, botTurnStep } from './shared/bots';
+import { BOT_PAUSE_MS, botStep, botTurnStep, chooseMove } from './shared/bots';
 import type { Action, Room } from './shared/types';
 
 function seeded(seed: number): Rng {
@@ -1079,6 +1079,82 @@ describe('bots', () => {
       expect(room.phase).toBe('finished');
     }
     expect(finished).toBe(4);
+  }, 60_000);
+
+  it('drives a car up to a roadblock and only walks when it is too close to drive past', () => {
+    const { room, host, rng } = lobby();
+    must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    must(act(room, host.id, { type: 'start' }, 0, rng));
+    const bot = room.players.find((x) => x.bot)!;
+    const setup = (blockAt: string) => {
+      room.turn = { ...room.turn!, playerId: bot.id, stage: 'start', swapped: false };
+      bot.transport = 'H'; bot.space = 'R20'; bot.outer = 20; bot.lap = false; bot.hasKey = false; bot.half = false;
+      room.blockers = [{ id: 1, space: blockAt, born: 0, gen: 1 } as never];
+      host.lastSeen = 10_000; room.updatedAt = 10_000;
+    };
+    setup('R28'); // eight spaces ahead: a car can get close, so it drives
+    must(act(room, bot.id, { type: 'swap', transport: 'C' }, 0, rng));
+    setup('R28');
+    expect(botStep(room, 10_000 + BOT_PAUSE_MS, rng)).toBe(true);
+    expect(bot.transport).toBe('C');
+    setup('R22'); // two spaces ahead: a vehicle could only creep, so it walks past
+    expect(botStep(room, 10_000 + BOT_PAUSE_MS, rng)).toBe(true);
+    expect(bot.transport).toBe('H');
+    // and the next turn, with the roadblock behind it, it is a car again
+    room.turn = { ...room.turn!, stage: 'start', swapped: false };
+    bot.space = 'R25'; bot.outer = 25; room.updatedAt = 20_000; host.lastSeen = 20_000;
+    expect(botStep(room, 20_000 + BOT_PAUSE_MS, rng)).toBe(true);
+    expect(bot.transport).toBe('C');
+  });
+
+  it('a walker bot stays on the outer ring instead of taking a footpath shortcut, because the car after it is twice as fast', () => {
+    const { room, host, rng } = lobby();
+    must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    must(act(room, host.id, { type: 'start' }, 0, rng));
+    room.blockers = [];
+    const bot = room.players.find((x) => x.bot)!;
+    room.turn = { ...room.turn!, playerId: bot.id, stage: 'rolled', swapped: true, roll: { dice: [6], base: 6, steps: 6 }, turbo: 0 };
+    bot.transport = 'H'; bot.space = 'R18'; bot.outer = 18; bot.half = false; bot.lap = false; bot.hasKey = false;
+    const plans = viewFor(room, bot.id, 0).plans;
+    expect(plans.some((x) => x.kind === 'footpath' || x.kind === 'inner' || x.kind === 'spoke')).toBe(true); // shortcuts exist
+    expect(/^R\d+$/.test(chooseMove(room, bot, plans)!.dest)).toBe(true);
+  });
+
+  it('over whole games a bot almost never leaves the ring until its lap and key are done', () => {
+    let offRing = 0, finishing = 0, moves = 0, ringTurns = 0, walkerTurns = 0, unexplained = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const rng = seeded(seed * 17);
+      const { room, player } = newRoom('1234', 'Host', 0, rng);
+      must(act(room, player.id, { type: 'addBot' }, 0, rng)); must(act(room, player.id, { type: 'addBot' }, 0, rng));
+      must(act(room, player.id, { type: 'start' }, 0, rng));
+      let now = 1000;
+      for (let i = 0; i < 4000 && room.phase === 'playing'; i++) {
+        now += BOT_PAUSE_MS + 50; player.lastSeen = now;
+        const who = cur(room);
+        const stage = room.turn!.stage, onRing = /^R\d+$/.test(who.space), startSpace0 = who.space;
+        if (!(who.bot ? botStep(room, now, rng) : botTurnStep(room, who, now, rng))) throw new Error('stuck');
+        if (who.bot && stage === 'rolled') {
+          moves++;
+          if (!/^R\d+$/.test(who.space) && !(who.lap && who.hasKey)) offRing++; else if (!/^R\d+$/.test(who.space)) finishing++;
+          if (onRing && !(who.lap && who.hasKey)) {
+            ringTurns++;
+            if (who.transport === 'H') {
+              walkerTurns++;
+              const here = Number(startSpace0.replace('R', ''));
+              const close = (room.blockers ?? []).some((b) => { const d = (Number(b.space.slice(1)) - here + 48) % 48; return d > 0 && d <= 3; });
+              if (!close && !who.shield) unexplained++;
+            }
+          }
+        }
+        if (room.phase === 'playing') tick(room, now, rng);
+      }
+      expect(room.phase).toBe('finished');
+    }
+    expect(moves).toBeGreaterThan(200);
+    expect(offRing).toBe(0); // no wandering into the farmland before the lap and key are done
+    expect(unexplained).toBeLessThanOrEqual(2); // on the ring a bot only walks to step past a roadblock within 3 spaces (one may have driven off meanwhile)
+    expect(walkerTurns / ringTurns).toBeLessThan(0.35);
+    expect(finishing).toBeGreaterThan(0);
   }, 60_000);
 
   it('hands the host to a real player when the host leaves, and empties a room with only bots left', () => {

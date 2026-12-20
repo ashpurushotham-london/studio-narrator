@@ -852,7 +852,12 @@ function stepsToCore(S: number, p: Player, space: string, outer: number, lap: bo
 
 /** Steps from where this player stands to the Core if they travelled by `t` (the Core needs exactly this many). */
 export function coreSteps(room: Room, p: Player, t: Transport): number {
-  return distTable(room.S, t, p.spoke).get(`${p.space}|${Math.min(p.outer, halfRing(room.S))}|${p.lap ? 1 : 0}`) ?? 999;
+  return coreStepsAt(room, p, t, p.space, p.outer, p.lap);
+}
+
+/** Steps to the Core from any space, for any transport and lap state (cars and buses cannot use footpaths, so those give 999). */
+export function coreStepsAt(room: Room, p: Player, t: Transport, space: string, outer: number, lap: boolean): number {
+  return distTable(room.S, t, p.spoke).get(`${space}|${Math.min(outer, halfRing(room.S))}|${lap ? 1 : 0}`) ?? 999;
 }
 
 const reachCache = new Map<string, Map<string, number>>();

@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
-import { RADII, coords, polar, portalCoords, sectorOf, spokeAngle, type Transport } from './shared/board';
+import { CENTER, SCALES, bandPath, coords, outside, portalCoords, ringHeading, ringLen, sectorOf, warp, type Transport } from './shared/board';
 import type { PublicPlayer } from './shared/types';
 import type { CardFx, MoveAnim } from './useGameEvents';
-import { T_ICON, color } from './palette';
+import { ICON_FACES_LEFT, color, iconUrl } from './palette';
 
 type Pt = { x: number; y: number };
 const pos = (id: string, S: number): Pt => (id[0] === 'P' ? portalCoords(Number(id.slice(1)), S) : coords(id, S));
-const TOKEN_R = { H: 21, C: 27, B: 33 } as const;
+const TOKEN_R = { H: 29, C: 35, B: 41 } as const;
 
 /** People who ask their phone for less motion get pieces that simply arrive. */
 const reduceMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -69,17 +69,18 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
   const puffs = useRef<Puff[]>([]);
   const raf = useRef(0);
   const timers = useRef<number[]>([]);
-  const unit = 360 / S;
+  const N = ringLen(S);
+  const heads = useRef(new Map<string, number>());
 
   const bySpace = new Map<string, PublicPlayer[]>();
   for (const p of players) bySpace.set(p.space, [...(bySpace.get(p.space) ?? []), p]);
   const targetOf = (p: PublicPlayer): Pt => {
     const c = coords(p.space, S);
     const mates = bySpace.get(p.space) ?? [p];
-    if (p.repair) {
-      const dx = c.x - 500, dy = c.y - 500, len = Math.hypot(dx, dy) || 1;
-      const push = p.space[0] === 'R' ? 46 : 34;
-      return { x: c.x + (dx / len) * push, y: c.y + (dy / len) * push };
+    if (p.repair) { // shifted just off the road, out to the grass
+      if (p.space[0] === 'R') return outside(46, Number(p.space.slice(1)) / N);
+      const dx = c.x - CENTER.x, dy = c.y - CENTER.y, len = Math.hypot(dx, dy) || 1;
+      return { x: c.x + (dx / len) * 34, y: c.y + (dy / len) * 34 };
     }
     if (mates.length > 1) {
       const ang = (mates.indexOf(p) / mates.length) * Math.PI * 2 - Math.PI / 2;
@@ -177,15 +178,14 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
       {/* marsh: the farmland between two spokes turns to bubbling mud, and stays that way until the player has dealt with it */}
       {players.filter((p) => p.pending === 'marsh').map((p) => {
         const i = sectorOf(p.space) ?? 0;
-        const a0 = i * unit + 0.8, a1 = (i + 1) * unit - 0.8, r0 = RADII.inner + 12, r1 = RADII.outer - 22;
-        const [o0, o1, i1, i0] = [polar(r1, a0), polar(r1, a1), polar(r0, a1), polar(r0, a0)];
-        const d = `M${o0.x},${o0.y} A${r1},${r1} 0 0 1 ${o1.x},${o1.y} L${i1.x},${i1.y} A${r0},${r0} 0 0 0 ${i0.x},${i0.y} Z`;
+        const k0 = SCALES.inner + 0.03, k1 = SCALES.outer - 0.055;
+        const d = bandPath((i + 0.04) / S, (i + 0.96) / S, k0, k1, 16);
         return (
           <g key={`marsh-${p.id}`} pointerEvents="none" className="marsh" data-testid="marsh-fx">
             <path d={d} fill="#5c4026" opacity=".82" />
             <path d={d} fill="url(#mudBlobs)" opacity=".5" />
             {Array.from({ length: 9 }, (_, k) => {
-              const q = polar(r0 + 14 + ((k * 37) % (r1 - r0 - 28)), a0 + ((k * 53) % 100) / 100 * (a1 - a0));
+              const q = warp(k0 + 0.03 + (((k * 37) % 100) / 100) * (k1 - k0 - 0.06), (i + 0.1 + (((k * 53) % 100) / 100) * 0.8) / S);
               return <circle key={k} cx={q.x} cy={q.y} r={4 + (k % 3) * 2} className="mud-bubble" style={{ animationDelay: `${(k % 5) * 0.35}s` }} fill="#8b6a3f" stroke="#d1b17b" strokeWidth="1.5" />;
             })}
           </g>
@@ -197,7 +197,7 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
         const m = /^C(\d+)$/.exec(p.space);
         const i = m ? Number(m[1]) : null;
         if (i == null) return null;
-        const a = polar(RADII.inner - 4, spokeAngle(i, S)), b = polar(RADII.core + 6, spokeAngle(i, S));
+        const a = warp(SCALES.inner - 0.012, i / S), b = warp(SCALES.core + 0.03, i / S);
         const len = Math.hypot(a.x - b.x, a.y - b.y);
         return (
           <g key={`flood-${p.id}`} pointerEvents="none" data-testid="flood-fx">
@@ -216,6 +216,10 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
         const turn = p.id === turnId, me = p.id === youId;
         const tags = [p.pending === 'marsh' ? '🌾' : p.pending === 'flood' ? '🌊' : '', p.skip > 0 && !p.repair ? '🚦' : '', p.repair ? '🔧' : ''].filter(Boolean).join('');
         const bob = run && now - run.t0 > run.hold * 1000 ? (run.transport === 'H' ? Math.abs(Math.sin(now / 90)) * -3 : Math.sin(now / 60) * 0.8) : 0;
+        const seat = players.indexOf(p);
+        const head = run ? run.heading : p.space[0] === 'R' ? ringHeading(Number(p.space.slice(1)) / N) : heads.current.get(p.id) ?? 0;
+        heads.current.set(p.id, head);
+        const right = Math.cos((head * Math.PI) / 180) >= -0.05;
         const fxFor = cardFx.filter((f) => (f.to ?? f.by) === p.id && f.card !== 'reverse');
         return (
           <g key={p.id} data-pid={p.id} data-moving={run ? '1' : undefined} style={{ transform: `translate(${c.x}px, ${c.y}px)`, transition: run ? 'none' : 'transform .45s ease-out' }}>
@@ -236,12 +240,16 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
               </g>
             )}
             <g opacity={p.repair ? 0.7 : 1} transform={`translate(0 ${bob})`}>
-              {turn && <circle r={rad + 10} fill="none" stroke="#fff" strokeWidth="4" className="pulse" />}
-              <circle r={rad} fill={p.repair ? '#6b7480' : color(p.color)} stroke={me ? '#fff' : '#1b1b1b'} strokeWidth={me ? 5 : 3} filter="url(#shadow)" />
-              <text y={rad * 0.36} textAnchor="middle" fontSize={rad * 1.1}>{T_ICON[p.transport]}</text>
-              <circle cx={rad * 0.72} cy={rad * 0.72} r="9" fill="#14212b" stroke="#fff" strokeWidth="1.5" />
-              <text x={rad * 0.72} y={rad * 0.72 + 4} textAnchor="middle" fontSize="11" fontWeight="900" fill="#fff">{p.name.slice(0, 1).toUpperCase()}</text>
-              {p.hasKey && <text x={rad * 0.55} y={-rad * 0.45} fontSize="18">🗝️</text>}
+              {turn && <circle r={rad + 12} fill="none" stroke="#fff" strokeWidth="4" className="pulse" />}
+              {/* a pale disc ringed in the player's colour, with the transport's picture on it, turned the way it is travelling */}
+              <circle r={rad} fill={p.repair ? '#9aa3ad' : '#fffaf0'} stroke={p.repair ? '#59616c' : color(p.color)} strokeWidth="6.5" filter="url(#shadow)" />
+              {me && <circle r={rad + 3.5} fill="none" stroke="#fff" strokeWidth="3" />}
+              <g transform={`scale(${(right ? 1 : -1) * (ICON_FACES_LEFT[p.transport] ? -1 : 1)} 1)`}>
+                <image href={iconUrl(p.transport, seat)} x={-rad * 0.86} y={-rad * 0.86} width={rad * 1.72} height={rad * 1.72} style={p.repair ? { filter: 'grayscale(1)' } : undefined} />
+              </g>
+              <circle cx={rad * 0.76} cy={rad * 0.76} r="9.5" fill={color(p.color)} stroke="#fff" strokeWidth="2" />
+              <text x={rad * 0.76} y={rad * 0.76 + 4} textAnchor="middle" fontSize="11" fontWeight="900" fill="#fff">{p.name.slice(0, 1).toUpperCase()}</text>
+              {p.hasKey && <text x={rad * 0.5} y={-rad * 0.5} fontSize="20">🗝️</text>}
             </g>
             {tags && <text y={-rad - 10} textAnchor="middle" fontSize="18">{tags}</text>}
             {/* rain: a small grey cloud drizzling on a player whose next roll is halved */}

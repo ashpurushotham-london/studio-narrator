@@ -617,17 +617,6 @@ describe('cards', () => {
     expect(ev.turbo).toBe(false);
     expect(ev.path!.length).toBe(steps);
   });
-  it('position swap works on the outer ring only and is lost otherwise', () => {
-    const { room, rng, a, b } = setup('swap');
-    a.space = 'R10'; b.space = 'R20'; a.outer = 10; b.outer = 20;
-    must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
-    expect([a.space, b.space]).toEqual(['R20', 'R10']);
-    const s = setup('swap');
-    s.a.space = 'R10'; s.b.space = 'M3.1';
-    must(act(s.room, s.a.id, { type: 'card', index: 0, target: s.b.id }, 0, s.rng));
-    expect([s.a.space, s.b.space]).toEqual(['R10', 'M3.1']);
-    expect(s.a.hand).toEqual(['turbo']);
-  });
   it('a roll too big for the Core, Turbo included, leaves the piece where it is and passes the turn with a message', () => {
     const { room, rng } = game(3, 6);
     const p = cur(room);
@@ -673,59 +662,6 @@ describe('cards', () => {
     expect(through[0].hits).toEqual([o.name]);
     must(act(room, p.id, { type: 'move', path: through[0].path }, 0, rng));
     expect(room.log.some((l: any) => String(l.text ?? l).includes(`hits ${o.name}`))).toBe(true);
-  });
-  it('a swap credits the spaces jumped on the outer ring: forward gains them, the one sent back loses them', () => {
-    const { room, rng, a, b } = setup('swap');
-    a.space = 'R10'; b.space = 'R20'; a.outer = 10; b.outer = 20;
-    must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
-    expect([a.space, b.space]).toEqual(['R20', 'R10']);
-    expect(a.outer).toBe(20); // jumped 10 spaces ahead
-    expect(b.outer).toBe(10); // sent back 10
-    // never below zero
-    const s = setup('swap');
-    s.a.space = 'R10'; s.b.space = 'R16'; s.a.outer = 10; s.b.outer = 3;
-    must(act(s.room, s.a.id, { type: 'card', index: 0, target: s.b.id }, 0, s.rng));
-    expect(s.a.outer).toBe(16);
-    expect(s.b.outer).toBe(0);
-  });
-  it('a swap that carries a player past the halfway mark opens their portals', () => {
-    const { room, rng, a, b } = setup('swap');
-    const home = Number(startSpace(a.spoke).slice(1));
-    const len = ringLen(room.S);
-    a.space = `R${(home + 21) % len}`; a.outer = 21; a.half = false;
-    b.space = `R${(home + 27) % len}`; b.outer = 27;
-    must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
-    expect(a.space).toBe(`R${(home + 27) % len}`);
-    expect(a.outer).toBe(27);
-    expect(a.half).toBe(true);
-  });
-  it('a bot puts opening a portal ahead of a Swap, and swaps only with someone well ahead on the ring', () => {
-    const { room } = game(3, 4);
-    const p = cur(room);
-    const o = room.players.find((x) => x.id !== p.id)!;
-    p.transport = 'C'; p.half = true; p.outer = 30; p.visited = []; p.hasKey = false; p.hand = ['swap'];
-    const j = openPortals(room, p)[0];
-    p.space = `R${6 * j + 3}`;
-    const len = ringLen(room.S);
-    o.space = `R${(6 * j + 3 + 12) % len}`;
-    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3, 3], base: 6, steps: 6 }; room.turn!.turbo = 0;
-    expect(viewFor(room, p.id, 0).plans.some((pl) => pl.portals.length > 0)).toBe(true);
-    botTurnStep(room, p, 0, () => 0.1); // always wants to play a card
-    expect(room.turn!.cardPlayed).toBe(false);
-    // with the key found there is no portal to prefer, so the swap with someone 12 ahead is played
-    const q = game(3, 4).room;
-    const bp = cur(q), bo = q.players.find((x) => x.id !== bp.id)!;
-    bp.transport = 'C'; bp.half = true; bp.outer = 30; bp.hasKey = true; bp.hand = ['swap'];
-    const starts = new Set(q.players.map((x) => startSpace(x.spoke)));
-    let at = Number(startSpace(bp.spoke).slice(1)) + 30;
-    while (starts.has(`R${at % ringLen(q.S)}`) || starts.has(`R${(at + 12) % ringLen(q.S)}`)) at++;
-    bp.space = `R${at % ringLen(q.S)}`;
-    bo.space = `R${(at + 12) % ringLen(q.S)}`;
-    const mine = bp.space, theirs = bo.space;
-    q.turn!.stage = 'rolled'; q.turn!.roll = { dice: [3, 3], base: 6, steps: 6 }; q.turn!.turbo = 0;
-    botTurnStep(q, bp, 0, () => 0.1);
-    expect(q.turn!.cardPlayed).toBe(true);
-    expect([bp.space, bo.space]).toEqual([theirs, mine]); // the two exchanged places
   });
   it('nobody on a start space can be attacked', () => {
     const { room, a, b } = setup('miss1');
@@ -945,22 +881,16 @@ describe('events for the other players', () => {
     const v = viewFor(room, b.id, 0);
     expect(v.events.some((e) => e.type === 'hit' && e.to === b.id)).toBe(true);
   });
-  it('emits a card event for everyone, including blocked and lost ones', () => {
+  it('emits a card event for everyone, including a blocked one', () => {
     const { room, rng } = game(4, 8);
     const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
     b.space = 'R5';
-    a.hand = ['miss1', 'swap']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
+    a.hand = ['miss1']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
     b.shield = { kind: 'invincible', left: 2 };
     must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
     expect(room.events!.some((e) => e.type === 'card')).toBe(false);
     must(act(room, a.id, { type: 'move', path: plansFor(room, a, 1)[0].path }, 0, rng));
     expect(room.events!.find((e) => e.type === 'card')).toMatchObject({ type: 'card', card: 'miss1', by: a.id, to: b.id, effect: 'blocked' });
-    const g = game(4, 8);
-    const c = cur(g.room), d = g.room.players.find((x) => x.id !== c.id)!;
-    c.hand = ['swap']; g.room.turn!.stage = 'rolled'; g.room.turn!.roll = { dice: [1], base: 1, steps: 1 };
-    c.space = 'R10'; d.space = 'M3.1';
-    must(act(g.room, c.id, { type: 'card', index: 0, target: d.id }, 0, g.rng));
-    expect(g.room.events!.at(-1)).toMatchObject({ type: 'card', card: 'swap', effect: 'lost' }); // a swap changes where you move from, so it is shown at once
   });
 });
 

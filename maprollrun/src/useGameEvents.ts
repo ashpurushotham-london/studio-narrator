@@ -51,7 +51,6 @@ const YOU_EFFECT: Record<string, string> = {
   miss2: 'You skip your next two chances.',
   marsh: 'Your sector is marsh. On your turn, skip a chance or take the footpath.',
   flood: 'The road to the Core is flooded. Skip a chance, or stay out of the Core this turn.',
-  swap: 'You and the player swapped places on the ring.',
 };
 
 const MIN_ALERT_MS = 450; // a tap cannot dismiss an alert before this, so a stray tap does not skip it

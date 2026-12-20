@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { CARDS } from './shared/cards';
+import { UnoCard } from './UnoCard';
 import type { Flight } from './useGameEvents';
 
 const centre = (el: Element | null) => {
@@ -27,10 +27,9 @@ function Flying({ f, youId }: { f: Flight; youId: string }) {
     const anim = el.animate([at(from, 1, -8), at(mid, 1.35, 6), at(to, 0.55, 18, 0.15)], { duration: 700, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'both' });
     return () => anim.cancel();
   }, [f, youId]);
-  const info = CARDS[f.card];
   return (
     <div ref={ref} className="flycard" style={{ transform: 'translate(-200px, -200px)' }} aria-hidden>
-      <span className="ico">{info.icon}</span><span className="cn">{info.short}</span>
+      <UnoCard kind={f.card} />
     </div>
   );
 }

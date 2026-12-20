@@ -1,7 +1,7 @@
 // A bot is an ordinary player that the game plays for. It takes one step of its turn whenever the room has been quiet
 // for a moment, so the humans can watch each roll and move. It uses the same actions as a phone does.
 import { ringLen, type Transport } from './board';
-import { act, coreSteps, coreStepsAt, isSafe, viewFor, type Rng } from './engine';
+import { act, coreSteps, coreStepsAt, viewFor, type Rng } from './engine';
 import type { Plan, Player, Room } from './types';
 
 /** How long the room must be quiet before a bot does its next step. */
@@ -118,19 +118,7 @@ export function botTurnStep(room: Room, p: Player, now: number, rng: Rng): boole
     const order = p.hand.map((_, i) => i).sort(() => rng() - 0.5);
     for (const i of order) {
       const kind = p.hand[i];
-      let targets = view.targets[i] ?? [];
-      if (kind === 'swap') {
-        // a swap is worth a card only when a portal is not within reach this turn, and only with someone a good way ahead on the ring
-        if (!p.hasKey && view.plans.some((pl) => pl.portals.length > 0)) continue;
-        const here = ringIndex(p.space), N = ringLen(room.S);
-        if (here < 0 || isSafe(room, p.space)) continue;
-        targets = targets.filter((id) => {
-          const o = room.players.find((x) => x.id === id);
-          const at = o ? ringIndex(o.space) : -1;
-          const ahead = at < 0 ? -1 : (at - here + N) % N;
-          return !!o && !isSafe(room, o.space) && ahead >= 6 && ahead <= N / 2;
-        });
-      }
+      const targets = view.targets[i] ?? [];
       const self = kind === 'turbo' || kind === 'shield' || kind === 'invincible';
       // Turbo that would carry a piece past the exact roll into the Core only wastes the turn
       if (kind === 'turbo' && p.hasKey && p.lap && t.roll && t.roll.steps + t.turbo + 10 > coreSteps(room, p, p.transport)) continue;

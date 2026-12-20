@@ -585,7 +585,6 @@ function cardTargets(room: Room, p: Player, kind: CardKind): string[] {
   if (c.target === 'self') return ['self'];
   const others = room.players.filter((o) => o.id !== p.id && active(o));
   switch (kind) {
-    case 'swap': return others.map((o) => o.id);
     case 'marsh': return others.filter((o) => isFarmland(o.space) && !isSafe(room, o.space)).map((o) => o.id);
     case 'flood': return others.filter((o) => o.space[0] === 'C').map((o) => o.id);
     default: return others.filter((o) => !isSafe(room, o.space)).map((o) => o.id);
@@ -607,11 +606,11 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
   p.hand.splice(index, 1);
   room.discard.push(kind);
   t.cardPlayed = true;
-  // everything but a swap lands on the board when the player moves; the rules already count it, but nobody sees it until then
-  const held: Held | null = kind === 'swap' ? null : { card: kind, to: target?.id, event: null, logs: [], looks: {} };
-  if (held) t.held = held;
-  const say = (text: string) => (held ? held.logs.push(text) : log(room, text));
-  const out = (ev: Omit<GameEvent, 'n'>) => { if (held) held.event = ev; else emit(room, ev); };
+  // a card lands on the board when the player moves; the rules already count it, but nobody sees it until then
+  const held: Held = { card: kind, to: target?.id, event: null, logs: [], looks: {} };
+  t.held = held;
+  const say = (text: string) => held.logs.push(text);
+  const out = (ev: Omit<GameEvent, 'n'>) => { held.event = ev; };
   const blocked = target?.shield?.kind === 'invincible';
   const label = `${p.name} plays ${info.name}`;
   if (target && blocked) {
@@ -622,8 +621,8 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
   let effect: 'ok' | 'lost' = 'ok';
   let via: string[] | undefined; // reverse: the spaces the victim slides back through
   const spaceAt = (target ?? p).space;
-  const changes = kind === 'shield' || kind === 'invincible' ? p : target && kind !== 'swap' ? target : null;
-  if (held && changes) held.looks[changes.id] = lookOf(changes);
+  const changes = kind === 'shield' || kind === 'invincible' ? p : target ?? null;
+  if (changes) held.looks[changes.id] = lookOf(changes);
   switch (kind) {
     case 'turbo': t.turbo += 10; say(`${label}: +10 steps!`); break;
     case 'shield': p.shield = { kind: 'shield', left: 2 }; say(`${label}: safe from cars and buses for 2 chances.`); break;
@@ -637,31 +636,6 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
       retrace(v, 10, via);
       say(`${label} on ${v.name}: they retrace their steps.`);
       settleTransport(room, v);
-      break;
-    }
-    case 'swap': {
-      const v = target!;
-      if (!isRing(p.space) || !isRing(v.space) || isSafe(room, v.space) || isSafe(room, p.space)) {
-        log(room, `${label} on ${v.name}, but both players must be on the outer ring. The card is lost.`);
-        effect = 'lost';
-        break;
-      }
-      // the spaces jumped count as driven on the outer ring: whoever moves forward gains them, whoever is sent back loses them
-      const N = ringLen(room.S);
-      const ahead = (Number(v.space.slice(1)) - Number(p.space.slice(1)) + N) % N; // spaces from the caster forward to the target
-      const castForward = ahead <= N - ahead; // the shorter way round; a tie goes to the caster
-      const jump = castForward ? ahead : N - ahead;
-      const [fwd, back] = castForward ? [p, v] : [v, p];
-      [p.space, v.space] = [v.space, p.space];
-      fwd.outer += jump;
-      back.outer = Math.max(0, back.outer - jump);
-      for (const x of [p, v]) {
-        x.trail = [];
-        const prog = progressOf(x.space, x.spoke, room.S);
-        if (prog != null && prog >= halfRing(room.S)) x.half = true;
-        if (x.space === startSpace(x.spoke) && x.outer >= halfRing(room.S) && !x.lap) { x.lap = true; log(room, `${x.name} completes their lap.`); }
-      }
-      log(room, `${label}: ${p.name} and ${v.name} swap places. ${fwd.name} moves ${jump} space${jump === 1 ? '' : 's'} ahead and is credited with them on the outer ring; ${back.name} goes back ${jump}.`);
       break;
     }
     case 'marsh': {
@@ -764,7 +738,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
   if (room.phase !== 'playing' || !room.turn) return fail('The game is not running.');
   const t: Turn = room.turn;
   if (t.playerId !== p.id) return fail('It is not your turn.');
-  if (action.type !== 'move' && action.type !== 'trace') { t.traced = null; t.tracedOptions = []; t.tracedInfo = null; } // a card or a swap changes the roll: draw again
+  if (action.type !== 'move' && action.type !== 'trace') { t.traced = null; t.tracedOptions = []; t.tracedInfo = null; } // a card changes the roll: draw again
   switch (action.type) {
     case 'swap': {
       if (t.stage !== 'start') return fail('You can change transport only before you roll.');

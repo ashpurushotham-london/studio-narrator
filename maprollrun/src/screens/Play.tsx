@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Board } from '../Board';
 import { CardFly } from '../CardFly';
-import { color, T_DICE, T_ICON, T_NAME } from '../palette';
+import { color, iconUrl, T_NAME } from '../palette';
+import { UnoCard } from '../UnoCard';
 import { CARDS, type CardKind } from '../shared/cards';
 import { PORTAL_COST, coords, portalCoords, startSpace } from '../shared/board';
 import { bestPrefix, type Pt } from '../shared/trace';
@@ -88,6 +89,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
   const [picked, setPicked] = useState<'H' | 'C' | 'B' | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const [snd, setSnd] = useState(feedbackOn());
   const [shaking, setShaking] = useState(false);
   // drawing a route on the board with a finger or the mouse
@@ -193,10 +195,11 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
     return () => window.clearTimeout(id);
   }, [going, traceKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const selectable = [me.transport, ...view.canSwap];
-  // Nothing is pre-selected: every turn you choose how to travel. If only one way is possible it is chosen for you.
+  // The transport you used last turn is already chosen: roll straight away, or tap another one first.
   const tKey = `${view.turn?.playerId}|${stage}`;
-  const onlyOne = selectable.length === 1 ? selectable[0] : null;
-  useEffect(() => { setPicked(mine && stage === 'start' ? onlyOne : null); }, [tKey, mine]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPicked(mine && stage === 'start' ? me.transport : null); }, [tKey, mine]); // eslint-disable-line react-hooks/exhaustive-deps
+  const seat = view.players.findIndex((p) => p.id === view.youId);
+  useEffect(() => { if (!leaving) return; const t = setTimeout(() => setLeaving(false), 3000); return () => clearTimeout(t); }, [leaving]);
   const hidden = view.plans.length - shown.length;
   const pending = me.pending && me.transport === 'H' && mine && stage === 'start';
   const roll = turn?.roll;
@@ -210,9 +213,8 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         {view.you.hand.map((k, i) => {
           const playable = mine && stage === 'rolled' && !turn!.cardPlayed && (view.targets[i] ?? []).length > 0;
           return (
-            <button key={i} className={`ctile ${playable ? 'ready' : ''} ${card === i ? 'open' : ''} ${newFrom != null && i >= newFrom ? 'new' : ''}`} onClick={() => setCard(card === i ? null : i)} aria-label={CARDS[k].name}>
-              <span className="ico">{CARDS[k].icon}</span>
-              <span className="cn">{CARDS[k].short}</span>
+            <button key={i} className={`ucardbtn ${playable ? 'ready' : ''} ${card === i ? 'open' : ''} ${newFrom != null && i >= newFrom ? 'new' : ''}`} onClick={() => setCard(card === i ? null : i)} aria-label={CARDS[k].name}>
+              <UnoCard kind={k} />
               {newFrom != null && i >= newFrom && <span className="newtag">NEW</span>}
             </button>
           );
@@ -244,6 +246,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         turnId={turn?.playerId ?? null}
         bursts={fx.bursts}
       />
+      <button className={`boardleave ${leaving ? 'sure' : ''}`} aria-label="Leave game" data-testid="leave" onClick={() => { if (leaving) void act({ type: 'leave' }).then(onLeave); else setLeaving(true); }}>{leaving ? 'Leave?' : '← Leave'}</button>
       <button className="snd boardsnd" aria-label={snd ? 'Mute sound and vibration' : 'Turn on sound and vibration'} onClick={() => { setFeedback(!snd); setSnd(!snd); }}>{snd ? '🔊' : '🔇'}</button>
       </div>
       {drawMode && (
@@ -288,44 +291,39 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
 
         {mine && !pending && stage === 'start' && (
           <>
-            <h2>Start of your turn</h2>
-            <div className="tpick" role="group" aria-label="How do you travel this turn?">
-              {(['H', 'C', 'B'] as const).map((t) => (
-                <button key={t} className={`tbtn ${picked === t ? 'on' : ''}`} disabled={busy || !selectable.includes(t)} aria-pressed={picked === t} onClick={() => setPicked(t)} data-testid={`swap-${t}`}>
-                  <span className="ti">{T_ICON[t]}</span>
-                  <b>{T_NAME[t]}</b>
-                  <small>{T_DICE[t]}</small>
-                </button>
-              ))}
+            <div className="turnrow">
+              <div className="tpick" role="group" aria-label="How do you travel this turn?">
+                {(['H', 'C', 'B'] as const).map((t) => (
+                  <button key={t} className={`tbtn ${picked === t ? 'on' : ''}`} disabled={busy || !selectable.includes(t)} aria-pressed={picked === t} aria-label={T_NAME[t]} onClick={() => setPicked(t)} data-testid={`swap-${t}`}>
+                    <img src={iconUrl(t, seat)} alt="" />
+                    <b>{T_NAME[t]}</b>
+                    <small>{t === 'H' ? '1 die' : t === 'C' ? '2 dice' : 'best of 2'}</small>
+                  </button>
+                ))}
+              </div>
+              <button className="btn go big" disabled={busy || !picked} onClick={rollNow} data-testid="roll">🎲 Roll</button>
             </div>
-            {me.transport === 'H' && me.space[0] !== 'R' && (
-              <p className="hint">Cars and buses only run on the outer ring. You are on a footpath or spoke, so you stay a walker until you step back onto the ring.</p>
-            )}
-            <button className="btn go big" disabled={busy || !picked} onClick={rollNow} data-testid="roll">
-              {picked ? `🎲 Roll ${picked === 'H' ? '1 die' : '2 dice'}` : 'Choose how you travel'}
-            </button>
+            {me.transport === 'H' && me.space[0] !== 'R' && <p className="tiny">Step back onto the outer ring to drive again.</p>}
           </>
         )}
 
         {mine && stage === 'rolled' && roll && (
           <>
-            <div className="dice" data-testid="dice">
-              {roll.dice.map((d, i) => <Die key={i} n={d} />)}
-              <span className="sum">= {roll.base}{roll.steps !== roll.base ? ` → ${roll.steps}` : ''}{turn!.turbo ? ` +${turn!.turbo}` : ''}</span>
+            <div className="rolledrow">
+              <div className="dice" data-testid="dice">
+                {roll.dice.map((d, i) => <Die key={i} n={d} />)}
+                <span className="sum">= {roll.base}{roll.steps !== roll.base ? ` → ${roll.steps}` : ''}{turn!.turbo ? ` +${turn!.turbo}` : ''}</span>
+              </div>
+              <button className={`btn drawbtn ${drawMode ? 'on' : ''}`} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : startDrawing}>
+                {drawMode ? '☰ Routes' : '✏️ Draw route'}
+              </button>
             </div>
-            {!drawMode && (
-              <p className="hint">
-                {steps} step{steps === 1 ? '' : 's'} to move. {turn!.pendingCard ? '' : turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} Tap a ▶ on the board to preview it, tap it again to move, or draw your own route.
-              </p>
-            )}
             {turn!.pendingCard && (
-              <p className="hint ready" data-testid="card-ready">
-                {CARDS[turn!.pendingCard.card].icon} <b>{CARDS[turn!.pendingCard.card].name}</b> is ready{turn!.pendingCard.to ? ` for ${view.players.find((x) => x.id === turn!.pendingCard!.to)?.name ?? 'them'}` : ''}. It takes effect the moment you move.
-              </p>
+              <div className="chipready" data-testid="card-ready">
+                <UnoCard kind={turn!.pendingCard.card} />
+                <span><b>{CARDS[turn!.pendingCard.card].name}</b> ready{turn!.pendingCard.to ? ` for ${view.players.find((x) => x.id === turn!.pendingCard!.to)?.name ?? 'them'}` : ''}: it lands when you move</span>
+              </div>
             )}
-            <button className={`btn drawbtn ${drawMode ? 'on' : ''}`} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : startDrawing}>
-              {drawMode ? '☰ Back to the route list' : '✏️ Draw your own route'}
-            </button>
             <div className="plans" hidden={drawMode}>
               {shown.map(({ p, i }) => (
                 <button key={i} className={`plan ${sel === i ? 'on' : ''}`} onClick={() => pick(i)}>
@@ -335,10 +333,8 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {hidden > 0 && <button className="btn ghost" onClick={() => setAll(true)}>Show {hidden} more route{hidden === 1 ? '' : 's'}</button>}
               {all && view.plans.length > shown.filter((x) => x.p.top).length && <button className="btn ghost" onClick={() => { setAll(false); setSel(null); }}>Show fewer</button>}
             </div>
-            {!drawMode && (
-              <button className="btn go big" disabled={busy || sel == null} onClick={() => run({ type: 'move', path: view.plans[sel!].path })} data-testid="move">
-                {sel == null ? 'Tap a ▶ on the board' : 'Move here'}
-              </button>
+            {!drawMode && sel != null && (
+              <button className="btn go big" disabled={busy} onClick={() => run({ type: 'move', path: view.plans[sel].path })} data-testid="move">Move here</button>
             )}
           </>
         )}
@@ -355,64 +351,34 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
                 {(turn?.turbo ?? 0) > 0 && <small>+{turn!.turbo} Turbo</small>}
               </div>
             )}
-            <p className="hint">Watch the board. Your cards come out when it is your turn.</p>
           </>
         )}
         {msg && <p role="alert" className="error">{msg}</p>}
-        <section className="status">
-        <span title="Transport">{T_ICON[me.transport]} {T_NAME[me.transport]}</span>
-        <span className={view.you.keyFound ? 'yes' : ''}>🔑 {view.you.keyFound ? 'Key found' : me.half ? 'Portals open' : 'Portals closed'}</span>
-        {me.shield && <span className="yes">{me.shield === 'shield' ? '🛡️ Shield' : '✨ Invincible'}</span>}
-        {me.repair && <span className="warn">🔧 Repair</span>}
       </section>
-      </section>
-
-      <details className="card racers">
-        <summary>Racers <small>({view.players.length})</small></summary>
-        <ul className="plist">
-          {view.players.map((p) => (
-            <li key={p.id} className={p.id === turn?.playerId ? 'now' : ''}>
-              <span className="dot" style={{ background: color(p.color) }}>{T_ICON[p.transport]}</span>
-              <span className="name">{p.name}{p.id === view.youId && <em> (you)</em>}{p.away && <em> · away</em>}</span>
-              <span className="tags">
-                {p.finishedRank ? `#${p.finishedRank} ` : ''}{p.lap ? '🏁' : ''}{p.hasKey ? '🔑' : ''}{p.shield ? (p.shield === 'shield' ? '🛡️' : '✨') : ''}{p.repair ? '🔧' : ''}{p.rain ? '🌧️' : ''}{p.skip > 0 && !p.repair ? '🚦' : ''}{p.pending ? (p.pending === 'marsh' ? '🌾' : '🌊') : ''} 🃏{p.cards}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </details>
-
-      <button className="btn ghost" onClick={() => act({ type: 'leave' }).then(onLeave)}>Leave game</button>
 
       {card != null && view.you.hand[card] && (() => {
         const k = view.you.hand[card];
         const t = view.targets[card] ?? [];
         const playable = mine && stage === 'rolled' && !turn!.cardPlayed && t.length > 0;
-        const startSpaces = new Set(view.players.map((o) => startSpace(o.spoke)));
         const why = !mine ? 'You can play a card on your own turn, after you roll.' : stage !== 'rolled' ? 'Roll first, then decide whether to play a card.' : turn!.cardPlayed ? 'You already played a card this turn.' : noTargetReason(view, k);
         return (
           <div className="sheet-wrap" onClick={() => setCard(null)}>
             <div className="sheet" role="dialog" aria-label={CARDS[k].name} onClick={(e) => e.stopPropagation()}>
-              <div className="row between"><h2>{CARDS[k].icon} {CARDS[k].name}</h2><button className="x" onClick={() => setCard(null)} aria-label="Close">✕</button></div>
-              <p className="crule">{CARDS[k].rule}</p>
+              <div className="sheethead">
+                <UnoCard kind={k} />
+                <div className="words"><h2>{CARDS[k].name}</h2><p className="crule">{CARDS[k].rule}</p></div>
+                <button className="x" onClick={() => setCard(null)} aria-label="Close">✕</button>
+              </div>
               {playable ? (
                 t[0] === 'self' ? (
                   <button className="btn go big" disabled={busy} onClick={async () => { if (await run({ type: 'card', index: card })) setCard(null); }}>Play it</button>
                 ) : (
                   <div className="targets">
-                    {k === 'swap' && (
-                      <p className="hint warn">
-                        {me.space[0] !== 'R' || startSpaces.has(me.space)
-                          ? `You are ${me.space[0] !== 'R' ? 'off the outer ring' : 'on a start space'}, so a swap would be lost whoever you pick.`
-                          : 'A swap works only when both of you are on the outer ring and not on a start space. Anyone marked below would make the card lost.'}
-                      </p>
-                    )}
                     {t.map((id) => {
                       const p = view.players.find((x) => x.id === id)!;
-                      const lost = k === 'swap' && (me.space[0] !== 'R' || p.space[0] !== 'R' || startSpaces.has(me.space) || startSpaces.has(p.space));
                       return (
-                        <button key={id} className={`btn tgt ${lost ? 'lost' : ''}`} disabled={busy} style={{ borderColor: color(p.color) }} onClick={async () => { if (await run({ type: 'card', index: card, target: id })) setCard(null); }}>
-                          {T_ICON[p.transport]} {p.name}{lost && <small className="lostnote"> · {p.space[0] !== 'R' ? 'off the outer ring' : 'start space'}: card would be lost</small>}
+                        <button key={id} className="btn tgt" disabled={busy} style={{ borderColor: color(p.color) }} onClick={async () => { if (await run({ type: 'card', index: card, target: id })) setCard(null); }}>
+                          <img className="tgtico" src={iconUrl(p.transport, view.players.indexOf(p))} alt="" /> {p.name}
                         </button>
                       );
                     })}

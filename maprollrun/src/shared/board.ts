@@ -150,26 +150,28 @@ export function vehicleSpace(id: string, own: number, unlocked: boolean): boolea
   return p.t === 'CORE';
 }
 
-// ----- drawing coordinates (viewBox 1000 x 1320): a tall octagon with rounded corners -----
+// ----- drawing coordinates (viewBox 1000 x 1360): a tall octagon with rounded corners, as big as the board allows -----
 //
 // The ring road is a closed, smooth curve shaped like a tall octagon. Spaces sit at equal distances along it, spoke i at i/S of the way
 // round, starting at the middle of the top side and running clockwise. Every other ring is a scaled copy of that curve about the centre,
 // so a spoke is a straight line through the centre. Nothing here changes how the board plays, only where things are drawn.
 export const BOARD_W = 1000;
-export const BOARD_H = 1320;
-export const CENTER = { x: 500, y: 660 };
+export const BOARD_H = 1360;
+export const CENTER = { x: 500, y: 680 };
+/** The octagon of the outer road: half width, half height, and how much each corner is cut off. */
+export const OCT = { a: 395, b: 590, dx: 170, dy: 185, round: 100 };
 /** Each ring as a fraction of the outer ring's size. */
 export const SCALES = { outer: 1, foot: 0.72, inner: 0.455, core: 0.19 };
 /** How far outside the ring road a portal sits. */
-export const PORTAL_OFFSET = 64;
+export const PORTAL_OFFSET = 60;
 
 type Pt = { x: number; y: number };
 
 const SAMPLES = 1440; // points along the ring road, evenly spaced by distance
 
-/** The outer road's centre line: a tall octagon (half width 300, half height 470, corners cut by 140 x 150) with smooth corners. */
+/** The outer road's centre line: a tall octagon with smooth corners. */
 const ring: { pts: Pt[]; normals: Pt[]; length: number } = (() => {
-  const a = 300, b = 470, dx = 140, dy = 150, round = 96;
+  const { a, b, dx, dy, round } = OCT;
   const cx = CENTER.x, cy = CENTER.y, tw = a - dx;
   // clockwise from the right end of the top side
   const V: Pt[] = [

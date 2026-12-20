@@ -15,12 +15,13 @@ const LOOK: Record<CardKind, { bg: string; edge: string; label: string; value: s
 
 export function UnoCard({ kind, className = '' }: { kind: CardKind; className?: string }) {
   const l = LOOK[kind], icon = CARDS[kind].icon;
+  // long names get a smaller type so every name fits on one line across the card
+  const size = Math.min(17.5, 86 / (l.label.length * 0.62));
   return (
     <span className={`uno ${className}`} style={{ ['--c' as string]: l.bg, ['--e' as string]: l.edge } as React.CSSProperties} aria-hidden>
-      <i className="u-corner">{icon}</i>
+      <i className="u-val">{l.value}</i>
       <span className="u-oval"><b>{icon}</b></span>
-      <span className="u-name">{l.label}</span>
-      <span className="u-val">{l.value}</span>
+      <span className="u-name" style={{ fontSize: `${size.toFixed(1)}cqw` }}>{l.label}</span>
     </span>
   );
 }

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BOARD_H, BOARD_W, CENTER, SCALES, coords, outside, portalCoords, portalRingSpace, ringHeading, ringLen, warp } from './shared/board';
+import { BOARD_H, BOARD_W, CENTER, RING_LENGTH, SCALES, coords, outside, portalCoords, portalRingSpace, ringHeading, ringLen, warp } from './shared/board';
 import type { BlockerView, Plan, PublicPlayer } from './shared/types';
 import type { Burst, CardFx, MoveAnim } from './useGameEvents';
 import { color } from './palette';
 import { Pieces } from './Pieces';
-import { SceneryDefs, Still, Trees } from './Scenery';
+import { ROAD, SceneryDefs, Still, Trees } from './Scenery';
 
 interface Props {
   S: number;
@@ -45,7 +45,7 @@ const pos = (id: string, S: number) => (id[0] === 'P' ? portalCoords(Number(id.s
 function fit(points: { x: number; y: number }[]): number[] {
   if (!points.length) return BASE;
   const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
-  const pad = 110;
+  const pad = 130;
   const minx = Math.min(...xs) - pad, maxx = Math.max(...xs) + pad, miny = Math.min(...ys) - pad, maxy = Math.max(...ys) + pad;
   const w = Math.min(BOARD_W, Math.max(maxx - minx, (maxy - miny) / ASPECT, 340));
   const h = w * ASPECT;
@@ -134,6 +134,7 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
   useEffect(() => { if (!drawing || (verdict === null && !down.current)) setPts([]); }, [drawing, verdict]);
 
   const ringSpaces = useMemo(() => Array.from({ length: N }, (_, n) => ({ n, ...coords(`R${n}`, S) })), [N, S]);
+  const homeClear = useMemo(() => Array.from({ length: S }, (_, i) => ({ ...outside(ROAD + 20, (6 * i) / N), r: 80 })), [S, N]);
 
   const destGroups = new Map<string, number[]>();
   plans.forEach((p, i) => { if (p.path.length > 0 && (!visible || visible.includes(i))) destGroups.set(p.dest, [...(destGroups.get(p.dest) ?? []), i]); });
@@ -216,8 +217,8 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         const mine = i === ownSpoke;
         return (
           <g key={i}>
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#c9962b' : '#b79a52'} strokeWidth={mine ? 16 : 11} strokeLinecap="round" opacity=".55" />
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#ffe9a0' : '#f6e9bb'} strokeWidth={mine ? 12 : 8} strokeLinecap="round" />
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#c9962b' : '#b79a52'} strokeWidth={mine ? 20 : 14} strokeLinecap="round" opacity=".55" />
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#ffe9a0' : '#f6e9bb'} strokeWidth={mine ? 15 : 10} strokeLinecap="round" />
           </g>
         );
       })}
@@ -231,21 +232,21 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         const finder = by ? players.find((p) => p.id === by) : undefined;
         const fi = finder ? players.indexOf(finder) : -1;
         const label = finder ? (finder.id === youId ? 'You' : finder.name.length > 7 ? finder.name.slice(0, 6) + '…' : finder.name) : '';
-        const w = label.length * 10 + 18;
+        const w = label.length * 11 + 22;
         const dy = c.y - CENTER.y;
         // the name tag sits just above (top half of the board) or below the portal, kept inside the board
         const tx = Math.max(BASE[0] + w / 2 + 2, Math.min(BASE[0] + BASE[2] - w / 2 - 2, c.x));
-        const ty = Math.max(BASE[1] + 12, Math.min(BASE[1] + BASE[3] - 12, c.y + (dy < -60 ? -40 : 40)));
+        const ty = Math.max(BASE[1] + 14, Math.min(BASE[1] + BASE[3] - 14, c.y + (dy < -60 ? -48 : 48)));
         return (
           <g key={j} opacity={open || finder ? 1 : 0.5} data-testid={finder ? `spent-${j}` : undefined}>
-            <line x1={r.x} y1={r.y} x2={c.x} y2={c.y} stroke="#8a6d1d" strokeWidth="6" strokeLinecap="round" />
-            {finder && <circle cx={c.x} cy={c.y} r="30" fill="none" stroke={color(fi)} strokeWidth="3" opacity=".55" className="pulse" />}
-            <circle cx={c.x} cy={c.y} r="21" fill={finder ? color(fi) : seen ? '#dcdcdc' : open ? '#ffd23f' : '#f3e7b0'} stroke={finder ? '#fff' : '#6b5310'} strokeWidth="3.5" filter="url(#shadow)" />
-            <text x={c.x} y={c.y + 8} textAnchor="middle" fontSize="22">{finder ? '🔑' : seen ? '✖' : '🗝️'}</text>
+            <line x1={r.x} y1={r.y} x2={c.x} y2={c.y} stroke="#8a6d1d" strokeWidth="7" strokeLinecap="round" />
+            {finder && <circle cx={c.x} cy={c.y} r="36" fill="none" stroke={color(fi)} strokeWidth="3.5" opacity=".55" className="pulse" />}
+            <circle cx={c.x} cy={c.y} r="26" fill={finder ? color(fi) : seen ? '#dcdcdc' : open ? '#ffd23f' : '#f3e7b0'} stroke={finder ? '#fff' : '#6b5310'} strokeWidth="4" filter="url(#shadow)" />
+            <text x={c.x} y={c.y + 10} textAnchor="middle" fontSize="27">{finder ? '🔑' : seen ? '✖' : '🗝️'}</text>
             {finder && (
               <g>
-                <rect x={tx - w / 2} y={ty - 12} width={w} height="24" rx="12" fill={color(fi)} stroke="#fff" strokeWidth="2.5" />
-                <text x={tx} y={ty + 5.5} textAnchor="middle" fontSize="15" fontWeight="900" fill="#fff">{label}</text>
+                <rect x={tx - w / 2} y={ty - 14} width={w} height="28" rx="14" fill={color(fi)} stroke="#fff" strokeWidth="2.5" />
+                <text x={tx} y={ty + 6} textAnchor="middle" fontSize="17" fontWeight="900" fill="#fff">{label}</text>
               </g>
             )}
           </g>
@@ -255,42 +256,52 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
       {/* space dots */}
       {ringSpaces.map((s) => {
         if (s.n % 6 === 0) return null;
-        return <circle key={s.n} cx={s.x} cy={s.y} r="5.5" fill="#fff" fillOpacity="0.78" />;
+        return <circle key={s.n} cx={s.x} cy={s.y} r="6.5" fill="#fff" fillOpacity="0.8" />;
       })}
       {Array.from({ length: S }, (_, i) => (
         <g key={i}>
-          {[`A${i}`, `B${i}`, `C${i}`].map((id) => { const c = coords(id, S); return <circle key={id} cx={c.x} cy={c.y} r="4.6" fill="#8a6d1d" fillOpacity=".55" />; })}
-          {[0, 1, 2].map((k) => { const c = coords(`I${i}.${k}`, S); return <circle key={`i${k}`} cx={c.x} cy={c.y} r="4" fill="#8a6d1d" fillOpacity=".5" />; })}
-          {[0, 1, 2, 3].map((k) => { const c = coords(`M${i}.${k}`, S); return <circle key={`m${k}`} cx={c.x} cy={c.y} r="4" fill="#8a6d1d" fillOpacity=".5" />; })}
+          {[`A${i}`, `B${i}`, `C${i}`].map((id) => { const c = coords(id, S); return <circle key={id} cx={c.x} cy={c.y} r="5.4" fill="#8a6d1d" fillOpacity=".55" />; })}
+          {[0, 1, 2].map((k) => { const c = coords(`I${i}.${k}`, S); return <circle key={`i${k}`} cx={c.x} cy={c.y} r="4.8" fill="#8a6d1d" fillOpacity=".5" />; })}
+          {[0, 1, 2, 3].map((k) => { const c = coords(`M${i}.${k}`, S); return <circle key={`m${k}`} cx={c.x} cy={c.y} r="4.8" fill="#8a6d1d" fillOpacity=".5" />; })}
         </g>
       ))}
 
-      {/* start spaces: only your own home is big and labelled; everybody else's is a small quiet marker (still a safe space) */}
+      {/* every start space is a colour-coded home: a glowing pad on the road, a chequered finish line just before it, and a name flag outside the road */}
       {ringSpaces.filter((s) => s.n % 6 === 0).map((s) => {
-        const mineHome = s.n / 6 === ownSpoke;
-        if (!mineHome) {
-          return (
-            <g key={s.n}>
-              <circle cx={s.x} cy={s.y} r="14" fill="#f3efe0" stroke="#fff" strokeWidth="3" filter="url(#shadow)" />
-              <text x={s.x} y={s.y + 5} textAnchor="middle" fontSize="12">🏁</text>
-            </g>
-          );
-        }
-        const q = outside(58, s.n / N), lx = q.x, ly = q.y;
-        const c = you ? color(you.color) : '#ffd666';
+        const i = s.n / 6, f = s.n / N;
+        const owner = players.find((p) => p.spoke === i);
+        const mineHome = i === ownSpoke;
+        const c = owner ? color(owner.color) : '#9aa5b1';
+        const head = ringHeading(f);
+        const line = warp(SCALES.outer, f - 36 / RING_LENGTH);
+        const flag = warp(1 - (ROAD + 40) / 440, f + 92 / RING_LENGTH); // inside the track, a little way on from the home
+        const name = mineHome ? 'HOME' : owner ? (owner.name.length > 6 ? owner.name.slice(0, 5) + '…' : owner.name) : '';
+        const fw = Math.max(72, name.length * (mineHome ? 19 : 13) + (mineHome ? 64 : 40));
         return (
-          <g key={s.n} data-testid="my-home">
-            <circle cx={s.x} cy={s.y} r="40" fill={c} fillOpacity=".28" className="pulse" />
-            <circle cx={s.x} cy={s.y} r="31" fill={c} stroke="#fff" strokeWidth="5" filter="url(#shadow)" />
-            <text x={s.x} y={s.y + 10} textAnchor="middle" fontSize="27">🏠</text>
-            <rect x={lx - 30} y={ly - 12} width="60" height="24" rx="12" fill={c} stroke="#fff" strokeWidth="2.5" />
-            <text x={lx} y={ly + 5} textAnchor="middle" fontSize="14" fontWeight="900" fill="#fff" letterSpacing="1.5">HOME</text>
+          <g key={s.n} data-testid={mineHome ? 'my-home' : undefined}>
+            <g transform={`translate(${line.x} ${line.y}) rotate(${head})`}>
+              <rect x="-8" y={-ROAD + 3} width="16" height={ROAD * 2 - 6} fill="url(#chequer)" stroke="#111" strokeWidth="1.5" />
+            </g>
+            {owner ? (
+              <>
+                <circle cx={s.x} cy={s.y} r={mineHome ? 64 : 54} fill={c} fillOpacity=".34" />
+                <circle cx={s.x} cy={s.y} r={mineHome ? 64 : 54} fill="none" stroke={c} strokeWidth={mineHome ? 9 : 6.5} />
+                <circle cx={s.x} cy={s.y} r={mineHome ? 64 : 54} fill="none" stroke="#fff" strokeWidth="2.5" strokeDasharray="4 9" strokeLinecap="round" />
+                {mineHome && <circle cx={s.x} cy={s.y} r="75" fill="none" stroke="#ffd23f" strokeWidth="4.5" strokeOpacity=".95" />}
+                <g>
+                  <rect x={flag.x - fw / 2} y={flag.y - (mineHome ? 20 : 15)} width={fw} height={mineHome ? 40 : 30} rx={mineHome ? 20 : 15} fill={c} stroke="#fff" strokeWidth="3" filter="url(#shadow)" />
+                  <text x={flag.x} y={flag.y + (mineHome ? 8 : 5.5)} textAnchor="middle" fontSize={mineHome ? 23 : 16} fontWeight="900" fill="#fff" stroke="rgba(0,0,0,.35)" strokeWidth="2.4" paintOrder="stroke" letterSpacing={mineHome ? 2 : 0}>{mineHome ? '🏠 ' : ''}{name}</text>
+                </g>
+              </>
+            ) : (
+              <circle cx={s.x} cy={s.y} r="30" fill="#9aa5b1" fillOpacity=".3" stroke="#9aa5b1" strokeWidth="4" strokeDasharray="5 7" />
+            )}
           </g>
         );
       })}
 
       {/* trees stand over the grass and farmland */}
-      <Trees S={S} />
+      <Trees S={S} keepClear={homeClear} />
 
       {/* the road the drawn line is following: a green ghost snapped to the spaces */}
       {ghost.length > 0 && you && (
@@ -313,7 +324,7 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
       {blockers.map((b) => {
         const c = coords(b.space, S);
         const head = ringHeading(b.space.startsWith('R') ? Number(b.space.slice(1)) / N : 0);
-        const k = S > 8 ? 1 : 1.3;
+        const k = S > 8 ? 1.3 : 1.7;
         return (
           <g key={`${b.id}:${b.gen}`} transform={`translate(${c.x} ${c.y}) rotate(${head})`} data-testid="roadblock">
             <g className={b.leaving ? 'blk blk-out' : 'blk blk-in'}>
@@ -335,9 +346,9 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         const isSel = sel != null && idxs.includes(sel);
         return (
           <g key={dest} onClick={() => onPick?.(isSel && idxs.length > 1 ? idxs[(idxs.indexOf(sel!) + 1) % idxs.length] : idxs[0])} style={{ cursor: 'pointer' }} data-testid={`dest-${dest}`}>
-            <circle cx={c.x} cy={c.y} r="30" fill="transparent" />
-            <circle cx={c.x} cy={c.y} r="26" fill={isSel ? '#ff3d81' : '#ffffff'} fillOpacity={isSel ? 0.97 : 0.9} stroke="#ff3d81" strokeWidth="5" className={isSel ? '' : 'pulse'} filter="url(#shadow)" />
-            <text x={c.x} y={c.y + 7} textAnchor="middle" fontSize="20" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : plans[idxs[0]].bump ? '💥' : plans[idxs[0]].stopShort ? '✋' : '▶'}</text>
+            <circle cx={c.x} cy={c.y} r="36" fill="transparent" />
+            <circle cx={c.x} cy={c.y} r="31" fill={isSel ? '#ff3d81' : '#ffffff'} fillOpacity={isSel ? 0.97 : 0.9} stroke="#ff3d81" strokeWidth="5" className={isSel ? '' : 'pulse'} filter="url(#shadow)" />
+            <text x={c.x} y={c.y + 9} textAnchor="middle" fontSize="25" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : plans[idxs[0]].bump ? '💥' : plans[idxs[0]].stopShort ? '✋' : '▶'}</text>
           </g>
         );
       })}

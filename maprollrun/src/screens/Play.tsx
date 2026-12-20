@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Board } from '../Board';
 import { CardFly } from '../CardFly';
-import { color, iconUrl, T_NAME } from '../palette';
+import { color, T_NAME } from '../palette';
+import { TransportIcon } from '../TransportIcon';
 import { UnoCard } from '../UnoCard';
 import { CARDS, type CardKind } from '../shared/cards';
 import { PORTAL_COST, coords, portalCoords, startSpace } from '../shared/board';
@@ -295,7 +296,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               <div className="tpick" role="group" aria-label="How do you travel this turn?">
                 {(['H', 'C', 'B'] as const).map((t) => (
                   <button key={t} className={`tbtn ${picked === t ? 'on' : ''}`} disabled={busy || !selectable.includes(t)} aria-pressed={picked === t} aria-label={T_NAME[t]} onClick={() => setPicked(t)} data-testid={`swap-${t}`}>
-                    <img src={iconUrl(t, seat)} alt="" />
+                    <TransportIcon t={t} seat={seat} tint={color(me.color)} size={38} />
                     <b>{T_NAME[t]}</b>
                     <small>{t === 'H' ? '1 die' : t === 'C' ? '2 dice' : 'best of 2'}</small>
                   </button>
@@ -378,7 +379,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
                       const p = view.players.find((x) => x.id === id)!;
                       return (
                         <button key={id} className="btn tgt" disabled={busy} style={{ borderColor: color(p.color) }} onClick={async () => { if (await run({ type: 'card', index: card, target: id })) setCard(null); }}>
-                          <img className="tgtico" src={iconUrl(p.transport, view.players.indexOf(p))} alt="" /> {p.name}
+                          <TransportIcon t={p.transport} seat={view.players.indexOf(p)} tint={color(p.color)} size={28} className="tgtico" /> {p.name}
                         </button>
                       );
                     })}

@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buzz, cardSfx, sfx } from './feedback';
-import { CARDS } from './shared/cards';
+import { CARDS, type CardKind } from './shared/cards';
+import type { Transport } from './shared/board';
 import type { View } from './shared/types';
+import { moveSeconds } from './timing';
 
 export interface Toast { id: number; icon: string; text: string; tone: 'bad' | 'good' | 'info' }
 export interface Alert { id: number; icon: string; title: string; sub: string; tone: 'bad' | 'good' | 'key' }
 export interface Burst { id: number; space: string; icon: string }
+/** A piece driving, sliding back or rewinding along these spaces. */
+export interface MoveAnim { id: number; pid: string; spaces: string[]; kind: 'drive' | 'rewind' | 'slide'; ms: number; transport: Transport; turbo?: boolean; delay?: number }
+/** A card played on the board: a short effect on the piece it hit (or on the player who played it). */
+export interface CardFx { id: number; card: CardKind; by: string; to?: string; path?: string[]; delay: number }
+/** A card flying from the hand to its target. */
+export interface Flight { id: number; card: CardKind; by: string; to?: string }
+const FLIGHT_MS = 700;
 
 const YOU_EFFECT: Record<string, string> = {
   reverse: 'You slid back along the way you came.',
@@ -31,6 +40,9 @@ export function useGameEvents(view: View | null) {
   const [queue, setQueue] = useState<Alert[]>([]);
   const [canDismiss, setCanDismiss] = useState(false);
   const [bursts, setBursts] = useState<Burst[]>([]);
+  const [anims, setAnims] = useState<MoveAnim[]>([]);
+  const [cardFx, setCardFx] = useState<CardFx[]>([]);
+  const [flights, setFlights] = useState<Flight[]>([]);
   const [shake, setShake] = useState(0);
 
   const toast = useCallback((t: Omit<Toast, 'id'>, ms = 3600) => {
@@ -43,6 +55,19 @@ export function useGameEvents(view: View | null) {
     const id = ++uid;
     setBursts((a) => [...a, { id, space, icon }]);
     setTimeout(() => setBursts((a) => a.filter((x) => x.id !== id)), 1300);
+  }, []);
+  const addAnim = useCallback((a: Omit<MoveAnim, 'id'>) => {
+    if (a.spaces.length === 0) return;
+    const id = ++uid;
+    setAnims((q) => [...q, { id, ...a }]);
+    setTimeout(() => setAnims((q) => q.filter((x) => x.id !== id)), 12000);
+  }, []);
+  const addCardFx = useCallback((c: Omit<CardFx, 'id' | 'delay'>) => {
+    const id = ++uid;
+    setFlights((q) => [...q, { id, card: c.card, by: c.by, to: c.to }]);
+    setCardFx((q) => [...q, { id, delay: FLIGHT_MS, ...c }]);
+    setTimeout(() => setFlights((q) => q.filter((x) => x.id !== id)), FLIGHT_MS + 200);
+    setTimeout(() => setCardFx((q) => q.filter((x) => x.id !== id)), 9000);
   }, []);
   /** Big alerts queue up so none is lost, and each one stays on screen for about a second and a quarter. */
   const notify = useCallback((a: Omit<Alert, 'id' | 'tone'> & { tone?: Alert['tone'] }) => {
@@ -84,6 +109,7 @@ export function useGameEvents(view: View | null) {
         }
       } else if (e.type === 'bump') {
         burst(e.at, '💥');
+        if (e.path?.length) addAnim({ pid: e.by, spaces: e.path, kind: 'slide', ms: 700, transport: 'C' });
         if (e.by === me) {
           notify({ icon: '🚧', title: 'Roadblock!', sub: 'You ran into a roadblock and slid back 3 spaces. The rest of your roll is lost, and the roadblock drives off.' });
           sfx('crash', 1); buzz([0, 140, 60, 140, 200]);
@@ -96,6 +122,8 @@ export function useGameEvents(view: View | null) {
         const by = name(e.by), to = e.to ? name(e.to) : '';
         const lost = e.effect === 'lost';
         burst(e.at, info.icon);
+        addCardFx({ card: e.card, by: e.by, to: e.to, path: e.path });
+        if (e.card === 'reverse' && e.to && e.path?.length && e.effect !== 'blocked') addAnim({ pid: e.to, spaces: e.path, kind: 'rewind', ms: 1000, transport: 'C', delay: FLIGHT_MS });
         if (e.effect === 'blocked') {
           if (e.to === me) { toast({ icon: '✨', text: `Invincible blocked ${by}'s ${info.name}!`, tone: 'good' }); sfx('blocked'); buzz([40, 40, 40]); }
           else if (e.by === me) { toast({ icon: '✨', text: `${to}'s Invincible blocked your ${info.name}`, tone: 'bad' }); sfx('blocked'); buzz([80]); }
@@ -146,13 +174,14 @@ export function useGameEvents(view: View | null) {
         toast({ icon: '🚪', text: `${e.text}. ${e.by === me ? 'You stay where you are.' : 'They stay where they are.'}`, tone: 'info' }, 4200);
       } else if (e.type === 'move' && e.transport) {
         sfx(`move-${e.transport}`, e.by === me ? 0.9 : 0.3, e.steps ?? 4);
+        if (e.path?.length) addAnim({ pid: e.by, spaces: e.path, kind: 'drive', ms: moveSeconds(e.steps ?? 4) * 1000, transport: e.transport, turbo: e.turbo });
       } else if (e.type === 'finish') {
         toast({ icon: '🏆', text: e.text, tone: e.by === me ? 'good' : 'info' });
         sfx('fanfare'); buzz([60, 40, 60, 40, 140]);
       }
     }
-  }, [events, view, toast, burst, notify]);
+  }, [events, view, toast, burst, notify, addAnim, addCardFx]);
 
   const dismiss = useCallback(() => { if (canDismiss) setQueue((q) => q.slice(1)); }, [canDismiss]);
-  return { toasts, alert: head ?? null, more: Math.max(0, queue.length - 1), bursts, shake, dismiss };
+  return { toasts, alert: head ?? null, more: Math.max(0, queue.length - 1), bursts, shake, dismiss, anims, cardFx, flights };
 }

@@ -70,6 +70,8 @@ export interface GameEvent {
   transport?: Transport; // move: how they travelled
   portal?: number; // portal opened
   found?: boolean; // the access key was in that portal
+  path?: string[]; // move: the spaces driven, portal visits as P<j>; bump and reverse: the spaces slid back through, in order
+  turbo?: boolean; // move: the roll carried a Turbo 10
   text: string;
 }
 

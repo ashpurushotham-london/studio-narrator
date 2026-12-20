@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RADII, coords, portalCoords, portalRingSpace, polar, ringLen, spokeAngle } from './shared/board';
 import type { BlockerView, Plan, PublicPlayer } from './shared/types';
-import type { Burst } from './useGameEvents';
-import { T_ICON, color } from './palette';
-import { moveSeconds } from './timing';
+import type { Burst, CardFx, MoveAnim } from './useGameEvents';
+import { color } from './palette';
+import { Pieces } from './Pieces';
 
 interface Props {
   S: number;
@@ -21,8 +21,10 @@ interface Props {
   bursts?: Burst[];
   /** portals whose key has been found, and by whom: everyone sees these */
   spent?: { portal: number; by: string }[];
-  /** how long each player's latest move was, in spaces */
-  moveSteps?: Record<string, number>;
+  /** moves to play out: pieces drive along the roads */
+  anims?: MoveAnim[];
+  /** cards that just landed, for their effects on the board */
+  cardFx?: CardFx[];
   /** while true a finger or mouse can draw a route on the board */
   drawing?: boolean;
   /** how the drawn line was judged: allowed (green), not allowed (red), or not yet (yellow) */
@@ -35,9 +37,6 @@ interface Props {
 }
 
 const BASE = [76, 76, 848, 848];
-/** Token radius by transport: a bus is bigger than a car, a car bigger than a walker. */
-const TOKEN_R = { H: 21, C: 27, B: 33 } as const;
-
 const pos = (id: string, S: number) => (id[0] === 'P' ? portalCoords(Number(id.slice(1)), S) : coords(id, S));
 
 function seeded(seed: number) {
@@ -107,7 +106,7 @@ function Bush({ x, y, r }: { x: number; y: number; r: number }) {
   );
 }
 
-export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], moveSteps = {}, drawing = false, verdict = null, onStroke, onLive, ghost = [] }: Props) {
+export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], anims = [], cardFx = [], drawing = false, verdict = null, onStroke, onLive, ghost = [] }: Props) {
   const N = ringLen(S);
   const unit = 360 / S;
   const you = players.find((p) => p.id === youId);
@@ -197,13 +196,6 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
     return { trees, bushes };
   }, [S, unit]);
 
-  const bySpace = new Map<string, PublicPlayer[]>();
-  for (const p of players) {
-    const a = bySpace.get(p.space) ?? [];
-    a.push(p);
-    bySpace.set(p.space, a);
-  }
-
   const destGroups = new Map<string, number[]>();
   plans.forEach((p, i) => { if (p.path.length > 0 && (!visible || visible.includes(i))) destGroups.set(p.dest, [...(destGroups.get(p.dest) ?? []), i]); });
   const selected = sel != null && plans[sel]?.path.length ? plans[sel] : null;
@@ -214,7 +206,45 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
     if (!selected || !you) return BASE;
     return fit([coords(you.space, S), ...selected.path.map((id) => pos(id, S))]);
   }, [selected, you, S]);
-  const vb = useViewBox(target);
+  // while a piece drives, the camera follows the stretch it covers
+  const [follow, setFollow] = useState<{ pts: { x: number; y: number }[]; until: number } | null>(null);
+  const followed = useRef(new Set<number>());
+  useEffect(() => {
+    const fresh = anims.filter((a) => !followed.current.has(a.id));
+    if (!fresh.length) return;
+    const now = performance.now();
+    for (const a of fresh) followed.current.add(a.id);
+    setFollow((f) => {
+      const live = f && f.until > now ? f : null;
+      const pts = [...(live?.pts ?? []), ...fresh.flatMap((a) => a.spaces.map((id) => pos(id, S)))];
+      const until = Math.max(live?.until ?? 0, ...fresh.map((a) => now + (a.delay ?? 0) + a.ms + 500));
+      return { pts, until };
+    });
+  }, [anims, S]);
+  // a card landing on a piece: the camera swings in so the effect can be seen
+  useEffect(() => {
+    const fresh = cardFx.filter((f) => !followed.current.has(-f.id));
+    if (!fresh.length) return;
+    const now = performance.now();
+    for (const f of fresh) followed.current.add(-f.id);
+    setFollow((cur) => {
+      const live = cur && cur.until > now ? cur : null;
+      const add = fresh.flatMap((f) => {
+        if (f.path?.length) return f.path.map((id) => pos(id, S));
+        const who = players.find((x) => x.id === (f.to ?? f.by));
+        return who ? [coords(who.space, S)] : [];
+      });
+      if (!add.length) return live;
+      return { pts: [...(live?.pts ?? []), ...add], until: Math.max(live?.until ?? 0, now + 700 + 2300) };
+    });
+  }, [cardFx]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!follow) return;
+    const id = window.setTimeout(() => setFollow(null), Math.max(0, follow.until - performance.now()));
+    return () => window.clearTimeout(id);
+  }, [follow]);
+  const camera = !selected && follow && !drawing ? fit(follow.pts) : target;
+  const vb = useViewBox(camera);
 
   const sector = (i: number, r0: number, r1: number, fill: string) => {
     const a0 = (i - 0.5) * unit, a1 = (i + 0.5) * unit;
@@ -239,6 +269,9 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         <linearGradient id="soilA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#d9b574" /><stop offset="1" stopColor="#c39a52" /></linearGradient>
         <linearGradient id="soilB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#c6dc6a" /><stop offset="1" stopColor="#a7c94c" /></linearGradient>
         <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#fff6c9" /><stop offset="1" stopColor="#f2cf6b" /></radialGradient>
+        <radialGradient id="bubbleFill" cx="40%" cy="35%" r="70%"><stop offset="0" stopColor="#ffffff" stopOpacity=".18" /><stop offset="65%" stopColor="#7fd3ff" stopOpacity=".42" /><stop offset="100%" stopColor="#2f9bff" stopOpacity=".75" /></radialGradient>
+        <radialGradient id="auraFill" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#fff3b0" stopOpacity=".1" /><stop offset="60%" stopColor="#ffd23f" stopOpacity=".35" /><stop offset="100%" stopColor="#ffb300" stopOpacity=".05" /></radialGradient>
+        <pattern id="mudBlobs" width="30" height="30" patternUnits="userSpaceOnUse"><circle cx="8" cy="9" r="6" fill="#3f2b17" /><circle cx="22" cy="21" r="8" fill="#7a5a35" /><circle cx="25" cy="6" r="3.5" fill="#3f2b17" /></pattern>
         <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2.5" stdDeviation="3" floodOpacity="0.4" /></filter>
       </defs>
 
@@ -413,39 +446,8 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         );
       })}
 
-      {/* tokens: buses are biggest, then cars, then walkers. A hit piece waits just off the road, in repair. */}
-      {players.map((p) => {
-        const c = coords(p.space, S);
-        const mates = bySpace.get(p.space) ?? [p];
-        const k = mates.indexOf(p);
-        const rad = TOKEN_R[p.transport];
-        let x = c.x, y = c.y;
-        if (p.repair) {
-          const dx = c.x - 500, dy = c.y - 500, len = Math.hypot(dx, dy) || 1;
-          const push = p.space[0] === 'R' ? 46 : 34;
-          x = c.x + (dx / len) * push; y = c.y + (dy / len) * push;
-        } else if (mates.length > 1) {
-          const ang = (k / mates.length) * Math.PI * 2 - Math.PI / 2;
-          x = c.x + Math.cos(ang) * 20; y = c.y + Math.sin(ang) * 20;
-        }
-        const turn = p.id === turnId, me = p.id === youId;
-        const tags = [p.rain ? '🌧️' : '', p.pending === 'marsh' ? '🌾' : p.pending === 'flood' ? '🌊' : '', p.skip > 0 && !p.repair ? '🚦' : '', p.repair ? '🔧' : ''].filter(Boolean).join('');
-        return (
-          <g key={p.id} style={{ transform: `translate(${x}px, ${y}px)`, transition: `transform ${moveSeconds(moveSteps[p.id] ?? 4).toFixed(2)}s cubic-bezier(.3,.8,.3,1)` }}>
-            {p.repair && <circle r={rad + 9} fill="#000" fillOpacity=".25" stroke="#ffb703" strokeWidth="3" strokeDasharray="5 5" />}
-            <g opacity={p.repair ? 0.7 : 1}>
-              {turn && <circle r={rad + 10} fill="none" stroke="#fff" strokeWidth="4" className="pulse" />}
-              {p.shield && <circle r={rad + 5} fill="none" stroke={p.shield === 'invincible' ? '#ffd23f' : '#7fd1ff'} strokeWidth="4" strokeDasharray="6 4" />}
-              <circle r={rad} fill={p.repair ? '#6b7480' : color(p.color)} stroke={me ? '#fff' : '#1b1b1b'} strokeWidth={me ? 5 : 3} filter="url(#shadow)" />
-              <text y={rad * 0.36} textAnchor="middle" fontSize={rad * 1.1}>{T_ICON[p.transport]}</text>
-              <circle cx={rad * 0.72} cy={rad * 0.72} r="9" fill="#14212b" stroke="#fff" strokeWidth="1.5" />
-              <text x={rad * 0.72} y={rad * 0.72 + 4} textAnchor="middle" fontSize="11" fontWeight="900" fill="#fff">{p.name.slice(0, 1).toUpperCase()}</text>
-              {p.hasKey && <text x={rad * 0.55} y={-rad * 0.45} fontSize="18">🗝️</text>}
-            </g>
-            {tags && <text y={-rad - 10} textAnchor="middle" fontSize="18">{tags}</text>}
-          </g>
-        );
-      })}
+      {/* pieces drive along the roads; cards show their effects on them */}
+      <Pieces S={S} players={players} youId={youId} turnId={turnId} anims={anims} cardFx={cardFx} />
 
       {/* hit and card bursts */}
       {bursts.map((b) => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Board } from '../Board';
+import { CardFly } from '../CardFly';
 import { color, T_DICE, T_ICON, T_NAME } from '../palette';
 import { CARDS, type CardKind } from '../shared/cards';
 import { PORTAL_COST, coords, portalCoords, startSpace } from '../shared/board';
@@ -151,8 +152,6 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   // after the key the road to the Core comes first, and running into a roadblock always comes last.
   const shown = view.plans.map((p, i) => ({ p, i })).filter((x) => all || !!x.p.top);
   /** The length of each player's latest move, so their piece slides for as long as the move is long. */
-  const moveSteps: Record<string, number> = {};
-  for (const e of view.events) if (e.type === 'move' && e.by && e.steps != null) moveSteps[e.by] = e.steps;
   const traceKey = view.trace ? view.trace.path.join('>') : '';
   const going = drawMode && mine && stage === 'rolled' && !!traceKey && dismissed !== traceKey;
   // A drawn line that stops short can be finished in several ways: then the choices are shown as ▶ on the board.
@@ -204,14 +203,6 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   return (
     <main className="screen play">
       <div className={`stage ${shaking ? 'shake' : ''}`}>
-      <header className="topbar">
-        <span className="chip">Room {view.code}</span>
-        <span className={`chip ${mine ? 'ok' : ''}`} data-testid="turn-chip">
-          {mine ? 'Your turn!' : current ? `${current.name}'s turn` : '…'}
-        </span>
-        <span className="chip">🃏 {view.deckCount}</span>
-        <button className="chip snd" aria-label={snd ? 'Mute sound and vibration' : 'Turn on sound and vibration'} onClick={() => { setFeedback(!snd); setSnd(!snd); }}>{snd ? '🔊' : '🔇'}</button>
-      </header>
 
       <section className={`cardbar ${view.you.hand.length > 5 ? 'scroll' : ''}`} data-testid="hand" aria-label="Your power cards">
         {view.you.hand.map((k, i) => {
@@ -227,6 +218,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         {view.you.hand.length === 0 && <p className="hint nocards">No cards yet. Visit a portal to get one.</p>}
       </section>
 
+      <div className="boardwrap">
       <Board
         S={view.S}
         players={view.players}
@@ -237,7 +229,8 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         plans={drawMode ? (choosing ? view.traceOptions : view.trace ? [view.trace] : []) : mine && stage === 'rolled' ? view.plans : []}
         blockers={view.blockers}
         spent={view.spent}
-        moveSteps={moveSteps}
+        anims={fx.anims}
+        cardFx={fx.cardFx}
         visible={drawMode ? (choosing ? view.traceOptions.map((_, i) => i) : [0]) : shown.map((x) => x.i)}
         sel={drawMode ? (choosing ? optSel : view.trace ? 0 : null) : sel}
         onPick={drawMode ? (choosing ? pickOption : undefined) : pick}
@@ -249,6 +242,8 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         turnId={turn?.playerId ?? null}
         bursts={fx.bursts}
       />
+      <button className="snd boardsnd" aria-label={snd ? 'Mute sound and vibration' : 'Turn on sound and vibration'} onClick={() => { setFeedback(!snd); setSnd(!snd); }}>{snd ? '🔊' : '🔇'}</button>
+      </div>
       {drawMode && (
         <div className={`drawbar ${verdict === 'bad' ? 'bad' : going ? 'ok' : ''}`} role="status" data-testid="drawbar">
           {going ? (
@@ -316,7 +311,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {roll.dice.map((d, i) => <Die key={i} n={d} />)}
               <span className="sum">= {roll.base}{roll.steps !== roll.base ? ` → ${roll.steps}` : ''}{turn!.turbo ? ` +${turn!.turbo}` : ''}</span>
             </div>
-            <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} {drawMode ? 'Draw the way you want to go on the board.' : 'Tap a ▶ on the board to preview it, tap it again to move, or draw your own route.'}</p>
+            {!drawMode && <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} Tap a ▶ on the board to preview it, tap it again to move, or draw your own route.</p>}
             <button className={`btn drawbtn ${drawMode ? 'on' : ''}`} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : startDrawing}>
               {drawMode ? '☰ Back to the route list' : '✏️ Draw your own route'}
             </button>
@@ -329,9 +324,11 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {hidden > 0 && <button className="btn ghost" onClick={() => setAll(true)}>Show {hidden} more route{hidden === 1 ? '' : 's'}</button>}
               {all && view.plans.length > shown.filter((x) => x.p.top).length && <button className="btn ghost" onClick={() => { setAll(false); setSel(null); }}>Show fewer</button>}
             </div>
-            <button className="btn go big" disabled={busy || sel == null} onClick={() => run({ type: 'move', path: view.plans[sel!].path })} data-testid="move">
-              {sel == null ? 'Tap a ▶ on the board' : 'Move here'}
-            </button>
+            {!drawMode && (
+              <button className="btn go big" disabled={busy || sel == null} onClick={() => run({ type: 'move', path: view.plans[sel!].path })} data-testid="move">
+                {sel == null ? 'Tap a ▶ on the board' : 'Move here'}
+              </button>
+            )}
           </>
         )}
 
@@ -415,6 +412,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
           </div>
         );
       })()}
+      <CardFly flights={fx.flights} youId={view.youId} />
     </main>
   );
 }

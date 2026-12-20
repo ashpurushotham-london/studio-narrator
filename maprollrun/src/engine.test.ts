@@ -599,6 +599,19 @@ describe('cards', () => {
     must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
     expect(b.space).toBe('R10');
     expect(b.outer).toBe(10);
+    const ev = room.events!.find((e) => e.type === 'card' && e.card === 'reverse')!;
+    expect(ev.path).toEqual(['R19', 'R18', 'R17', 'R16', 'R15', 'R14', 'R13', 'R12', 'R11', 'R10']);
+  });
+  it('a move event says whether Turbo was played, and every move event lists the spaces driven', () => {
+    const { room, rng } = game(3, 2);
+    const p = cur(room);
+    must(act(room, p.id, { type: 'swap', transport: 'C' }, 0, rng));
+    must(act(room, p.id, { type: 'roll' }, 0, rng));
+    const steps = room.turn!.roll!.steps;
+    must(act(room, p.id, { type: 'move', path: plansFor(room, p, steps)[0].path }, 0, rng));
+    const ev = room.events!.find((e) => e.type === 'move' && e.by === p.id)!;
+    expect(ev.turbo).toBe(false);
+    expect(ev.path!.length).toBe(steps);
   });
   it('position swap works on the outer ring only and is lost otherwise', () => {
     const { room, rng, a, b } = setup('swap');
@@ -1023,6 +1036,12 @@ describe('roadblocks', () => {
     expect(p.repair).toBe(false);
     expect(room.blockers![0].leaving).toBe(5_000);
     expect(room.events!.some((e) => e.type === 'bump' && e.by === p.id)).toBe(true);
+    // the bump carries the spaces the vehicle slid back through, for the animation
+    const bumpEv = room.events!.find((e) => e.type === 'bump' && e.by === p.id)!;
+    expect(bumpEv.path!.length).toBeGreaterThan(0);
+    expect(bumpEv.path![bumpEv.path!.length - 1]).toBe(`R${here + 1}`);
+    // and the move that led there carries its full path
+    expect(room.events!.some((e) => e.type === 'move' && e.by === p.id && e.path!.length > 0)).toBe(true);
     expect(start).toBeGreaterThanOrEqual(0);
   });
 

@@ -219,9 +219,9 @@ function assignKeys(windows: number[][], rng: Rng): number[] {
 type Mover = { trail: Snapshot[]; space: string; outer: number; half: boolean; lap: boolean };
 
 /** Send a mover back over the spaces they most recently travelled. */
-function retrace(v: Mover, n: number) {
+function retrace(v: Mover, n: number, via?: string[]) {
   let snap: Snapshot | undefined;
-  for (let i = 0; i < n && v.trail.length; i++) snap = v.trail.shift();
+  for (let i = 0; i < n && v.trail.length; i++) { snap = v.trail.shift(); if (snap && via) via.push(snap.space); }
   if (snap) { v.space = snap.space; v.outer = snap.outer; v.half = snap.half; v.lap = snap.lap; }
 }
 
@@ -522,11 +522,12 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
     if (item === own && p.outer >= need && !p.lap) { p.lap = true; log(room, `${p.name} completes their lap.`); }
     const blk = p.transport !== 'H' && !ignoresRoadblocks(p) ? blockerAt(room, item) : undefined;
     if (blk) {
-      retrace(p, BLOCKER_BACK);
+      const back: string[] = [];
+      retrace(p, BLOCKER_BACK, back);
       settleTransport(room, p);
       blk.leaving = now;
       log(room, `${p.name} runs into a roadblock and slides back ${BLOCKER_BACK} spaces. The roadblock drives off.`);
-      emit(room, { type: 'bump', by: p.id, at: item, text: `${p.name} crashed into a roadblock` });
+      emit(room, { type: 'bump', by: p.id, at: item, path: back, text: `${p.name} crashed into a roadblock` });
       break;
     }
     if (p.transport !== 'H' && !isSafe(room, item)) {
@@ -598,6 +599,7 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
     return OK;
   }
   let effect: 'ok' | 'lost' = 'ok';
+  let via: string[] | undefined; // reverse: the spaces the victim slides back through
   const spaceAt = (target ?? p).space;
   switch (kind) {
     case 'turbo': t.turbo += 10; log(room, `${label}: +10 steps!`); break;
@@ -608,7 +610,8 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
     case 'miss2': target!.skip += 2; log(room, `${label} on ${target!.name}: they skip two chances.`); break;
     case 'reverse': {
       const v = target!;
-      retrace(v, 10);
+      via = [];
+      retrace(v, 10, via);
       log(room, `${label} on ${v.name}: they retrace their steps.`);
       settleTransport(room, v);
       break;
@@ -652,7 +655,7 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
       break;
     }
   }
-  emit(room, { type: 'card', by: p.id, to: target?.id, card: kind, at: spaceAt, effect, text: `${p.name} played ${info.name}${target ? ` on ${target.name}` : ''}` });
+  emit(room, { type: 'card', by: p.id, to: target?.id, card: kind, at: spaceAt, effect, path: via, text: `${p.name} played ${info.name}${target ? ` on ${target.name}` : ''}` });
   void rng;
   if (kind === 'turbo') waitIfTooBig(room, p);
   return OK;
@@ -808,7 +811,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
         endTurn(room);
         return OK;
       }
-      emit(room, { type: 'move', by: p.id, steps: plan.path.filter((x) => x[0] !== 'P').length, transport: p.transport, text: `${p.name} moved ${plan.steps}` });
+      emit(room, { type: 'move', by: p.id, steps: plan.path.filter((x) => x[0] !== 'P').length, transport: p.transport, path: plan.path, turbo: t.turbo > 0, text: `${p.name} moved ${plan.steps}` });
       execute(room, p, plan, rng, now);
       if (room.phase === 'playing') endTurn(room);
       return OK;

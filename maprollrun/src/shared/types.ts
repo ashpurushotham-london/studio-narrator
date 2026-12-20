@@ -55,6 +55,20 @@ export interface Turn {
   /** every way a drawn line could be finished (one means the game went ahead with it) */
   tracedOptions?: Plan[];
   tracedInfo?: { drawn: number; total: number } | null;
+  /** a card played this turn whose effect lands on the board only when the player moves (its rules effect already counts) */
+  held?: Held;
+}
+
+/** How a player looks to everyone else until a held card lands. */
+export type Look = Pick<PublicPlayer, 'transport' | 'space' | 'lap' | 'half' | 'skip' | 'repair' | 'shield' | 'rain' | 'pending'>;
+export interface Held {
+  card: CardKind;
+  to?: string;
+  /** the card's event and log lines, sent when the player moves (or the turn ends) */
+  event: Omit<GameEvent, 'n'> | null;
+  logs: string[];
+  /** the players it changed, as they looked before the card */
+  looks: Record<string, Look>;
 }
 
 export interface GameEvent {
@@ -72,6 +86,7 @@ export interface GameEvent {
   found?: boolean; // the access key was in that portal
   path?: string[]; // move: the spaces driven, portal visits as P<j>; bump and reverse: the spaces slid back through, in order
   turbo?: boolean; // move: the roll carried a Turbo 10
+  from?: string; // move: the space the piece started on
   text: string;
 }
 
@@ -170,7 +185,7 @@ export interface View {
     outerNeeded: number;
     outer: number;
   };
-  turn: Turn | null;
+  turn: (Omit<Turn, 'held'> & { pendingCard?: { card: CardKind; to?: string } }) | null;
   plans: Plan[];
   /** the legal route the player's drawn line was matched to, if any */
   trace: Plan | null;

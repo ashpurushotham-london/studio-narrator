@@ -4,7 +4,7 @@ import {
 } from './board';
 import { TRACE, bestPrefix, distToPoly, polyLen, type Pt } from './trace';
 import { CARDS, CARD_KINDS, type CardKind } from './cards';
-import type { Action, Blocker, GameEvent, Pending, Plan, Player, PublicPlayer, Room, Snapshot, Turn, View } from './types';
+import type { Held, Look, Action, Blocker, GameEvent, Pending, Plan, Player, PublicPlayer, Room, Snapshot, Turn, View } from './types';
 
 export type Rng = () => number;
 export const MAX_PLAYERS = 12;
@@ -459,9 +459,24 @@ function tickShields(room: Room, whoPlayed: string) {
   }
 }
 
+/** A card played before a move lands when the player moves, so both pieces are actioned together: send what it held back. */
+function flushHeld(room: Room) {
+  const h = room.turn?.held;
+  if (!h) return;
+  room.turn!.held = undefined;
+  for (const l of h.logs) log(room, l);
+  if (h.event) emit(room, h.event);
+}
+
+const lookOf = (v: Player): Look => ({
+  transport: v.transport, space: v.space, lap: v.lap, half: v.half, skip: v.skip, repair: v.repair,
+  shield: v.shield?.kind ?? null, rain: v.rain, pending: v.pending?.kind ?? null,
+});
+
 function endTurn(room: Room) {
   const t = room.turn;
   if (!t) return;
+  flushHeld(room);
   const cur = room.players.findIndex((p) => p.id === t.playerId);
   const p = room.players[cur];
   p.footpathOnly = null;
@@ -548,6 +563,7 @@ function waitIfTooBig(room: Room, p: Player): boolean {
   const steps = t.roll.steps + t.turbo;
   if (need >= 999 || steps <= need) return false;
   const text = `${p.name} rolled ${steps} but needs exactly ${need} to reach the Core`;
+  flushHeld(room);
   log(room, `${text}, and waits for the next turn.`);
   emit(room, { type: 'toobig', by: p.id, steps, text });
   endTurn(room);
@@ -591,28 +607,35 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
   p.hand.splice(index, 1);
   room.discard.push(kind);
   t.cardPlayed = true;
+  // everything but a swap lands on the board when the player moves; the rules already count it, but nobody sees it until then
+  const held: Held | null = kind === 'swap' ? null : { card: kind, to: target?.id, event: null, logs: [], looks: {} };
+  if (held) t.held = held;
+  const say = (text: string) => (held ? held.logs.push(text) : log(room, text));
+  const out = (ev: Omit<GameEvent, 'n'>) => { if (held) held.event = ev; else emit(room, ev); };
   const blocked = target?.shield?.kind === 'invincible';
   const label = `${p.name} plays ${info.name}`;
   if (target && blocked) {
-    log(room, `${label} on ${target.name}, but Invincible blocks it.`);
-    emit(room, { type: 'card', by: p.id, to: target.id, card: kind, at: target.space, effect: 'blocked', text: `${p.name} played ${info.name} on ${target.name}, blocked` });
+    say(`${label} on ${target.name}, but Invincible blocks it.`);
+    out({ type: 'card', by: p.id, to: target.id, card: kind, at: target.space, effect: 'blocked', text: `${p.name} played ${info.name} on ${target.name}, blocked` });
     return OK;
   }
   let effect: 'ok' | 'lost' = 'ok';
   let via: string[] | undefined; // reverse: the spaces the victim slides back through
   const spaceAt = (target ?? p).space;
+  const changes = kind === 'shield' || kind === 'invincible' ? p : target && kind !== 'swap' ? target : null;
+  if (held && changes) held.looks[changes.id] = lookOf(changes);
   switch (kind) {
-    case 'turbo': t.turbo += 10; log(room, `${label}: +10 steps!`); break;
-    case 'shield': p.shield = { kind: 'shield', left: 2 }; log(room, `${label}: safe from cars and buses for 2 chances.`); break;
-    case 'invincible': p.shield = { kind: 'invincible', left: 2 }; log(room, `${label}: untouchable for 2 chances.`); break;
-    case 'rain': target!.rain = true; log(room, `${label} on ${target!.name}: their next roll is halved.`); break;
-    case 'miss1': target!.skip += 1; log(room, `${label} on ${target!.name}: they skip a chance.`); break;
-    case 'miss2': target!.skip += 2; log(room, `${label} on ${target!.name}: they skip two chances.`); break;
+    case 'turbo': t.turbo += 10; say(`${label}: +10 steps!`); break;
+    case 'shield': p.shield = { kind: 'shield', left: 2 }; say(`${label}: safe from cars and buses for 2 chances.`); break;
+    case 'invincible': p.shield = { kind: 'invincible', left: 2 }; say(`${label}: untouchable for 2 chances.`); break;
+    case 'rain': target!.rain = true; say(`${label} on ${target!.name}: their next roll is halved.`); break;
+    case 'miss1': target!.skip += 1; say(`${label} on ${target!.name}: they skip a chance.`); break;
+    case 'miss2': target!.skip += 2; say(`${label} on ${target!.name}: they skip two chances.`); break;
     case 'reverse': {
       const v = target!;
       via = [];
       retrace(v, 10, via);
-      log(room, `${label} on ${v.name}: they retrace their steps.`);
+      say(`${label} on ${v.name}: they retrace their steps.`);
       settleTransport(room, v);
       break;
     }
@@ -645,17 +668,17 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
       const v = target!;
       const sector = sectorOf(v.space) ?? 0;
       v.pending = { kind: 'marsh', sector } as Pending;
-      log(room, `${label} on ${v.name}: their farmland turns to marsh.`);
+      say(`${label} on ${v.name}: their farmland turns to marsh.`);
       break;
     }
     case 'flood': {
       const v = target!;
       v.pending = { kind: 'flood', sector: 0 } as Pending;
-      log(room, `${label} on ${v.name}: the road to the Core floods.`);
+      say(`${label} on ${v.name}: the road to the Core floods.`);
       break;
     }
   }
-  emit(room, { type: 'card', by: p.id, to: target?.id, card: kind, at: spaceAt, effect, path: via, text: `${p.name} played ${info.name}${target ? ` on ${target.name}` : ''}` });
+  out({ type: 'card', by: p.id, to: target?.id, card: kind, at: spaceAt, effect, path: via, text: `${p.name} played ${info.name}${target ? ` on ${target.name}` : ''}` });
   void rng;
   if (kind === 'turbo') waitIfTooBig(room, p);
   return OK;
@@ -806,12 +829,13 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       const plans = drawn.length ? drawn : plansFor(room, p, steps);
       const plan = plans.find((x) => x.path.join('>') === key);
       if (!plan) return fail('That move is not possible.');
+      flushHeld(room); // the card lands now, at the same moment the piece sets off
       if (plan.path.length === 0) {
         log(room, `${p.name} rolled ${steps}, more than the Core needs, and waits for the next turn.`);
         endTurn(room);
         return OK;
       }
-      emit(room, { type: 'move', by: p.id, steps: plan.path.filter((x) => x[0] !== 'P').length, transport: p.transport, path: plan.path, turbo: t.turbo > 0, text: `${p.name} moved ${plan.steps}` });
+      emit(room, { type: 'move', by: p.id, from: p.space, steps: plan.path.filter((x) => x[0] !== 'P').length, transport: p.transport, path: plan.path, turbo: t.turbo > 0, text: `${p.name} moved ${plan.steps}` });
       execute(room, p, plan, rng, now);
       if (room.phase === 'playing') endTurn(room);
       return OK;
@@ -1004,11 +1028,18 @@ export function viewFor(room: Room, playerId: string, now: number): View {
     id: o.id, name: o.name, color: o.color, spoke: o.spoke, transport: o.transport, space: o.space, hasKey: o.hasKey, lap: o.lap,
     half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, shield: o.shield?.kind ?? null, rain: o.rain, pending: o.pending?.kind ?? null,
     finishedRank: o.finishedRank, away: !o.bot && now - o.lastSeen > AWAY_MS, bot: !!o.bot,
+    ...(t?.held?.looks[o.id] ?? {}), // a card played this turn has not landed on the board yet
   }));
   let plans: Plan[] = [];
   if (mine && t!.stage === 'rolled' && t!.roll) plans = markHits(room, me, rankPlans(room, me, plansFor(room, me, t!.roll.steps + t!.turbo)));
   const targets: Record<number, string[]> = {};
   if (mine && t!.stage === 'rolled' && !t!.cardPlayed) me.hand.forEach((k, i) => { targets[i] = cardTargets(room, me, k); });
+  // the turn as others may see it: a card still held back is not given away (and Turbo is not counted in until it lands)
+  let turnView: View['turn'] = null;
+  if (t) {
+    const { held, traced: _tr, tracedOptions: _to, tracedInfo: _ti, ...rest } = t;
+    turnView = { ...rest, turbo: held?.card === 'turbo' && !mine ? 0 : t.turbo, pendingCard: mine && held ? { card: held.card, to: held.to } : undefined };
+  }
   const canSwap: Transport[] = [];
   if (mine && t!.stage === 'start' && !t!.swapped && !me.pending) {
     for (const x of ['H', 'C', 'B'] as const) {
@@ -1023,7 +1054,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
-    turn: t ? { ...t, traced: undefined, tracedOptions: undefined, tracedInfo: undefined } : t, trace: mine && t?.stage === 'rolled' ? (t.traced ? markHits(room, me, [{ ...t.traced }])[0] : null) : null, traceOptions: mine && t?.stage === 'rolled' ? markHits(room, me, (t.tracedOptions ?? []).map((x) => ({ ...x }))) : [], traceInfo: mine && t?.stage === 'rolled' ? t.tracedInfo ?? null : null, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
+    turn: turnView, trace: mine && t?.stage === 'rolled' ? (t.traced ? markHits(room, me, [{ ...t.traced }])[0] : null) : null, traceOptions: mine && t?.stage === 'rolled' ? markHits(room, me, (t.tracedOptions ?? []).map((x) => ({ ...x }))) : [], traceInfo: mine && t?.stage === 'rolled' ? t.tracedInfo ?? null : null, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
     spent: Object.entries(room.spent ?? {}).map(([portal, by]) => ({ portal: Number(portal), by })),
     // what a player opened is private: others learn only that a card was drawn, and which portal if (and only if) a key was found there
     events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined, portal: e.found ? e.portal : undefined } : e)),

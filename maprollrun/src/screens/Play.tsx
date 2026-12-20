@@ -126,6 +126,8 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const plansKey = view.plans.map((p) => p.path.join('>')).join('|');
   useEffect(() => { setSel(view.plans.length === 1 ? 0 : null); setCard(null); setAll(false); }, [plansKey, view.turn?.playerId, stage, view.turn?.cardPlayed]);
   useEffect(() => { if (mine) setMsg(''); }, [mine]);
+  const readyCard = view.turn?.pendingCard?.card;
+  useEffect(() => { if (readyCard) { sfx('tick', 0.8); buzz([25]); } }, [readyCard]);
   useEffect(() => { setDrawMode(false); setVerdict(null); setDismissed(null); }, [view.turn?.playerId, stage, view.turn?.cardPlayed]);
 
   const run = async (a: Action) => {
@@ -311,7 +313,16 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {roll.dice.map((d, i) => <Die key={i} n={d} />)}
               <span className="sum">= {roll.base}{roll.steps !== roll.base ? ` → ${roll.steps}` : ''}{turn!.turbo ? ` +${turn!.turbo}` : ''}</span>
             </div>
-            {!drawMode && <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} Tap a ▶ on the board to preview it, tap it again to move, or draw your own route.</p>}
+            {!drawMode && (
+              <p className="hint">
+                {steps} step{steps === 1 ? '' : 's'} to move. {turn!.pendingCard ? '' : turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} Tap a ▶ on the board to preview it, tap it again to move, or draw your own route.
+              </p>
+            )}
+            {turn!.pendingCard && (
+              <p className="hint ready" data-testid="card-ready">
+                {CARDS[turn!.pendingCard.card].icon} <b>{CARDS[turn!.pendingCard.card].name}</b> is ready{turn!.pendingCard.to ? ` for ${view.players.find((x) => x.id === turn!.pendingCard!.to)?.name ?? 'them'}` : ''}. It takes effect the moment you move.
+              </p>
+            )}
             <button className={`btn drawbtn ${drawMode ? 'on' : ''}`} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : startDrawing}>
               {drawMode ? '☰ Back to the route list' : '✏️ Draw your own route'}
             </button>

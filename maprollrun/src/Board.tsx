@@ -235,7 +235,7 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         return who ? [coords(who.space, S)] : [];
       });
       if (!add.length) return live;
-      return { pts: [...(live?.pts ?? []), ...add], until: Math.max(live?.until ?? 0, now + 700 + 2300) };
+      return { pts: [...(live?.pts ?? []), ...add], until: Math.max(live?.until ?? 0, now + Math.max(...fresh.map((f) => f.dur)) + 400) };
     });
   }, [cardFx]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

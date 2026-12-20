@@ -126,7 +126,10 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
         const player = players.find((p) => p.id === a.pid);
         if (!player) return;
         const live = runs.current.get(a.pid);
-        const from = live?.cur ?? lastTarget.current.get(a.pid) ?? targetOf(player);
+        // start from the space the event says the piece left, or from where it was last drawn when that is the same place
+        const shownBefore = lastTarget.current.get(a.pid);
+        const named = a.from ? pos(a.from, S) : null;
+        const from = live?.cur ?? (named && !(shownBefore && Math.hypot(shownBefore.x - named.x, shownBefore.y - named.y) < 45) ? named : shownBefore ?? named ?? targetOf(player));
         const pts = a.spaces.map((id) => pos(id, S));
         if (live && live.kind !== 'rewind') { // a slide-back after a crash carries on from the end of the drive
           live.pts.push(...pts);
@@ -253,24 +256,24 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
               const ms = f.delay;
               if (f.card === 'rain') {
                 return (
-                  <g key={f.id} className="fx-rain" style={{ animationDelay: `${ms}ms` }} pointerEvents="none" data-testid="fx-rain">
+                  <g key={f.id} className="fx-rain" style={{ animationDelay: `${ms}ms`, animationDuration: `${f.dur}ms` }} pointerEvents="none" data-testid="fx-rain">
                     <g transform={`translate(0 ${-rad - 46}) scale(2.3)`}>
                       <ellipse cx="-14" cy="3" rx="16" ry="11" fill="#5c6877" /><ellipse cx="8" cy="-3" rx="19" ry="13" fill="#6f7c8c" /><ellipse cx="0" cy="6" rx="24" ry="10" fill="#5c6877" />
                     </g>
-                    {Array.from({ length: 14 }, (_, k) => <line key={k} x1={-46 + k * 7} y1={-rad - 20} x2={-52 + k * 7} y2={-rad - 4} className="drop heavy" style={{ animationDelay: `${ms + (k % 5) * 110}ms` }} stroke="#9bd8ff" strokeWidth="3" strokeLinecap="round" />)}
+                    {Array.from({ length: 14 }, (_, k) => <line key={k} x1={-46 + k * 7} y1={-rad - 20} x2={-52 + k * 7} y2={-rad - 4} className="drop heavy" style={{ animationDelay: `${ms + (k % 5) * 110}ms`, animationIterationCount: Math.round(f.dur / 520) }} stroke="#9bd8ff" strokeWidth="3" strokeLinecap="round" />)}
                   </g>
                 );
               }
               if (f.card === 'turbo') {
                 return (
-                  <g key={f.id} className="fx-turbo" style={{ animationDelay: `${ms}ms` }} pointerEvents="none" data-testid="fx-turbo">
+                  <g key={f.id} className="fx-turbo" style={{ animationDelay: `${ms}ms`, animationDuration: `${f.dur}ms` }} pointerEvents="none" data-testid="fx-turbo">
                     {Array.from({ length: 12 }, (_, k) => <line key={k} x1="0" y1={-(rad + 8)} x2="0" y2={-(rad + 44)} stroke={k % 2 ? '#ff9f1c' : '#ffe27a'} strokeWidth="5" strokeLinecap="round" transform={`rotate(${k * 30})`} />)}
                     {[-26, -9, 9, 26].map((x, k) => <text key={k} x={x} y={rad + 30} textAnchor="middle" fontSize="34" className="flame">🔥</text>)}
                   </g>
                 );
               }
               if (f.card === 'shield' || f.card === 'invincible') {
-                return <circle key={f.id} r={rad + 12} className="fx-pop" style={{ animationDelay: `${ms}ms` }} fill="none" stroke={f.card === 'invincible' ? '#ffd23f' : '#9be3ff'} strokeWidth="6" pointerEvents="none" />;
+                return <circle key={f.id} r={rad + 12} className="fx-pop" style={{ animationDelay: `${ms}ms`, animationIterationCount: Math.max(1, Math.round(f.dur / 900)) }} fill="none" stroke={f.card === 'invincible' ? '#ffd23f' : '#9be3ff'} strokeWidth="6" pointerEvents="none" />;
               }
               return null;
             })}

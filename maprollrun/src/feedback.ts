@@ -41,8 +41,8 @@ async function loadSamples() {
   } catch { /* no manifest */ }
 }
 
-// the supplied car and bus clips are recorded quietly, so they get a lift
-const SAMPLE_GAIN: Record<string, number> = { 'move-C': 1.8, 'move-B': 2.0 };
+// the supplied bus horn and dice are recorded quietly, so they get a lift
+const SAMPLE_GAIN: Record<string, number> = { 'move-C': 1, 'move-B': 2.6, dice: 1.3 };
 
 /** `dur` plays only the first part of the recording, fading out at the end, so a short move gets a short sound. */
 function playSample(name: string, vol: number, dur?: number): boolean {
@@ -102,6 +102,18 @@ function noise(at: number, dur: number, vol0: number, from: number, to: number, 
   src.start(ctx.currentTime + at);
 }
 
+const STEP_EVERY = 0.17; // seconds between footsteps; a walker's move on screen takes the same time per space
+
+/** `count` footsteps from `start` seconds on, alternating feet. */
+function footfalls(start: number, count: number) {
+  for (let i = 0; i < count; i++) {
+    const at = start + i * STEP_EVERY, foot = i % 2;
+    noise(at, 0.07, 0.5, foot ? 520 : 380, 160, 1.2);
+    tone(foot ? 105 : 85, at, 0.07, 'sine', 0.45, 55);
+    noise(at + 0.035, 0.03, 0.12, 3200, 1800, 2); // heel scuff
+  }
+}
+
 export type Sfx =
   | 'keyfound' | 'move-H' | 'move-C' | 'move-B'
   | 'crash' | 'thud' | 'alarm' | 'whoosh' | 'chime' | 'fanfare' | 'tick' | 'blocked' | 'dice' | 'cardgain'
@@ -115,8 +127,18 @@ export const cardSfx = (kind: string): Sfx => {
 /** Play a sound. `vol` scales it (1 is full). A matching file in public/sounds wins over the synthesised version. */
 export function sfx(kind: Sfx, vol = 1, n = 4) {
   if (!on || !ctx) return;
-  if (playSample(kind, vol, kind === 'move-C' || kind === 'move-B' ? moveSeconds(n) : undefined)) return;
   level = vol;
+  if (kind === 'move-C' || kind === 'move-B') {
+    // the car's engine start or the bus's horn plays once as the vehicle sets off, then footsteps carry the rest of the journey to the destination
+    const buf = samples.get(kind), total = moveSeconds(n);
+    if (buf) {
+      playSample(kind, vol, buf.duration > total ? total : undefined);
+      const rest = total - buf.duration;
+      if (rest > 0.12) footfalls(buf.duration, Math.max(1, Math.round(rest / STEP_EVERY)));
+      return;
+    }
+  }
+  if (playSample(kind, vol)) return;
   switch (kind) {
     case 'crash': // you were hit
       noise(0, 0.4, 0.9, 1800, 120);
@@ -158,16 +180,9 @@ export function sfx(kind: Sfx, vol = 1, n = 4) {
       for (let i = 0; i < 6; i++) noise(0.5 + i * 0.09, 0.08, 0.16, 6000, 3000, 3);
       break;
     }
-    case 'move-H': { // footsteps, one per space moved (up to ten), alternating feet
-      const k = Math.max(2, Math.min(10, n));
-      for (let i = 0; i < k; i++) {
-        const at = i * 0.17, foot = i % 2;
-        noise(at, 0.07, 0.5, foot ? 520 : 380, 160, 1.2);
-        tone(foot ? 105 : 85, at, 0.07, 'sine', 0.45, 55);
-        noise(at + 0.035, 0.03, 0.12, 3200, 1800, 2); // heel scuff
-      }
+    case 'move-H': // footsteps, one per space moved (up to ten), alternating feet
+      footfalls(0, Math.max(2, Math.min(10, n)));
       break;
-    }
     case 'move-C': { // engine pulling away, tyres hissing
       const d = Math.min(1.5, 0.55 + n * 0.06);
       tone(80, 0, d, 'sawtooth', 0.22, 80 + n * 22);

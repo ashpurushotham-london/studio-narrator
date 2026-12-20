@@ -1,20 +1,48 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buzz, cardSfx, sfx } from './feedback';
 import { CARDS, type CardKind } from './shared/cards';
 import type { Transport } from './shared/board';
-import type { View } from './shared/types';
+import type { GameEvent, View } from './shared/types';
 import { moveSeconds } from './timing';
 
 export interface Toast { id: number; icon: string; text: string; tone: 'bad' | 'good' | 'info' }
 export interface Alert { id: number; icon: string; title: string; sub: string; tone: 'bad' | 'good' | 'key' }
 export interface Burst { id: number; space: string; icon: string }
 /** A piece driving, sliding back or rewinding along these spaces. */
-export interface MoveAnim { id: number; pid: string; spaces: string[]; kind: 'drive' | 'rewind' | 'slide'; ms: number; transport: Transport; turbo?: boolean; delay?: number }
+export interface MoveAnim { id: number; pid: string; from?: string; spaces: string[]; kind: 'drive' | 'rewind' | 'slide'; ms: number; transport: Transport; turbo?: boolean; delay?: number }
 /** A card played on the board: a short effect on the piece it hit (or on the player who played it). */
-export interface CardFx { id: number; card: CardKind; by: string; to?: string; path?: string[]; delay: number }
+export interface CardFx { id: number; card: CardKind; by: string; to?: string; path?: string[]; delay: number; /** how long the effect plays (ms) */ dur: number }
 /** A card flying from the hand to its target. */
 export interface Flight { id: number; card: CardKind; by: string; to?: string }
-const FLIGHT_MS = 700;
+const FLIGHT_MS = 650;
+const RAIN_MS = 4200; // Rain Pain plays for over three seconds
+/** Turbo, Shield and Invincible play for as long as the player's piece is moving. */
+const SELF_CARDS: CardKind[] = ['turbo', 'shield', 'invincible'];
+
+/**
+ * The animations for a batch of fresh events, worked out purely from the events so they arrive in the very same render as the new
+ * positions (an effect would let the pieces jump to their new spaces for a frame first). A card and the move that follows it share
+ * one moment: the card lands as the piece sets off.
+ */
+function buildFx(fresh: GameEvent[]) {
+  const anims: MoveAnim[] = [], cardFx: CardFx[] = [], flights: Flight[] = [];
+  fresh.forEach((e, i) => {
+    if (e.type === 'bump' && e.path?.length) anims.push({ id: e.n * 10 + 1, pid: e.by, spaces: e.path, kind: 'slide', ms: 700, transport: 'C' });
+    else if (e.type === 'move' && e.transport && e.path?.length) {
+      anims.push({ id: e.n * 10 + 3, pid: e.by, from: e.from, spaces: e.path, kind: 'drive', ms: moveSeconds(e.steps ?? 4) * 1000, transport: e.transport, turbo: e.turbo });
+    } else if (e.type === 'card' && e.card) {
+      const mv = fresh.slice(i + 1).find((x) => x.type === 'move' && x.by === e.by);
+      const moveMs = mv ? moveSeconds(mv.steps ?? 4) * 1000 : 0;
+      const dur = SELF_CARDS.includes(e.card) ? Math.max(1800, moveMs + 400) : e.card === 'rain' ? RAIN_MS : 2600;
+      cardFx.push({ id: e.n * 10, card: e.card, by: e.by, to: e.to, path: e.path, delay: 0, dur });
+      flights.push({ id: e.n * 10, card: e.card, by: e.by, to: e.to });
+      if (e.card === 'reverse' && e.to && e.path?.length && e.effect !== 'blocked') {
+        anims.push({ id: e.n * 10 + 2, pid: e.to, from: e.at, spaces: e.path, kind: 'rewind', ms: 1000, transport: 'C' });
+      }
+    }
+  });
+  return { anims, cardFx, flights };
+}
 
 const YOU_EFFECT: Record<string, string> = {
   reverse: 'You slid back along the way you came.',
@@ -40,9 +68,10 @@ export function useGameEvents(view: View | null) {
   const [queue, setQueue] = useState<Alert[]>([]);
   const [canDismiss, setCanDismiss] = useState(false);
   const [bursts, setBursts] = useState<Burst[]>([]);
-  const [anims, setAnims] = useState<MoveAnim[]>([]);
-  const [cardFx, setCardFx] = useState<CardFx[]>([]);
-  const [flights, setFlights] = useState<Flight[]>([]);
+  const base = useRef<number | null>(null); // the last event that was already on screen when this page started watching
+  const [gone, setGone] = useState<Set<number>>(() => new Set());
+  const scheduled = useRef(new Set<number>());
+  const kept = useRef({ anims: new Map<number, MoveAnim>(), cardFx: new Map<number, CardFx>(), flights: new Map<number, Flight>() });
   const [shake, setShake] = useState(0);
 
   const toast = useCallback((t: Omit<Toast, 'id'>, ms = 3600) => {
@@ -55,19 +84,6 @@ export function useGameEvents(view: View | null) {
     const id = ++uid;
     setBursts((a) => [...a, { id, space, icon }]);
     setTimeout(() => setBursts((a) => a.filter((x) => x.id !== id)), 1300);
-  }, []);
-  const addAnim = useCallback((a: Omit<MoveAnim, 'id'>) => {
-    if (a.spaces.length === 0) return;
-    const id = ++uid;
-    setAnims((q) => [...q, { id, ...a }]);
-    setTimeout(() => setAnims((q) => q.filter((x) => x.id !== id)), 12000);
-  }, []);
-  const addCardFx = useCallback((c: Omit<CardFx, 'id' | 'delay'>) => {
-    const id = ++uid;
-    setFlights((q) => [...q, { id, card: c.card, by: c.by, to: c.to }]);
-    setCardFx((q) => [...q, { id, delay: FLIGHT_MS, ...c }]);
-    setTimeout(() => setFlights((q) => q.filter((x) => x.id !== id)), FLIGHT_MS + 200);
-    setTimeout(() => setCardFx((q) => q.filter((x) => x.id !== id)), 9000);
   }, []);
   /** Big alerts queue up so none is lost, and each one stays on screen for about a second and a quarter. */
   const notify = useCallback((a: Omit<Alert, 'id' | 'tone'> & { tone?: Alert['tone'] }) => {
@@ -85,6 +101,37 @@ export function useGameEvents(view: View | null) {
   }, [head?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const events = view?.events;
+  const derived = useMemo(() => {
+    if (!events) return { anims: [] as MoveAnim[], cardFx: [] as CardFx[], flights: [] as Flight[] };
+    const maxN = events.length ? events[events.length - 1].n : 0;
+    if (base.current == null || maxN < base.current) base.current = maxN;
+    // keep every animation until it is over, even after its event has scrolled out of the short list the server sends
+    const fx = buildFx(events.filter((e) => e.n > base.current!));
+    for (const a of fx.anims) kept.current.anims.set(a.id, a);
+    for (const f of fx.cardFx) kept.current.cardFx.set(f.id, f);
+    for (const f of fx.flights) kept.current.flights.set(f.id, f);
+    return { anims: [...kept.current.anims.values()], cardFx: [...kept.current.cardFx.values()], flights: [...kept.current.flights.values()] };
+  }, [events]);
+  // animations are removed once they are over
+  useEffect(() => {
+    const items: [number, number][] = [
+      ...derived.anims.map((a): [number, number] => [a.id, a.ms + 600]),
+      ...derived.cardFx.map((f): [number, number] => [f.id, f.dur + 600]),
+      ...derived.flights.map((f): [number, number] => [f.id + 5, FLIGHT_MS + 300]),
+    ];
+    for (const [id, life] of items) {
+      if (scheduled.current.has(id)) continue;
+      scheduled.current.add(id);
+      window.setTimeout(() => {
+        setGone((g) => new Set(g).add(id));
+        kept.current.anims.delete(id); kept.current.cardFx.delete(id); kept.current.flights.delete(id - 5);
+      }, life);
+    }
+  }, [derived]);
+  const anims = useMemo(() => derived.anims.filter((a) => !gone.has(a.id)), [derived, gone]);
+  const cardFx = useMemo(() => derived.cardFx.filter((f) => !gone.has(f.id)), [derived, gone]);
+  const flights = useMemo(() => derived.flights.filter((f) => !gone.has(f.id + 5)), [derived, gone]);
+
   useEffect(() => {
     if (!view || !events) return;
     const maxN = events.length ? events[events.length - 1].n : 0;
@@ -109,7 +156,6 @@ export function useGameEvents(view: View | null) {
         }
       } else if (e.type === 'bump') {
         burst(e.at, '💥');
-        if (e.path?.length) addAnim({ pid: e.by, spaces: e.path, kind: 'slide', ms: 700, transport: 'C' });
         if (e.by === me) {
           notify({ icon: '🚧', title: 'Roadblock!', sub: 'You ran into a roadblock and slid back 3 spaces. The rest of your roll is lost, and the roadblock drives off.' });
           sfx('crash', 1); buzz([0, 140, 60, 140, 200]);
@@ -122,8 +168,6 @@ export function useGameEvents(view: View | null) {
         const by = name(e.by), to = e.to ? name(e.to) : '';
         const lost = e.effect === 'lost';
         burst(e.at, info.icon);
-        addCardFx({ card: e.card, by: e.by, to: e.to, path: e.path });
-        if (e.card === 'reverse' && e.to && e.path?.length && e.effect !== 'blocked') addAnim({ pid: e.to, spaces: e.path, kind: 'rewind', ms: 1000, transport: 'C', delay: FLIGHT_MS });
         if (e.effect === 'blocked') {
           if (e.to === me) { toast({ icon: '✨', text: `Invincible blocked ${by}'s ${info.name}!`, tone: 'good' }); sfx('blocked'); buzz([40, 40, 40]); }
           else if (e.by === me) { toast({ icon: '✨', text: `${to}'s Invincible blocked your ${info.name}`, tone: 'bad' }); sfx('blocked'); buzz([80]); }
@@ -174,13 +218,12 @@ export function useGameEvents(view: View | null) {
         toast({ icon: '🚪', text: `${e.text}. ${e.by === me ? 'You stay where you are.' : 'They stay where they are.'}`, tone: 'info' }, 4200);
       } else if (e.type === 'move' && e.transport) {
         sfx(`move-${e.transport}`, e.by === me ? 0.9 : 0.3, e.steps ?? 4);
-        if (e.path?.length) addAnim({ pid: e.by, spaces: e.path, kind: 'drive', ms: moveSeconds(e.steps ?? 4) * 1000, transport: e.transport, turbo: e.turbo });
       } else if (e.type === 'finish') {
         toast({ icon: '🏆', text: e.text, tone: e.by === me ? 'good' : 'info' });
         sfx('fanfare'); buzz([60, 40, 60, 40, 140]);
       }
     }
-  }, [events, view, toast, burst, notify, addAnim, addCardFx]);
+  }, [events, view, toast, burst, notify]);
 
   const dismiss = useCallback(() => { if (canDismiss) setQueue((q) => q.slice(1)); }, [canDismiss]);
   return { toasts, alert: head ?? null, more: Math.max(0, queue.length - 1), bursts, shake, dismiss, anims, cardFx, flights };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, joinRoom, newRoom, openPortals, plansFor, startGame, tick, viewFor, type Rng } from './shared/engine';
+import { act, joinRoom, newRoom, openPortals, plansFor, startGame, tick, touch, viewFor, type Rng } from './shared/engine';
 import { coords, halfRing, neighbours, portalCoords, portalsFor, ringLen, startSpace } from './shared/board';
 import { DECK_SIZE } from './shared/cards';
 import { BOT_PAUSE_MS, botStep, botTurnStep, chooseMove } from './shared/bots';
@@ -599,6 +599,8 @@ describe('cards', () => {
     must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
     expect(b.space).toBe('R10');
     expect(b.outer).toBe(10);
+    expect(room.events!.some((e) => e.type === 'card')).toBe(false); // announced when the player moves
+    must(act(room, a.id, { type: 'move', path: plansFor(room, a, 2)[0].path }, 0, rng));
     const ev = room.events!.find((e) => e.type === 'card' && e.card === 'reverse')!;
     expect(ev.path).toEqual(['R19', 'R18', 'R17', 'R16', 'R15', 'R14', 'R13', 'R12', 'R11', 'R10']);
   });
@@ -608,8 +610,10 @@ describe('cards', () => {
     must(act(room, p.id, { type: 'swap', transport: 'C' }, 0, rng));
     must(act(room, p.id, { type: 'roll' }, 0, rng));
     const steps = room.turn!.roll!.steps;
+    const startedOn = p.space;
     must(act(room, p.id, { type: 'move', path: plansFor(room, p, steps)[0].path }, 0, rng));
     const ev = room.events!.find((e) => e.type === 'move' && e.by === p.id)!;
+    expect(ev.from).toBe(startedOn); // the animation starts from here, so a piece never has to guess where it was
     expect(ev.turbo).toBe(false);
     expect(ev.path!.length).toBe(steps);
   });
@@ -948,13 +952,77 @@ describe('events for the other players', () => {
     a.hand = ['miss1', 'swap']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
     b.shield = { kind: 'invincible', left: 2 };
     must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
-    expect(room.events!.at(-1)).toMatchObject({ type: 'card', card: 'miss1', by: a.id, to: b.id, effect: 'blocked' });
+    expect(room.events!.some((e) => e.type === 'card')).toBe(false);
+    must(act(room, a.id, { type: 'move', path: plansFor(room, a, 1)[0].path }, 0, rng));
+    expect(room.events!.find((e) => e.type === 'card')).toMatchObject({ type: 'card', card: 'miss1', by: a.id, to: b.id, effect: 'blocked' });
     const g = game(4, 8);
     const c = cur(g.room), d = g.room.players.find((x) => x.id !== c.id)!;
     c.hand = ['swap']; g.room.turn!.stage = 'rolled'; g.room.turn!.roll = { dice: [1], base: 1, steps: 1 };
     c.space = 'R10'; d.space = 'M3.1';
     must(act(g.room, c.id, { type: 'card', index: 0, target: d.id }, 0, g.rng));
-    expect(g.room.events!.at(-1)).toMatchObject({ type: 'card', card: 'swap', effect: 'lost' });
+    expect(g.room.events!.at(-1)).toMatchObject({ type: 'card', card: 'swap', effect: 'lost' }); // a swap changes where you move from, so it is shown at once
+  });
+});
+
+describe('cards land when the player moves', () => {
+  const setup = (kind: string) => {
+    const g = game(4, 8);
+    const a = cur(g.room), b = g.room.players.find((x) => x.id !== a.id)!;
+    a.hand = [kind as never, 'turbo']; g.room.turn!.stage = 'rolled'; g.room.turn!.roll = { dice: [2], base: 2, steps: 2 };
+    b.space = 'R5'; b.outer = 5;
+    return { ...g, a, b };
+  };
+  const go = (g: ReturnType<typeof setup>) => must(act(g.room, g.a.id, { type: 'move', path: plansFor(g.room, g.a, 2 + g.room.turn!.turbo)[0].path }, 0, g.rng));
+  it('Rain Pain counts at once for the rules, but nobody sees it on the board until the player moves', () => {
+    const g = setup('rain');
+    must(act(g.room, g.a.id, { type: 'card', index: 0, target: g.b.id }, 0, g.rng));
+    expect(g.b.rain).toBe(true); // the rules already count it
+    for (const id of [g.a.id, g.b.id, g.room.players[2].id]) {
+      const v = viewFor(g.room, id, 0);
+      expect(v.players.find((x) => x.id === g.b.id)!.rain).toBe(false);
+      expect(v.events.some((e) => e.type === 'card')).toBe(false);
+      expect(v.log.some((l) => l.text.includes('Rain Pain'))).toBe(false);
+    }
+    // only the player who played it is told what is waiting
+    expect(viewFor(g.room, g.a.id, 0).turn!.pendingCard).toEqual({ card: 'rain', to: g.b.id });
+    expect(viewFor(g.room, g.b.id, 0).turn!.pendingCard).toBeUndefined();
+    go(g);
+    const v = viewFor(g.room, g.b.id, 0);
+    expect(v.players.find((x) => x.id === g.b.id)!.rain).toBe(true);
+    const ev = v.events.map((e) => e.type);
+    expect(ev.indexOf('card')).toBeGreaterThanOrEqual(0);
+    expect(ev.indexOf('card')).toBeLessThan(ev.indexOf('move')); // the card, then the move, in the same poll
+  });
+  it('Reverse keeps the victim where they were until the player moves', () => {
+    const g = setup('reverse');
+    g.b.space = 'R20'; g.b.outer = 20;
+    g.b.trail = Array.from({ length: 12 }, (_, i) => ({ space: `R${19 - i}`, outer: 19 - i, half: false, lap: false }));
+    must(act(g.room, g.a.id, { type: 'card', index: 0, target: g.b.id }, 0, g.rng));
+    expect(g.b.space).toBe('R10');
+    expect(viewFor(g.room, g.a.id, 0).players.find((x) => x.id === g.b.id)!.space).toBe('R20');
+    go(g);
+    expect(viewFor(g.room, g.a.id, 0).players.find((x) => x.id === g.b.id)!.space).toBe('R10');
+  });
+  it('Shield and Turbo also wait, and others do not see the Turbo in the roll', () => {
+    const g = setup('shield');
+    must(act(g.room, g.a.id, { type: 'card', index: 0 }, 0, g.rng));
+    expect(viewFor(g.room, g.b.id, 0).players.find((x) => x.id === g.a.id)!.shield).toBe(null);
+    expect(g.a.shield).not.toBe(null);
+    const h = setup('turbo');
+    must(act(h.room, h.a.id, { type: 'card', index: 0 }, 0, h.rng));
+    expect(viewFor(h.room, h.a.id, 0).turn!.turbo).toBe(10);
+    expect(viewFor(h.room, h.b.id, 0).turn!.turbo).toBe(0);
+    go(h);
+    expect(h.room.events!.some((e) => e.type === 'card' && e.card === 'turbo')).toBe(true);
+  });
+  it('a card is still announced if the turn ends without a move', () => {
+    const g = setup('miss1');
+    must(act(g.room, g.a.id, { type: 'card', index: 0, target: g.b.id }, 0, g.rng));
+    expect(g.room.events!.some((e) => e.type === 'card')).toBe(false);
+    touch(g.room, g.b.id, 10 * 60_000); // somebody else is still around
+    tick(g.room, 10 * 60_000, g.rng); // the player who played the card went quiet and is skipped
+    expect(g.room.events!.some((e) => e.type === 'card' && e.card === 'miss1')).toBe(true);
+    expect(viewFor(g.room, g.b.id, 0).turn!.playerId).not.toBe(g.b.id); // and the victim does lose their chance
   });
 });
 

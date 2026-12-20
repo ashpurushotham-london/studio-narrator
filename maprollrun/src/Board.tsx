@@ -28,6 +28,10 @@ interface Props {
   /** how the drawn line was judged: allowed (green), not allowed (red), or not yet (yellow) */
   verdict?: 'ok' | 'bad' | null;
   onStroke?: (points: [number, number][]) => void;
+  /** the line so far, while the finger is still down */
+  onLive?: (points: [number, number][]) => void;
+  /** the stretch of road the drawn line is following right now, drawn as a green ghost under the finger */
+  ghost?: string[];
 }
 
 const BASE = [76, 76, 848, 848];
@@ -103,7 +107,7 @@ function Bush({ x, y, r }: { x: number; y: number; r: number }) {
   );
 }
 
-export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], moveSteps = {}, drawing = false, verdict = null, onStroke }: Props) {
+export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], moveSteps = {}, drawing = false, verdict = null, onStroke, onLive, ghost = [] }: Props) {
   const N = ringLen(S);
   const unit = 360 / S;
   const you = players.find((p) => p.id === youId);
@@ -112,6 +116,8 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
   // drawing a route: the line is kept in board units so the server can compare it with the roads
   const [pts, setPts] = useState<[number, number][]>([]);
   const down = useRef(false);
+  const liveRef = useRef<[number, number][]>([]);
+  const liveAt = useRef(0);
   const svgRef = useRef<SVGSVGElement>(null);
   // a finger on the board must draw, not scroll the page: the browser only honours this with a listener that is allowed to cancel
   useEffect(() => {
@@ -135,24 +141,29 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
     e.currentTarget.setPointerCapture(e.pointerId);
     down.current = true;
     setPts([svgPoint(e)]);
+    liveRef.current = [svgPoint(e)];
     onStroke?.([]); // a new line wipes the last verdict
   };
   const penMove = (e: React.PointerEvent<SVGRectElement>) => {
     if (!down.current) return;
     const q = svgPoint(e);
+    const now = performance.now();
+    if (now - liveAt.current > 90) { liveAt.current = now; onLive?.([...liveRef.current, q]); }
     setPts((cur) => {
       const last = cur[cur.length - 1];
       return last && Math.hypot(q[0] - last[0], q[1] - last[1]) < 4 ? cur : [...cur, q];
     });
+    liveRef.current.push(q);
   };
   const penUp = () => {
     if (!down.current) return;
     down.current = false;
     // keep at most 150 points, spread along the whole line
     const keep = pts.length > 150 ? Array.from({ length: 150 }, (_, i) => pts[Math.round((i * (pts.length - 1)) / 149)]) : pts;
+    onLive?.([]);
     onStroke?.(keep);
   };
-  const penCancel = () => { if (down.current) { down.current = false; setPts([]); } }; // the browser took the gesture: nothing was drawn
+  const penCancel = () => { if (down.current) { down.current = false; setPts([]); onLive?.([]); } }; // the browser took the gesture: nothing was drawn
   useEffect(() => { if (!drawing || (verdict === null && !down.current)) setPts([]); }, [drawing, verdict]);
 
   const ringSpaces = useMemo(() => Array.from({ length: N }, (_, n) => ({ n, ...coords(`R${n}`, S) })), [N, S]);
@@ -337,6 +348,15 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
 
       {/* trees stand over the grass and farmland */}
       {scenery.trees.map((t, i) => <Tree key={`t${i}`} {...t} />)}
+
+      {/* the road the drawn line is following: a green ghost snapped to the spaces */}
+      {ghost.length > 0 && you && (
+        <g pointerEvents="none">
+          <polyline points={[coords(you.space, S), ...ghost.map((id) => pos(id, S))].map((c) => `${c.x},${c.y}`).join(' ')}
+            fill="none" stroke="#2bb673" strokeOpacity=".55" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" />
+          {ghost.map((id, i) => { if (id[0] === 'P') return null; const c = pos(id, S); return <circle key={`${id}-${i}`} cx={c.x} cy={c.y} r="7" fill="#fff" stroke="#2bb673" strokeWidth="3" />; })}
+        </g>
+      )}
 
       {/* selected route */}
       {selected && (

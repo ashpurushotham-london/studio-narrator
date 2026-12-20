@@ -2,7 +2,7 @@ import {
   PORTAL_COST, angleOf, coords, halfRing, isFarmland, isRing, mod, neighbours, parse, portalRingSpace, portalsFor, progressOf,
   portalCoords, ringLen, sectorOf, spokesFor, startSpace, vehicleSpace, type Transport,
 } from './board';
-import { TRACE, distToPoly, polyLen, traceScore, type Pt } from './trace';
+import { TRACE, bestPrefix, distToPoly, polyLen, type Pt } from './trace';
 import { CARDS, CARD_KINDS, type CardKind } from './cards';
 import type { Action, Blocker, GameEvent, Pending, Plan, Player, PublicPlayer, Room, Snapshot, Turn, View } from './types';
 
@@ -10,6 +10,7 @@ export type Rng = () => number;
 export const MAX_PLAYERS = 12;
 export const HAND_SIZE = 5;
 const AWAY_MS = 75_000;
+export const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dash', 'Echo', 'Fizz', 'Gus', 'Hana', 'Iggy', 'Juno', 'Kit', 'Lumi'];
 const MAX_PLANS = 500;
 export const BLOCKER_LIFE_MS = 60_000; // a roadblock stays this long, then drives off and turns up somewhere else
 export const BLOCKER_LEAVE_MS = 2_600; // time it takes to turn left and leave the board
@@ -171,6 +172,7 @@ function enterCost(room: Room, p: Player, to: string): number {
 interface Sim {
   space: string; left: number; outer: number; half: boolean; lap: boolean; hasKey: boolean;
   visited: number[]; path: string[]; portals: number[];
+  free?: boolean; // a drawn line has been followed to its end: the rest of the route is up to the game
 }
 
 function allowed(p: Player, to: string): boolean {
@@ -243,9 +245,15 @@ function stepSim(c: Mover, item: string, spoke: number, S: number) {
   if (item === startSpace(spoke) && c.outer >= halfRing(S)) c.lap = true; // back at your own start, by the ring or by a spoke
 }
 
-/** `near` limits the search to spaces close to a drawn line, so even a very long roll can be checked against a stroke. */
-export function plansFor(room: Room, p: Player, steps: number, near?: (id: string) => boolean): Plan[] {
-  const cap = near ? 3000 : MAX_PLANS;
+/**
+ * A drawn line limits the search to spaces close to it, so even a very long roll can be checked against a stroke.
+ * Once a route reaches the spot where the line ended (`endZone`) it is free to go anywhere: the game fills in the rest.
+ */
+interface Guide { near: (id: string) => boolean; endZone: (id: string) => boolean }
+
+export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): Plan[] {
+  const near = guide?.near;
+  const cap = guide ? 3000 : MAX_PLANS;
   const S = room.S, need = halfRing(S), own = startSpace(p.spoke);
   const myPortals = openPortals(room, p);
   const toCore = p.hasKey && p.lap ? stepsToCore(S, p, p.space, p.outer, p.lap) : 999; // the exact roll that gets this piece into the Core
@@ -271,7 +279,7 @@ export function plansFor(room: Room, p: Player, steps: number, near?: (id: strin
     const pr = parse(s.space);
     if (pr.t === 'R' && pr.n % 6 === 3 && s.half) {
       const j = (pr.n - 3) / 6;
-      if (myPortals.includes(j) && !s.visited.includes(j) && s.left >= PORTAL_COST[p.transport] && (!near || near(`P${j}`))) {
+      if (myPortals.includes(j) && !s.visited.includes(j) && s.left >= PORTAL_COST[p.transport] && (!near || s.free || near(`P${j}`))) {
         moved = true;
         go({ ...s, left: s.left - PORTAL_COST[p.transport], visited: [...s.visited, j], hasKey: s.hasKey || p.keyPortal === j, path: [...s.path, `P${j}`], portals: [...s.portals, j] });
       }
@@ -279,7 +287,7 @@ export function plansFor(room: Room, p: Player, steps: number, near?: (id: strin
     const unl = s.lap && s.hasKey;
     for (const e of neighbours(s.space, S, p.transport, p.spoke, unl)) {
       if (!allowed(p, e.to)) continue;
-      if (near && !near(e.to)) { moved = true; continue; } // off the drawn line: not a dead end, just not wanted
+      if (near && !s.free && !near(e.to)) { moved = true; continue; } // off the drawn line: not a dead end, just not wanted
       // a car or bus that reaches a roadblock runs into it: the rest of the roll is lost and it slides back
       if (p.transport !== 'H' && !ignoresRoadblocks(p) && blockerAt(room, e.to)) {
         moved = true;
@@ -308,6 +316,7 @@ export function plansFor(room: Room, p: Player, steps: number, near?: (id: strin
       }
       moved = true;
       const next = advance(s, e.to, !!e.ring, cost, need, p.spoke, S, own);
+      if (guide && !s.free && guide.endZone(e.to)) next.free = true;
       go(next);
     }
     if (!moved) record(s, true);
@@ -316,8 +325,15 @@ export function plansFor(room: Room, p: Player, steps: number, near?: (id: strin
   return [...out.values()];
 }
 
-/** Find the legal move that a drawn line follows, or say why there is none. */
-function traceMove(room: Room, p: Player, steps: number, points: unknown): Plan | string {
+/** What a drawn line turned into: one route, or a few ways to finish it for the player to choose from. */
+interface Traced { options: Plan[]; drawn: number; total: number }
+
+/**
+ * Find the legal move that a drawn line follows, or say why there is none. The line does not have to be exactly the
+ * length of the roll: extra at the end is ignored, and if it stops short the game finishes the route along the road.
+ * When there is more than one way to finish, they are offered as choices.
+ */
+function traceMove(room: Room, p: Player, steps: number, points: unknown): Traced | string {
   const S = room.S;
   const raw = Array.isArray(points) ? points : [];
   const stroke: Pt[] = [];
@@ -328,17 +344,35 @@ function traceMove(room: Room, p: Player, steps: number, points: unknown): Plan 
   const at = (id: string): Pt => { const c = id[0] === 'P' ? portalCoords(Number(id.slice(1)), S) : coords(id, S); return [c.x, c.y]; };
   const start = at(p.space);
   if (distToPoly(start, [stroke[0]]) > TRACE.startTol) return 'Start your line on your own piece.';
-  const plans = plansFor(room, p, steps, (id) => distToPoly(at(id), stroke) <= TRACE.near);
+  const tip = stroke[stroke.length - 1];
+  const plans = plansFor(room, p, steps, {
+    near: (id) => distToPoly(at(id), stroke) <= TRACE.near,
+    endZone: (id) => distToPoly(at(id), [tip]) <= TRACE.endTol,
+  });
   const moving = plans.filter((pl) => pl.dest !== p.space || pl.portals.length > 0 || pl.stopShort);
-  let best: Plan | null = null, bestScore = Infinity;
-  for (const pl of moving.length ? moving : plans) {
-    if (pl.path.length === 0) continue;
-    const route: Pt[] = [start, ...pl.path.map(at)];
-    const sc = traceScore(stroke, route);
-    if (sc.worst > TRACE.maxScore || sc.end > TRACE.endTol) continue;
-    if (sc.score < bestScore) { bestScore = sc.score; best = pl; }
+  const pool = (moving.length ? moving : plans).filter((pl) => pl.path.length > 0);
+  const hit = bestPrefix(stroke, start, pool.map((pl) => pl.path), at);
+  const none = `That path is not allowed. Start on your piece and follow the roads: ${steps} step${steps === 1 ? '' : 's'} in all.`;
+  if (!hit) return none;
+  const key = hit.path.join('>');
+  const spaces = (path: string[]) => path.filter((x) => x[0] !== 'P').length;
+  const exact = pool.find((pl) => pl.path.join('>') === key);
+  // a line that ends exactly where a legal move ends is that move; otherwise the game finishes the route
+  const matching = exact ? [exact] : pool.filter((pl) => pl.path.length > hit.k && pl.path.slice(0, hit.k).join('>') === key);
+  if (matching.length === 0) return none;
+  let options = matching;
+  if (matching.length > 1) {
+    const ranked = rankPlans(room, p, matching);
+    const seen = new Set<string>();
+    options = [];
+    for (const pl of ranked) {
+      const g = `${pl.kind}|${pl.portals.length > 0}|${pl.bump ? 'b' : ''}${pl.stopShort ?? ''}`;
+      if (seen.has(g) || options.length >= 4) continue;
+      seen.add(g);
+      options.push(pl);
+    }
   }
-  return best ?? `That path is not allowed. Follow the roads from your piece for exactly ${steps} step${steps === 1 ? '' : 's'}.`;
+  return { options, drawn: spaces(hit.path), total: steps };
 }
 
 function advance(s: Sim, to: string, ring: boolean, cost: number, need: number, spoke: number, S: number, own: string): Sim {
@@ -612,6 +646,28 @@ export function act(room: Room, playerId: string, action: Action, now: number, r
       if (playerId !== room.hostId) return fail('Only the host can start the game.');
       res = startGame(room, rng, now);
       break;
+    case 'addBot': {
+      if (room.phase !== 'lobby') return fail('Bots can only join before the game starts.');
+      if (playerId !== room.hostId) return fail('Only the host can add a bot.');
+      if (room.players.length >= MAX_PLAYERS) return fail('This room is full (12 players).');
+      const taken = new Set(room.players.map((x) => x.name.toLowerCase()));
+      const name = BOT_NAMES.map((n) => `Bot ${n}`).find((n) => !taken.has(n.toLowerCase())) ?? `Bot ${room.players.length + 1}`;
+      const bot = makePlayer(randomId(rng), randomId(rng, 20), name, room.players.length, now);
+      bot.bot = true;
+      room.players.push(bot);
+      res = OK;
+      break;
+    }
+    case 'removeBot': {
+      if (room.phase !== 'lobby') return fail('Bots can only be removed before the game starts.');
+      if (playerId !== room.hostId) return fail('Only the host can remove a bot.');
+      const target = byId(room, String(action.id));
+      if (!target?.bot) return fail('That player is not a bot.');
+      room.players = room.players.filter((x) => x.id !== target.id);
+      room.players.forEach((x, i) => { x.color = i; });
+      res = OK;
+      break;
+    }
     case 'rematch':
       if (room.phase !== 'finished') return fail('The game is not over.');
       if (playerId !== room.hostId) return fail('Only the host can start a rematch.');
@@ -633,14 +689,15 @@ function leave(room: Room, p: Player): ActResult {
   if (room.phase === 'lobby') {
     room.players = room.players.filter((x) => x.id !== p.id);
     room.players.forEach((x, i) => { x.color = i; });
-    if (room.hostId === p.id && room.players[0]) room.hostId = room.players[0].id;
+    room.players = room.players.filter((x) => x.bot).length === room.players.length ? [] : room.players; // a room with only bots left is empty
+    if (room.hostId === p.id) { const next = room.players.find((x) => !x.bot); if (next) room.hostId = next.id; }
     return OK;
   }
   p.out = true;
   log(room, `${p.name} left the game.`);
-  if (room.hostId === p.id) { const next = room.players.find((x) => !x.out); if (next) room.hostId = next.id; }
+  if (room.hostId === p.id) { const next = room.players.find((x) => !x.out && !x.bot); if (next) room.hostId = next.id; }
   if (room.phase === 'playing') {
-    if (room.players.filter(active).length < 2 && room.finished.length === 0) endGame(room);
+    if ((room.players.filter(active).length < 2 || room.players.filter((x) => active(x) && !x.bot).length === 0) && room.finished.length === 0) endGame(room);
     else if (room.turn?.playerId === p.id) endTurn(room);
   }
   return OK;
@@ -650,7 +707,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
   if (room.phase !== 'playing' || !room.turn) return fail('The game is not running.');
   const t: Turn = room.turn;
   if (t.playerId !== p.id) return fail('It is not your turn.');
-  if (action.type !== 'move' && action.type !== 'trace') t.traced = null; // a card or a swap changes the roll: draw again
+  if (action.type !== 'move' && action.type !== 'trace') { t.traced = null; t.tracedOptions = []; t.tracedInfo = null; } // a card or a swap changes the roll: draw again
   switch (action.type) {
     case 'swap': {
       if (t.stage !== 'start') return fail('You can change transport only before you roll.');
@@ -699,8 +756,10 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
     case 'trace': {
       if (t.stage !== 'rolled' || !t.roll) return fail('Roll first, then draw your route.');
       const found = traceMove(room, p, t.roll.steps + t.turbo, action.points);
-      if (typeof found === 'string') { t.traced = null; return fail(found); }
-      t.traced = found;
+      if (typeof found === 'string') { t.traced = null; t.tracedOptions = []; return fail(found); }
+      t.tracedOptions = found.options;
+      t.traced = found.options.length === 1 ? found.options[0] : null;
+      t.tracedInfo = { drawn: found.drawn, total: found.total };
       return OK;
     }
     case 'move': {
@@ -708,7 +767,8 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       const steps = t.roll.steps + t.turbo;
       const key = (action.path ?? []).join('>');
       // a route drawn on the board was already checked against the rules when it was drawn
-      const plans = t.traced && t.traced.path.join('>') === key ? [t.traced] : plansFor(room, p, steps);
+      const drawn = (t.tracedOptions ?? []).filter((x) => x.path.join('>') === key);
+      const plans = drawn.length ? drawn : plansFor(room, p, steps);
       const plan = plans.find((x) => x.path.join('>') === key);
       if (!plan) return fail('That move is not possible.');
       emit(room, { type: 'move', by: p.id, steps: plan.path.filter((x) => x[0] !== 'P').length, transport: p.transport, text: `${p.name} moved ${plan.steps}` });
@@ -732,7 +792,8 @@ function tickAway(room: Room, now: number): boolean {
   if (room.phase !== 'playing' || !room.turn) return false;
   const p = byId(room, room.turn.playerId);
   if (!p || now - p.lastSeen < AWAY_MS) return false;
-  if (room.players.filter((x) => active(x) && now - x.lastSeen < AWAY_MS).length === 0) return false;
+  if (p.bot) return false; // a bot is never away
+  if (room.players.filter((x) => active(x) && !x.bot && now - x.lastSeen < AWAY_MS).length === 0) return false;
   log(room, `${p.name} is away: their turn is skipped.`);
   p.pending = null;
   endTurn(room);
@@ -789,6 +850,28 @@ function stepsToCore(S: number, p: Player, space: string, outer: number, lap: bo
   return distTable(S, p.transport, p.spoke).get(`${space}|${Math.min(outer, halfRing(S))}|${lap ? 1 : 0}`) ?? 999;
 }
 
+/** Steps from where this player stands to the Core if they travelled by `t` (the Core needs exactly this many). */
+export function coreSteps(room: Room, p: Player, t: Transport): number {
+  return distTable(room.S, t, p.spoke).get(`${p.space}|${Math.min(p.outer, halfRing(room.S))}|${p.lap ? 1 : 0}`) ?? 999;
+}
+
+const reachCache = new Map<string, Map<string, number>>();
+/** Plain walking distance from one space to every other, for a given mover (no Core, no lap rules). */
+function reachFrom(S: number, t: Transport, spoke: number, from: string): Map<string, number> {
+  const ck = `${S}|${t}|${spoke}|${from}`;
+  const hit = reachCache.get(ck);
+  if (hit) return hit;
+  const dist = new Map<string, number>([[from, 0]]);
+  let frontier = [from];
+  for (let d = 1; frontier.length; d++) {
+    const next: string[] = [];
+    for (const id of frontier) for (const e of neighbours(id, S, t, spoke, false)) if (!dist.has(e.to)) { dist.set(e.to, d); next.push(e.to); }
+    frontier = next;
+  }
+  reachCache.set(ck, dist);
+  return dist;
+}
+
 const KIND_ORDER = { core: 0, outer: 1, inner: 2, spoke: 3, footpath: 4 } as const;
 
 /** Sort the choices best first and mark the few likeliest ones (one per kind of road) as `top`. */
@@ -798,12 +881,24 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
   const moving = plans.filter((pl) => pl.dest !== p.space || pl.portals.length > 0 || pl.stopShort);
   if (moving.length > 0) plans = moving;
   const myPortals = openPortals(room, p);
-  const unvisited = myPortals.filter((j) => !p.visited.includes(j)).length;
+  const unvisitedList = myPortals.filter((j) => !p.visited.includes(j));
+  const unvisited = unvisitedList.length;
   for (const pl of plans) {
     const d = pl.bump ? pl.bounceTo! : pl.dest;
     pl.top = false;
     pl.kind = d === 'CORE' || d[0] === 'C' ? 'core' : d[0] === 'R' ? 'outer' : d[0] === 'I' ? 'inner' : d[0] === 'M' ? 'footpath' : 'spoke';
-    const togo = stepsToCore(room.S, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap);
+    let togo = stepsToCore(room.S, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap);
+    // while the key is hidden the way to the Core runs by a portal: a move that leaves you far from every unopened portal is not progress
+    if (!p.hasKey && pl.portals.length === 0 && unvisitedList.length > 0) {
+      const walk = reachFrom(room.S, p.transport, p.spoke, d), visit = p.transport === 'H' ? 2 : p.transport === 'C' ? 3 : 4;
+      let best = Infinity;
+      for (const j of unvisitedList) {
+        const rs = `R${6 * j + 3}`, w = walk.get(rs);
+        if (w == null) continue;
+        best = Math.min(best, w + visit + stepsToCore(room.S, p, rs, pl.outer ?? p.outer, pl.lap ?? p.lap));
+      }
+      if (best < Infinity) togo = best;
+    }
     // keys: each portal still unopened is expected extra work; a visit also pays a card. Never uses where the key really is.
     const keyWork = p.hasKey ? 0 : 1.2 * Math.max(0, unvisited - pl.portals.length);
     pl.rest = Math.round((togo + keyWork + (pl.blocked ? 0.5 : 0)) * 10) / 10;
@@ -848,7 +943,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
   const players: PublicPlayer[] = room.players.map((o) => ({
     id: o.id, name: o.name, color: o.color, spoke: o.spoke, transport: o.transport, space: o.space, hasKey: o.hasKey, lap: o.lap,
     half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, shield: o.shield?.kind ?? null, rain: o.rain, pending: o.pending?.kind ?? null,
-    finishedRank: o.finishedRank, away: now - o.lastSeen > AWAY_MS,
+    finishedRank: o.finishedRank, away: !o.bot && now - o.lastSeen > AWAY_MS, bot: !!o.bot,
   }));
   let plans: Plan[] = [];
   if (mine && t!.stage === 'rolled' && t!.roll) plans = rankPlans(room, me, plansFor(room, me, t!.roll.steps + t!.turbo));
@@ -868,7 +963,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
-    turn: t ? { ...t, traced: undefined } : t, trace: mine && t?.stage === 'rolled' ? t.traced ?? null : null, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
+    turn: t ? { ...t, traced: undefined, tracedOptions: undefined, tracedInfo: undefined } : t, trace: mine && t?.stage === 'rolled' ? t.traced ?? null : null, traceOptions: mine && t?.stage === 'rolled' ? t.tracedOptions ?? [] : [], traceInfo: mine && t?.stage === 'rolled' ? t.tracedInfo ?? null : null, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
     spent: Object.entries(room.spent ?? {}).map(([portal, by]) => ({ portal: Number(portal), by })),
     // what a player opened is private: others learn only that a card was drawn, and which portal if (and only if) a key was found there
     events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined, portal: e.found ? e.portal : undefined } : e)),

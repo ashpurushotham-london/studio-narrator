@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Board } from '../Board';
 import { color, T_DICE, T_ICON, T_NAME } from '../palette';
 import { CARDS, type CardKind } from '../shared/cards';
-import { startSpace } from '../shared/board';
+import { coords, portalCoords, startSpace } from '../shared/board';
+import { bestPrefix, type Pt } from '../shared/trace';
 import { buzz, feedbackOn, setFeedback, sfx } from '../feedback';
 import type { useGameEvents } from '../useGameEvents';
 import type { Plan, Action, View } from '../shared/types';
@@ -87,6 +88,9 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const [drawMode, setDrawMode] = useState(false);
   const [verdict, setVerdict] = useState<'ok' | 'bad' | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const [live, setLive] = useState<string[]>([]); // the road the finger is following right now
+  const [optSel, setOptSel] = useState<number | null>(null);
+  const [optsGone, setOptsGone] = useState<string | null>(null);
   useEffect(() => {
     if (!fx.shake) return;
     setShaking(true);
@@ -146,14 +150,32 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   for (const e of view.events) if (e.type === 'move' && e.by && e.steps != null) moveSteps[e.by] = e.steps;
   const traceKey = view.trace ? view.trace.path.join('>') : '';
   const going = drawMode && mine && stage === 'rolled' && !!traceKey && dismissed !== traceKey;
-  const startDrawing = () => { setDrawMode(true); setSel(null); setMsg(''); setVerdict(null); setDismissed(null); };
-  const stopDrawing = () => { setDrawMode(false); setVerdict(null); setMsg(''); };
-  const onStroke = async (points: [number, number][]) => {
-    if (points.length === 0) { setVerdict(null); setMsg(''); return; } // a new line starts
+  // A drawn line that stops short can be finished in several ways: then the choices are shown as ▶ on the board.
+  const optKey = view.traceOptions.map((o) => o.path.join('>')).join('|');
+  const choosing = drawMode && mine && stage === 'rolled' && view.traceOptions.length > 1 && optsGone !== optKey;
+  const startDrawing = () => { setDrawMode(true); setSel(null); setMsg(''); setVerdict(null); setDismissed(null); setLive([]); setOptSel(null); };
+  const stopDrawing = () => { setDrawMode(false); setVerdict(null); setMsg(''); setLive([]); setOptSel(null); };
+  useEffect(() => { setOptSel(null); }, [optKey]);
+  const pickOption = (i: number) => {
     if (busy) return;
-    setDismissed(null);
+    if (optSel === i) void run({ type: 'move', path: view.traceOptions[i].path });
+    else setOptSel(i);
+  };
+  /** While the finger is down: which stretch of road is the line following, and how many spaces is that? */
+  const onLive = (points: [number, number][]) => {
+    if (points.length < 2) { setLive([]); return; }
+    const at = (id: string): Pt => { const c = id[0] === 'P' ? portalCoords(Number(id.slice(1)), view.S) : coords(id, view.S); return [c.x, c.y]; };
+    const start = at(me.space);
+    const hit = bestPrefix(points as Pt[], start, view.plans.map((pl) => pl.path).filter((x) => x.length > 0), at);
+    setLive(hit ? hit.path : []);
+  };
+  const liveSpaces = live.filter((x) => x[0] !== 'P').length;
+  const onStroke = async (points: [number, number][]) => {
+    if (points.length === 0) { setVerdict(null); setMsg(''); setOptsGone(optKey); return; } // a new line starts
+    if (busy) return;
+    setDismissed(null); setLive([]);
     const ok = await run({ type: 'trace', points });
-    if (ok) { setVerdict('ok'); buzz([18]); return; }
+    if (ok) { setVerdict('ok'); setOptsGone(null); buzz([18]); return; }
     setVerdict('bad'); sfx('blocked', 0.6); buzz([40, 50, 40]);
     window.setTimeout(() => { setVerdict(null); setMsg(''); }, 2200);
   };
@@ -207,14 +229,16 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         portals={me.half ? view.you.portals : []}
         visited={view.you.visited}
         keyFound={view.you.keyFound}
-        plans={drawMode ? (view.trace ? [view.trace] : []) : mine && stage === 'rolled' ? view.plans : []}
+        plans={drawMode ? (choosing ? view.traceOptions : view.trace ? [view.trace] : []) : mine && stage === 'rolled' ? view.plans : []}
         blockers={view.blockers}
         spent={view.spent}
         moveSteps={moveSteps}
-        visible={drawMode ? [0] : shown.map((x) => x.i)}
-        sel={drawMode ? (view.trace ? 0 : null) : sel}
-        onPick={drawMode ? undefined : pick}
-        drawing={drawMode && mine && stage === 'rolled' && !going}
+        visible={drawMode ? (choosing ? view.traceOptions.map((_, i) => i) : [0]) : shown.map((x) => x.i)}
+        sel={drawMode ? (choosing ? optSel : view.trace ? 0 : null) : sel}
+        onPick={drawMode ? (choosing ? pickOption : undefined) : pick}
+        drawing={drawMode && mine && stage === 'rolled' && !going && !choosing}
+        ghost={drawMode && !going && !choosing ? live : []}
+        onLive={onLive}
         verdict={verdict}
         onStroke={onStroke}
         turnId={turn?.playerId ?? null}
@@ -224,13 +248,24 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         <div className={`drawbar ${verdict === 'bad' ? 'bad' : going ? 'ok' : ''}`} role="status" data-testid="drawbar">
           {going ? (
             <>
-              <span>✅ Allowed. Going this way…</span>
+              <span>
+                ✅ {view.traceInfo && view.traceInfo.drawn < view.traceInfo.total
+                  ? `You drew ${view.traceInfo.drawn} of ${view.traceInfo.total} steps. The game finishes the road for you.`
+                  : 'Allowed. Going this way…'}
+              </span>
               <button className="btn ghost small" onClick={() => { if (traceKey) setDismissed(traceKey); setVerdict(null); }}>Cancel</button>
+            </>
+          ) : choosing ? (
+            <>
+              <span>👉 {view.traceInfo ? `You drew ${view.traceInfo.drawn} of ${view.traceInfo.total} steps. ` : ''}Tap where you want to finish: tap once to preview, again to go.</span>
+              <button className="btn ghost small" onClick={() => { setOptsGone(optKey); setOptSel(null); }}>Draw again</button>
             </>
           ) : verdict === 'bad' && msg ? (
             <span>⛔ {msg}</span>
+          ) : live.length > 0 ? (
+            <span>✏️ {Math.min(liveSpaces, steps)} of {steps} step{steps === 1 ? '' : 's'}{liveSpaces >= steps ? ': that is the full move, lift your finger' : ': keep going, or lift your finger to let the game finish the road'}</span>
           ) : (
-            <span>✏️ Draw along the roads from your piece: {steps} step{steps === 1 ? '' : 's'}</span>
+            <span>✏️ Draw along the roads from your piece: {steps} step{steps === 1 ? '' : 's'}. A line that is a little short or long is fine.</span>
           )}
         </div>
       )}

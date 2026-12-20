@@ -38,13 +38,18 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
         <ul className="plist">
           {view.players.map((p) => (
             <li key={p.id}>
-              <span className="dot" style={{ background: color(p.color) }}>{T_ICON.H}</span>
-              <span className="name">{p.name}{p.id === view.youId && <em> (you)</em>}</span>
+              <span className="dot" style={{ background: color(p.color) }}>{p.bot ? '🤖' : T_ICON.H}</span>
+              <span className="name">{p.name}{p.id === view.youId && <em> (you)</em>}{p.bot && <em> (bot)</em>}</span>
               {p.id === view.hostId && <span title="Host">👑</span>}
+              {host && p.bot && <button className="btn ghost small" aria-label={`Remove ${p.name}`} data-testid={`remove-${p.name}`} onClick={() => run({ type: 'removeBot', id: p.id })}>✕</button>}
             </li>
           ))}
         </ul>
-        {n < 2 && <p className="hint center">Waiting for at least one more player…</p>}
+        {host && n < 12 && (
+          <button className="btn ghost" data-testid="add-bot" onClick={() => run({ type: 'addBot' })}>🤖 Add a bot</button>
+        )}
+        {host && <p className="hint center">A bot plays by itself, so you can test alone or fill a table. It works next to real players too.</p>}
+        {n < 2 && <p className="hint center">Waiting for at least one more player… or add a bot.</p>}
         {n >= 9 && <p className="hint center">9 or more players use the bigger wheel: 12 spokes and 72 ring spaces.</p>}
       </section>
 

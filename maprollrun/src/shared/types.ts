@@ -39,6 +39,8 @@ export interface Player {
   finishedRank: number | null;
   out: boolean; // left the game
   lastSeen: number;
+  /** played by the game itself: no phone, takes its turn when the room is polled */
+  bot?: boolean;
 }
 
 export interface Turn {
@@ -50,6 +52,9 @@ export interface Turn {
   turbo: number;
   /** the route a drawn line was matched to (checked against the rules), waiting for the move */
   traced?: Plan | null;
+  /** every way a drawn line could be finished (one means the game went ahead with it) */
+  tracedOptions?: Plan[];
+  tracedInfo?: { drawn: number; total: number } | null;
 }
 
 export interface GameEvent {
@@ -116,6 +121,8 @@ export type Action =
   | { type: 'card'; index: number; target?: string }
   | { type: 'move'; path: string[] }
   | { type: 'trace'; points: [number, number][] }
+  | { type: 'addBot' }
+  | { type: 'removeBot'; id: string }
   | { type: 'rematch' }
   | { type: 'leave' };
 
@@ -137,6 +144,7 @@ export interface PublicPlayer {
   pending: 'marsh' | 'flood' | null;
   finishedRank: number | null;
   away: boolean;
+  bot: boolean;
 }
 
 export interface View {
@@ -163,6 +171,10 @@ export interface View {
   plans: Plan[];
   /** the legal route the player's drawn line was matched to, if any */
   trace: Plan | null;
+  /** more than one way to finish a short line: the player picks */
+  traceOptions: Plan[];
+  /** how many of the rolled steps the line covered */
+  traceInfo: { drawn: number; total: number } | null;
   targets: Record<number, string[]>; // card index -> players it can be played on
   canSwap: Transport[];
   deckCount: number;

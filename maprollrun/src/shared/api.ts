@@ -1,3 +1,4 @@
+import { botStep } from './bots';
 import { act, type ActResult, cleanName, joinRoom, newRoom, randomId, tick, touch, viewFor, type Rng } from './engine';
 import type { Action, Room, View } from './types';
 
@@ -122,7 +123,8 @@ async function state(store: RoomStore, req: Extract<ApiRequest, { op: 'state' }>
     if (!authed(room, req.playerId, req.token)) return { changed: false, value: false };
     const a = touch(room, req.playerId, now);
     const b = tick(room, now, rng);
-    return { changed: a || b, value: true };
+    const c = botStep(room, now, rng);
+    return { changed: a || b || c, value: true };
   });
   if (out === 'missing') return err(404, 'This room has ended.');
   if (!out.value) return err(403, 'You are not in this room any more.');

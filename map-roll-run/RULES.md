@@ -53,7 +53,15 @@
 ## Drawing a route
 - After rolling, a player may draw the route they want on the board with a finger or the mouse, starting on their own piece, instead of picking from the list of routes.
 - The game follows the drawn line along the roads and only accepts it if it is a legal move for exactly the rolled number of steps (portal visits, roadblock stops and the exact roll into the Core included). Anything else is refused with a message and the player draws again.
+- The line does not have to be exact. A line that runs past the end of the move is cut where the move ends. A line that stops short is finished along the road by the game: if there is only one way to finish, it just does; if there are several (for example at a spoke or a start space) up to four finishing points are offered as ▶ markers, tap one to preview and again to go, or draw again.
+- While the finger is down the board shows the stretch of road the line is following and a counter such as "3 of 5 steps".
 - An accepted route is shown on the board and the move is made after a moment; the player can cancel in that moment. Playing a card or changing the roll clears a drawn route.
+
+## Bots
+- The host can add a bot (and remove it) in the lobby, alone or next to real players, up to the 12-player limit. A bot is an ordinary player played by the game: it takes one step of its turn (change transport, roll, maybe one card, move) whenever the room has been quiet for about a second, so everybody can watch it.
+- A bot only plays while at least one person is connected, is never counted as away, and cannot be added once the game has started.
+- Its play is simple: it prefers a car, becomes a walker to step round a roadblock or to hit the exact roll into the Core, goes for portals while its key is hidden, then for the Core, plays an attack card on a random legal target about half the time, and never chooses to run into a roadblock if another move exists.
+- While a player's key is hidden the "likeliest routes" are ranked by how close the move leaves them to the nearest unopened portal, not by distance to the Core.
 
 ## Roadblocks
 

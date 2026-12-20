@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { act, joinRoom, newRoom, openPortals, plansFor, startGame, tick, viewFor, type Rng } from './shared/engine';
 import { coords, halfRing, neighbours, portalCoords, portalsFor, ringLen, startSpace } from './shared/board';
 import { DECK_SIZE } from './shared/cards';
+import { BOT_PAUSE_MS, botStep, botTurnStep } from './shared/bots';
 import type { Action, Room } from './shared/types';
 
 function seeded(seed: number): Rng {
@@ -432,7 +433,8 @@ describe('drawing a route', () => {
       const p = cur(room);
       p.transport = t; p.half = true; p.space = 'R20'; p.outer = 26; p.hasKey = false;
       rolled(room, steps);
-      const plans = plansFor(room, p, steps).filter((x) => x.path.length > 0 && !x.bump && !x.stopShort);
+      // a route that doubles back over the same space cannot be told apart by a drawn line, so leave those out
+      const plans = plansFor(room, p, steps).filter((x) => x.path.length > 0 && !x.bump && !x.stopShort && new Set(x.path).size === x.path.length);
       for (const pl of plans.filter((_, i) => i % 7 === 0).slice(0, 12)) {
         tried++;
         const r = act(room, p.id, { type: 'trace', points: draw(room, p.space, pl.path, 12, tried) }, 0, rng);
@@ -441,7 +443,7 @@ describe('drawing a route', () => {
         if (got.path.join('>') !== pl.path.join('>') && got.dest !== pl.dest) wrong++;
       }
     }
-    expect(tried).toBeGreaterThan(40);
+    expect(tried).toBeGreaterThan(15);
     expect(wrong).toBe(0);
   });
 
@@ -476,13 +478,46 @@ describe('drawing a route', () => {
     expect((away as { error: string }).error).toMatch(/piece/i);
     // a tap is not a route
     expect(act(room, p.id, { type: 'trace', points: [here, [here[0] + 3, here[1]]] }, 0, rng).ok).toBe(false);
-    // the right road but one space short of the roll
+    // a line that stops short is finished along the road, and one that runs on is cut at the end of the roll
     const full = plansFor(room, p, 6).find((x) => x.dest === 'R26')!;
     const short = draw(room, p.space, full.path.slice(0, 4), 4, 3);
-    expect(act(room, p.id, { type: 'trace', points: short }, 0, rng).ok).toBe(false);
-    expect(room.turn!.traced).toBeFalsy();
+    must(act(room, p.id, { type: 'trace', points: short }, 0, rng));
+    expect(room.turn!.traced!.dest).toBe('R26');
+    expect(room.turn!.tracedInfo).toEqual({ drawn: 4, total: 6 });
+    const long = draw(room, p.space, [...full.path, 'R27', 'R28'], 4, 4);
+    must(act(room, p.id, { type: 'trace', points: long }, 0, rng));
+    expect(room.turn!.traced!.dest).toBe('R26');
     // and a move that was never offered or drawn is still refused
     expect(act(room, p.id, { type: 'move', path: ['R21'] }, 0, rng).ok).toBe(false);
+  });
+
+  it('offers a few ways to finish when a short line leaves more than one road open', () => {
+    const { room, rng } = game(4, 2, 'first', true);
+    const p = cur(room), other = room.players.find((x) => x.id !== p.id)!;
+    p.transport = 'H'; p.space = 'R20'; p.outer = 26; p.half = true;
+    rolled(room, 5);
+    // four spaces along the ring ends on a start space, where the walker may carry on or turn down the spoke
+    const line = draw(room, p.space, ['R21', 'R22', 'R23', 'R24'], 3, 5);
+    must(act(room, p.id, { type: 'trace', points: line }, 0, rng));
+    const opts = room.turn!.tracedOptions!;
+    expect(opts.length).toBeGreaterThan(1);
+    expect(opts.length).toBeLessThanOrEqual(4);
+    expect(room.turn!.traced).toBeNull();
+    expect(room.turn!.tracedInfo).toEqual({ drawn: 4, total: 5 });
+    expect(viewFor(room, p.id, 0).traceOptions.length).toBe(opts.length);
+    expect(viewFor(room, other.id, 0).traceOptions).toEqual([]);
+    const pick = opts[opts.length - 1];
+    must(act(room, p.id, { type: 'move', path: pick.path }, 0, rng));
+    expect(p.space).toBe(pick.dest);
+    // a line that ends exactly where a legal move ends is that move and nothing else
+    const { room: r2, rng: g2 } = game(4, 2, 'first', true);
+    const q = cur(r2);
+    q.transport = 'H'; q.space = 'R20'; q.outer = 26; q.half = true;
+    rolled(r2, 4);
+    const exact = plansFor(r2, q, 4).find((x) => x.dest === 'R24' && x.path.every((id) => id[0] === 'R'))!;
+    must(act(r2, q.id, { type: 'trace', points: draw(r2, q.space, exact.path, 3, 6) }, 0, g2));
+    expect(r2.turn!.traced!.dest).toBe('R24');
+    expect(r2.turn!.tracedOptions!.length).toBe(1);
   });
 
   it('forgets a drawn route when a card changes the roll, and only the player whose turn it is can draw', () => {
@@ -935,5 +970,103 @@ describe('roadblocks', () => {
       }
       expect(room.phase).toBe('finished');
     }
+  });
+});
+
+describe('bots', () => {
+  const lobby = () => {
+    const rng = seeded(11);
+    const { room, player } = newRoom('1234', 'Host', 0, rng);
+    return { room, host: player, rng };
+  };
+
+  it('lets the host add and remove bots next to real players, and nobody else', () => {
+    const { room, host, rng } = lobby();
+    const j = joinRoom(room, 'Guest', 0, rng);
+    if (!j.ok) throw new Error(j.error);
+    must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    expect(room.players.map((x) => !!x.bot)).toEqual([false, false, true, true]);
+    expect(new Set(room.players.map((x) => x.name)).size).toBe(4);
+    expect(act(room, j.player.id, { type: 'addBot' }, 0, rng).ok).toBe(false);
+    expect(viewFor(room, host.id, 0).players.filter((x) => x.bot).length).toBe(2);
+    const bot = room.players.find((x) => x.bot)!;
+    expect(act(room, j.player.id, { type: 'removeBot', id: bot.id }, 0, rng).ok).toBe(false);
+    expect(act(room, host.id, { type: 'removeBot', id: host.id }, 0, rng).ok).toBe(false); // only bots can be removed
+    must(act(room, host.id, { type: 'removeBot', id: bot.id }, 0, rng));
+    expect(room.players.length).toBe(3);
+    expect(room.players.map((x) => x.color)).toEqual([0, 1, 2]);
+    // twelve at most
+    while (room.players.length < 12) must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    expect(act(room, host.id, { type: 'addBot' }, 0, rng).ok).toBe(false);
+  });
+
+  it('a single person can start a game against a bot, and bots cannot be added once it has started', () => {
+    const { room, host, rng } = lobby();
+    expect(act(room, host.id, { type: 'start' }, 0, rng).ok).toBe(false); // alone
+    must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    must(act(room, host.id, { type: 'start' }, 0, rng));
+    expect(act(room, host.id, { type: 'addBot' }, 0, rng).ok).toBe(false);
+  });
+
+  it('plays its own turns, after a pause, only while a person is around, and never counts as away', () => {
+    const { room, host, rng } = lobby();
+    must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    must(act(room, host.id, { type: 'start' }, 0, rng));
+    room.blockers = [];
+    const bot = room.players.find((x) => x.bot)!;
+    room.turn = { ...room.turn!, playerId: bot.id, stage: 'start' };
+    room.updatedAt = 1000;
+    host.lastSeen = 1000;
+    expect(botStep(room, 1000 + BOT_PAUSE_MS - 1, rng)).toBe(false); // the room has not been quiet long enough
+    // a step at a time (switch to a car, roll, move), each after a quiet moment: then the turn passes on
+    let at = 1000;
+    for (let i = 0; i < 4 && room.turn!.playerId === bot.id; i++) {
+      expect(botStep(room, at + BOT_PAUSE_MS, rng)).toBe(true);
+      at += 5000; room.updatedAt = at; host.lastSeen = at;
+    }
+    expect(room.turn!.playerId).toBe(host.id);
+    // nobody is watching: the bots stand still
+    room.turn = { ...room.turn!, playerId: bot.id, stage: 'start' };
+    host.lastSeen = 0; room.updatedAt = 10_000;
+    expect(botStep(room, 10_000 + 200_000, rng)).toBe(false);
+    expect(viewFor(room, host.id, 500_000).players.find((x) => x.id === bot.id)!.away).toBe(false);
+    expect(tick(room, 500_000, rng)).toBe(false); // and a quiet room does not skip a bot's turn
+  });
+
+  it('bots finish whole games with people and make only legal moves', () => {
+    let finished = 0;
+    for (const [humans, bots, seed] of [[1, 1, 3], [1, 3, 4], [2, 2, 5], [1, 7, 6]] as const) {
+      const rng = seeded(seed);
+      const { room, player } = newRoom('1234', 'Host', 0, rng);
+      const people = [player];
+      for (let i = 1; i < humans; i++) { const r = joinRoom(room, `Guest${i}`, 0, rng); if (!r.ok) throw new Error(r.error); people.push(r.player); }
+      for (let i = 0; i < bots; i++) must(act(room, player.id, { type: 'addBot' }, 0, rng));
+      must(act(room, player.id, { type: 'start' }, 0, rng));
+      let now = 1000;
+      for (let i = 0; i < 9000 && room.phase === 'playing'; i++) {
+        now += BOT_PAUSE_MS + 50;
+        people.forEach((x) => { x.lastSeen = now; });
+        const who = cur(room);
+        // a bot plays through the room; a stand-in person plays with the same logic
+        const ok = who.bot ? botStep(room, now, rng) : botTurnStep(room, who, now, rng);
+        if (!ok) throw new Error(`stuck: ${who.name} ${room.turn!.stage} ${who.transport} on ${who.space}`);
+        if (room.phase === 'playing') tick(room, now, rng);
+      }
+      if (room.phase === 'finished') finished++;
+      expect(room.phase).toBe('finished');
+    }
+    expect(finished).toBe(4);
+  }, 60_000);
+
+  it('hands the host to a real player when the host leaves, and empties a room with only bots left', () => {
+    const { room, host, rng } = lobby();
+    const j = joinRoom(room, 'Guest', 0, rng);
+    if (!j.ok) throw new Error(j.error);
+    must(act(room, host.id, { type: 'addBot' }, 0, rng));
+    must(act(room, host.id, { type: 'leave' }, 0, rng));
+    expect(room.hostId).toBe(j.player.id);
+    must(act(room, j.player.id, { type: 'leave' }, 0, rng));
+    expect(room.players.length).toBe(0);
   });
 });

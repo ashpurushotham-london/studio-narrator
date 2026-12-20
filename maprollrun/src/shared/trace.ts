@@ -7,6 +7,8 @@ export const TRACE = {
   endTol: 42, // the line must finish within about one space of the route's end
   startTol: 80, // and start on the piece
   minLen: 40, // anything shorter is a tap, not a route
+  touch: 38, // the line has gone out to a portal if it comes this close to it (the spur is 62 long)
+  portalPenalty: 14, // a route that visits a portal the line never went to, or skips one it did go to, is a worse match
 };
 
 const d2 = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -84,9 +86,14 @@ export interface PrefixHit {
  * is scored once. The line may end early (the rest of the route is filled in later) or run on past the end of the
  * route (the extra is ignored). Among equally good stretches the longer one wins.
  */
-export function bestPrefix(stroke: Pt[], start: Pt, paths: string[][], at: (id: string) => Pt): PrefixHit | null {
+export function bestPrefix(stroke: Pt[], start: Pt, paths: string[][], at: (id: string) => Pt, startId?: string): PrefixHit | null {
   const complete = new Set(paths.map((p) => p.join('>'))); // only a whole route can have an overshoot trimmed
   if (stroke.length < 2) return null;
+  // which portals did the finger actually go out to? (a portal visit is a spur off the ring, easy to skim past on a long line)
+  const portalIds = new Set<string>();
+  for (const p of paths) for (const id of p) if (id[0] === 'P') portalIds.add(id);
+  const touched = new Set<string>();
+  for (const id of portalIds) if (distToPoly(at(id), stroke) <= TRACE.touch) touched.add(id);
   const memo = new Map<string, PrefixHit | null>();
   const hits: PrefixHit[] = [];
   const cache = new Map<string, Pt>();
@@ -105,7 +112,16 @@ export function bestPrefix(stroke: Pt[], start: Pt, paths: string[][], at: (id: 
         if (trimmed && (used === stroke || !complete.has(key))) continue;
         const sc = traceScore(used, route);
         if (sc.worst > TRACE.maxScore || sc.end > TRACE.endTol) continue;
-        if (!best || sc.score < best.score) best = { path: pre, k, score: sc.score, trimmed };
+        // portals: visit exactly the ones the line went out to (among the ring spaces this stretch passes)
+        let adj = 0;
+        const has = new Set(pre);
+        for (const id of startId ? [startId, ...pre] : pre) {
+          if (id[0] === 'P' && !touched.has(id)) adj += TRACE.portalPenalty;
+          const m = /^R(\d+)$/.exec(id);
+          if (m && Number(m[1]) % 6 === 3) { const pid = `P${(Number(m[1]) - 3) / 6}`; if (touched.has(pid) && !has.has(pid)) adj += TRACE.portalPenalty; }
+        }
+        const score = sc.score + adj;
+        if (!best || score < best.score) best = { path: pre, k, score, trimmed };
       }
       memo.set(key, best);
       if (best) hits.push(best);

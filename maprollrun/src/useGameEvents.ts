@@ -17,8 +17,9 @@ const YOU_EFFECT: Record<string, string> = {
   swap: 'You and the player swapped places on the ring.',
 };
 
-const MIN_ALERT_MS = 2000; // an alert about you cannot be dismissed before this
-const MAX_ALERT_MS = 4500;
+const MIN_ALERT_MS = 450; // a tap cannot dismiss an alert before this, so a stray tap does not skip it
+const MAX_ALERT_MS = 1250; // alerts clear themselves quickly so the board stays in view
+const KEY_MIN_MS = 2000;
 const KEY_ALERT_MS = 6500; // finding the access key is the big moment, so it stays longer
 
 let uid = 0;
@@ -43,7 +44,7 @@ export function useGameEvents(view: View | null) {
     setBursts((a) => [...a, { id, space, icon }]);
     setTimeout(() => setBursts((a) => a.filter((x) => x.id !== id)), 1300);
   }, []);
-  /** Big alerts queue up so none is lost, and each one stays on screen for at least 2 seconds. */
+  /** Big alerts queue up so none is lost, and each one stays on screen for about a second and a quarter. */
   const notify = useCallback((a: Omit<Alert, 'id' | 'tone'> & { tone?: Alert['tone'] }) => {
     setQueue((q) => [...q.slice(-3), { id: ++uid, tone: 'bad', ...a }]);
     if (!a.tone || a.tone === 'bad') setShake((n) => n + 1);
@@ -53,7 +54,7 @@ export function useGameEvents(view: View | null) {
   useEffect(() => {
     if (!head) return;
     setCanDismiss(false);
-    const unlock = setTimeout(() => setCanDismiss(true), MIN_ALERT_MS);
+    const unlock = setTimeout(() => setCanDismiss(true), head.tone === 'key' ? KEY_MIN_MS : MIN_ALERT_MS);
     const gone = setTimeout(() => setQueue((q) => (q[0]?.id === head.id ? q.slice(1) : q)), head.tone === 'key' ? KEY_ALERT_MS : MAX_ALERT_MS);
     return () => { clearTimeout(unlock); clearTimeout(gone); };
   }, [head?.id]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -257,6 +257,10 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
   const S = room.S, need = halfRing(S), own = startSpace(p.spoke);
   const myPortals = openPortals(room, p);
   const toCore = p.hasKey && p.lap ? stepsToCore(S, p, p.space, p.outer, p.lap) : 999; // the exact roll that gets this piece into the Core
+  // the Core needs the exact roll: a bigger roll gives no choice at all, the piece simply waits for its next turn
+  if (toCore < 999 && steps > toCore) {
+    return [{ path: [], dest: p.space, portals: [], steps: 0, outer: p.outer, lap: p.lap, stopShort: 'core' }];
+  }
   const out = new Map<string, Plan>();
   const record = (s: Sim, blocked: boolean) => {
     const key = s.path.join('>');
@@ -307,13 +311,8 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
       }
       const cost = enterCost(room, p, e.to);
       if (cost > s.left) continue;
-      // the Core needs an exact roll: a bigger roll stops at its door, and wandering about to burn the spare steps does not count
-      if (e.to === 'CORE' && (cost < s.left || steps !== toCore)) {
-        moved = true;
-        const sk = s.path.join('>');
-        if (!out.has(sk)) out.set(sk, { path: s.path, dest: s.space, portals: s.portals, steps: steps - s.left, outer: s.outer, lap: s.lap, stopShort: 'core' });
-        continue;
-      }
+      // the Core needs an exact roll, and a bigger roll never gets this far (it waits, see above)
+      if (e.to === 'CORE' && (cost < s.left || steps !== toCore)) continue;
       moved = true;
       const next = advance(s, e.to, !!e.ring, cost, need, p.spoke, S, own);
       if (guide && !s.free && guide.endZone(e.to)) next.free = true;
@@ -349,13 +348,15 @@ function traceMove(room: Room, p: Player, steps: number, points: unknown): Trace
     near: (id) => distToPoly(at(id), stroke) <= TRACE.near,
     endZone: (id) => distToPoly(at(id), [tip]) <= TRACE.endTol,
   });
+  if (plans.length === 1 && plans[0].path.length === 0 && plans[0].stopShort === 'core') return 'This roll is too big for the Core. You wait here until your next turn.';
   const moving = plans.filter((pl) => pl.dest !== p.space || pl.portals.length > 0 || pl.stopShort);
   const pool = (moving.length ? moving : plans).filter((pl) => pl.path.length > 0);
-  const hit = bestPrefix(stroke, start, pool.map((pl) => pl.path), at);
+  const hit = bestPrefix(stroke, start, pool.map((pl) => pl.path), at, p.space);
   const none = `That path is not allowed. Start on your piece and follow the roads: ${steps} step${steps === 1 ? '' : 's'} in all.`;
   if (!hit) return none;
   const key = hit.path.join('>');
-  const spaces = (path: string[]) => path.filter((x) => x[0] !== 'P').length;
+  // how many steps of the roll the drawn stretch uses: a portal visit costs more than a space
+  const spaces = (path: string[]) => path.reduce((n, x) => n + (x[0] === 'P' ? PORTAL_COST[p.transport] : 1), 0);
   const exact = pool.find((pl) => pl.path.join('>') === key);
   // a line that ends exactly where a legal move ends is that move; otherwise the game finishes the route
   const matching = exact ? [exact] : pool.filter((pl) => pl.path.length > hit.k && pl.path.slice(0, hit.k).join('>') === key);
@@ -602,10 +603,22 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
         effect = 'lost';
         break;
       }
+      // the spaces jumped count as driven on the outer ring: whoever moves forward gains them, whoever is sent back loses them
+      const N = ringLen(room.S);
+      const ahead = (Number(v.space.slice(1)) - Number(p.space.slice(1)) + N) % N; // spaces from the caster forward to the target
+      const castForward = ahead <= N - ahead; // the shorter way round; a tie goes to the caster
+      const jump = castForward ? ahead : N - ahead;
+      const [fwd, back] = castForward ? [p, v] : [v, p];
       [p.space, v.space] = [v.space, p.space];
-      [p.outer, v.outer] = [v.outer, p.outer];
-      p.trail = []; v.trail = [];
-      log(room, `${label}: ${p.name} and ${v.name} swap places.`);
+      fwd.outer += jump;
+      back.outer = Math.max(0, back.outer - jump);
+      for (const x of [p, v]) {
+        x.trail = [];
+        const prog = progressOf(x.space, x.spoke, room.S);
+        if (prog != null && prog >= halfRing(room.S)) x.half = true;
+        if (x.space === startSpace(x.spoke) && x.outer >= halfRing(room.S) && !x.lap) { x.lap = true; log(room, `${x.name} completes their lap.`); }
+      }
+      log(room, `${label}: ${p.name} and ${v.name} swap places. ${fwd.name} moves ${jump} space${jump === 1 ? '' : 's'} ahead and is credited with them on the outer ring; ${back.name} goes back ${jump}.`);
       break;
     }
     case 'marsh': {
@@ -771,6 +784,11 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       const plans = drawn.length ? drawn : plansFor(room, p, steps);
       const plan = plans.find((x) => x.path.join('>') === key);
       if (!plan) return fail('That move is not possible.');
+      if (plan.path.length === 0) {
+        log(room, `${p.name} rolled ${steps}, more than the Core needs, and waits for the next turn.`);
+        endTurn(room);
+        return OK;
+      }
       emit(room, { type: 'move', by: p.id, steps: plan.path.filter((x) => x[0] !== 'P').length, transport: p.transport, text: `${p.name} moved ${plan.steps}` });
       execute(room, p, plan, rng, now);
       if (room.phase === 'playing') endTurn(room);

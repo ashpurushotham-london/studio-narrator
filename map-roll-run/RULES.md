@@ -27,7 +27,7 @@
 - No key, no Core.
 - Until a player has their key, the game offers every route that opens a portal ahead of plain roads, and the route that opens the most portals comes first. After the key, the road to the Core comes first and other portals are not offered among the likeliest routes.
 - A miss is private: only the player who opened the portal knows it was not theirs, and the others see only that a card was taken. A find is public: the portal shows the finder's colour and name to everybody, and from then on it is closed to everyone else (no more visits, no more cards from it).
-- The Core needs the exact roll: if you are 6 spaces from the Core you enter only on a 6. A bigger roll stops you at the Core's door and you try again next turn. Wandering about to burn the spare steps does not count.
+- The Core needs the exact roll: if you are 6 spaces from the Core you enter only on a 6. A bigger roll gives you no choices at all: your piece waits where it is and you try again next turn (you may still play a card first, for example to change the roll). Wandering about to burn the spare steps does not count.
 - A visit from the ring to a portal and back costs 2 spaces for a walker, 3 for a car, 4 for a bus. Leftover steps carry on.
 - Every portal visit also rewards the player with the top card of the power-card deck, whether or not it held their key.
 
@@ -45,7 +45,9 @@
 - Shield 2: for the next 2 chances of the other players, you cannot be hit by a car or bus, and you drive through roadblocks.
 - Invincible: for the next 2 chances of the other players, you are safe from hits and power cards.
 - Rain Pain: for one turn the victim moves half the roll, rounded up.
-- Position Swap: swap places with an opponent. Outer ring only; if the target is not on the outer ring the card has no effect and is lost.
+- Position Swap: swap places with an opponent. Both players must be on the outer ring and not on a start space; otherwise the card has no effect and is lost. The card sheet marks every target for which the card would be lost.
+  - The spaces jumped count as outer-ring spaces driven (for the 24-space lap rule): the player who moves forward gains them, the player sent back loses them (never below zero). The shorter way round decides who moves forward; a tie goes to the caster. Passing the halfway mark this way opens portals as usual.
+  - Bots will not play it while they can open a portal this turn, and only on someone 6 to 24 spaces ahead.
 - Traffic Miss 1 / 2: the victim skips one or two chances.
 - Marsh Attack: played on a player in the farmland. Only that sector turns to marsh. A car or bus skips a chance. A walker may skip a chance or roll and move along the footpath, joining the inner or outer ring by another spoke.
 - Flood Attack: the same, for a player between the inner ring and the Core.
@@ -55,6 +57,7 @@
 - The game follows the drawn line along the roads and only accepts it if it is a legal move for exactly the rolled number of steps (portal visits, roadblock stops and the exact roll into the Core included). Anything else is refused with a message and the player draws again.
 - The line does not have to be exact. A line that runs past the end of the move is cut where the move ends. A line that stops short is finished along the road by the game: if there is only one way to finish, it just does; if there are several (for example at a spoke or a start space) up to four finishing points are offered as ▶ markers, tap one to preview and again to go, or draw again.
 - While the finger is down the board shows the stretch of road the line is following and a counter such as "3 of 5 steps".
+- A portal visit counts as its cost in steps (2 walker, 3 car, 4 bus). A line that dips out to a portal and back visits it; a line that only skims past the portal does not. A line through two portals visits both.
 - An accepted route is shown on the board and the move is made after a moment; the player can cancel in that moment. Playing a card or changing the roll clears a drawn route.
 
 ## Bots

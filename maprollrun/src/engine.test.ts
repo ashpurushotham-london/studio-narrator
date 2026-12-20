@@ -274,16 +274,19 @@ describe('portals and laps', () => {
     p.hasKey = false;
     expect(plansFor(room, p, exact).some((x) => x.dest === 'CORE')).toBe(false);
   });
-  it('the Core needs an exact roll: a bigger roll stops at its door and a smaller one falls short', () => {
+  it('the Core needs an exact roll: a bigger roll waits and a smaller one falls short', () => {
     const { room } = game(3, 6);
     const p = cur(room);
     p.space = `I${p.spoke}.0`; p.lap = true; p.hasKey = true; p.transport = 'H';
     const exact = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => plansFor(room, p, n).some((x) => x.dest === 'CORE'))!;
     expect(plansFor(room, p, exact).some((x) => x.dest === 'CORE')).toBe(true);
     for (const n of [exact + 1, exact + 3, exact + 6]) {
+      // a roll bigger than the Core needs gives no choices at all: the piece waits where it is
       const plans = plansFor(room, p, n);
-      expect(plans.some((x) => x.dest === 'CORE')).toBe(false);
-      expect(plans.some((x) => x.stopShort === 'core' && x.dest[0] === 'C')).toBe(true);
+      expect(plans).toHaveLength(1);
+      expect(plans[0].path).toEqual([]);
+      expect(plans[0].dest).toBe(p.space);
+      expect(plans[0].stopShort).toBe('core');
     }
     for (const n of exact === 1 ? [] : [exact - 1]) expect(plansFor(room, p, n).some((x) => x.dest === 'CORE')).toBe(false);
   });
@@ -520,6 +523,31 @@ describe('drawing a route', () => {
     expect(r2.turn!.tracedOptions!.length).toBe(1);
   });
 
+  it('a line that dips out to a portal visits it, one that only skims past does not, and a line through two visits both', () => {
+    const { room, rng } = game(4, 5, 'first', true);
+    const p = cur(room);
+    p.transport = 'C'; p.half = true; p.outer = 30; p.visited = []; p.hasKey = false;
+    const open = openPortals(room, p);
+    const j = open.find((x) => open.includes((x + 1) % room.S))!;
+    p.space = `R${6 * j + 3}`; // standing on a portal's ring space, a car: a visit costs 3
+    rolled(room, 12);
+    const ring = (from: number, n: number) => Array.from({ length: n }, (_, i) => `R${(from + 1 + i) % ringLen(room.S)}`);
+    const here = 6 * j + 3;
+    // out to the portal, back, then nine spaces along the ring: 3 + 9 = 12
+    must(act(room, p.id, { type: 'trace', points: draw(room, p.space, [`P${j}`, ...ring(here, 9)], 5, 1) }, 0, rng));
+    expect(room.turn!.traced!.portals).toEqual([j]);
+    expect(room.turn!.tracedInfo).toEqual({ drawn: 12, total: 12 }); // a portal visit counts as the 3 steps it costs
+    // the same road without going out to the portal: just the ring
+    must(act(room, p.id, { type: 'trace', points: draw(room, p.space, ring(here, 12), 5, 2) }, 0, rng));
+    expect(room.turn!.traced!.portals).toEqual([]);
+    // out to the first portal, along the ring and out to the next one: 3 + 6 + 3 = 12
+    must(act(room, p.id, { type: 'trace', points: draw(room, p.space, [`P${j}`, ...ring(here, 6), `P${j + 1}`], 5, 3) }, 0, rng));
+    expect(room.turn!.traced!.portals).toEqual([j, j + 1]);
+    // and ending beside the second portal, not on it, still means the second portal: the game finishes the road
+    must(act(room, p.id, { type: 'trace', points: draw(room, p.space, [`P${j}`, ...ring(here, 6)], 5, 4) }, 0, rng));
+    expect(room.turn!.traced!.portals).toEqual([j, j + 1]);
+  });
+
   it('forgets a drawn route when a card changes the roll, and only the player whose turn it is can draw', () => {
     const { room, rng } = game(3, 2);
     const p = cur(room), other = room.players.find((x) => x.id !== p.id)!;
@@ -582,6 +610,75 @@ describe('cards', () => {
     must(act(s.room, s.a.id, { type: 'card', index: 0, target: s.b.id }, 0, s.rng));
     expect([s.a.space, s.b.space]).toEqual(['R10', 'M3.1']);
     expect(s.a.hand).toEqual(['turbo']);
+  });
+  it('a roll too big for the Core just waits: no hit, no move, the turn passes on', () => {
+    const { room, rng } = game(3, 6);
+    const p = cur(room);
+    p.space = `I${p.spoke}.0`; p.lap = true; p.hasKey = true; p.transport = 'H';
+    const exact = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => plansFor(room, p, n).some((x) => x.dest === 'CORE'))!;
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [exact + 2], base: exact + 2, steps: exact + 2 }; room.turn!.turbo = 0;
+    const view = viewFor(room, p.id, 0);
+    expect(view.plans).toHaveLength(1);
+    expect(view.plans[0].path).toEqual([]);
+    expect(act(room, p.id, { type: 'trace', points: [[0, 0], [400, 400]] }, 0, rng).ok).toBe(false);
+    const before = p.space;
+    must(act(room, p.id, { type: 'move', path: [] }, 0, rng));
+    expect(p.space).toBe(before);
+    expect(room.turn!.playerId).not.toBe(p.id);
+    expect(p.finishedRank).toBeNull();
+  });
+  it('a swap credits the spaces jumped on the outer ring: forward gains them, the one sent back loses them', () => {
+    const { room, rng, a, b } = setup('swap');
+    a.space = 'R10'; b.space = 'R20'; a.outer = 10; b.outer = 20;
+    must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
+    expect([a.space, b.space]).toEqual(['R20', 'R10']);
+    expect(a.outer).toBe(20); // jumped 10 spaces ahead
+    expect(b.outer).toBe(10); // sent back 10
+    // never below zero
+    const s = setup('swap');
+    s.a.space = 'R10'; s.b.space = 'R16'; s.a.outer = 10; s.b.outer = 3;
+    must(act(s.room, s.a.id, { type: 'card', index: 0, target: s.b.id }, 0, s.rng));
+    expect(s.a.outer).toBe(16);
+    expect(s.b.outer).toBe(0);
+  });
+  it('a swap that carries a player past the halfway mark opens their portals', () => {
+    const { room, rng, a, b } = setup('swap');
+    const home = Number(startSpace(a.spoke).slice(1));
+    const len = ringLen(room.S);
+    a.space = `R${(home + 21) % len}`; a.outer = 21; a.half = false;
+    b.space = `R${(home + 27) % len}`; b.outer = 27;
+    must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
+    expect(a.space).toBe(`R${(home + 27) % len}`);
+    expect(a.outer).toBe(27);
+    expect(a.half).toBe(true);
+  });
+  it('a bot puts opening a portal ahead of a Swap, and swaps only with someone well ahead on the ring', () => {
+    const { room } = game(3, 4);
+    const p = cur(room);
+    const o = room.players.find((x) => x.id !== p.id)!;
+    p.transport = 'C'; p.half = true; p.outer = 30; p.visited = []; p.hasKey = false; p.hand = ['swap'];
+    const j = openPortals(room, p)[0];
+    p.space = `R${6 * j + 3}`;
+    const len = ringLen(room.S);
+    o.space = `R${(6 * j + 3 + 12) % len}`;
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3, 3], base: 6, steps: 6 }; room.turn!.turbo = 0;
+    expect(viewFor(room, p.id, 0).plans.some((pl) => pl.portals.length > 0)).toBe(true);
+    botTurnStep(room, p, 0, () => 0.1); // always wants to play a card
+    expect(room.turn!.cardPlayed).toBe(false);
+    // with the key found there is no portal to prefer, so the swap with someone 12 ahead is played
+    const q = game(3, 4).room;
+    const bp = cur(q), bo = q.players.find((x) => x.id !== bp.id)!;
+    bp.transport = 'C'; bp.half = true; bp.outer = 30; bp.hasKey = true; bp.hand = ['swap'];
+    const starts = new Set(q.players.map((x) => startSpace(x.spoke)));
+    let at = Number(startSpace(bp.spoke).slice(1)) + 30;
+    while (starts.has(`R${at % ringLen(q.S)}`) || starts.has(`R${(at + 12) % ringLen(q.S)}`)) at++;
+    bp.space = `R${at % ringLen(q.S)}`;
+    bo.space = `R${(at + 12) % ringLen(q.S)}`;
+    const mine = bp.space, theirs = bo.space;
+    q.turn!.stage = 'rolled'; q.turn!.roll = { dice: [3, 3], base: 6, steps: 6 }; q.turn!.turbo = 0;
+    botTurnStep(q, bp, 0, () => 0.1);
+    expect(q.turn!.cardPlayed).toBe(true);
+    expect([bp.space, bo.space]).toEqual([theirs, mine]); // the two exchanged places
   });
   it('nobody on a start space can be attacked', () => {
     const { room, a, b } = setup('miss1');

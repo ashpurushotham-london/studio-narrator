@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Board } from '../Board';
 import { color, T_DICE, T_ICON, T_NAME } from '../palette';
 import { CARDS, type CardKind } from '../shared/cards';
-import { coords, portalCoords, startSpace } from '../shared/board';
+import { PORTAL_COST, coords, portalCoords, startSpace } from '../shared/board';
 import { bestPrefix, type Pt } from '../shared/trace';
 import { buzz, feedbackOn, setFeedback, sfx } from '../feedback';
 import type { useGameEvents } from '../useGameEvents';
@@ -35,6 +35,7 @@ function planLabel(p: Plan, S: number): string {
   const spokeIn = p.path.find((id) => id[0] === 'A' || id[0] === 'B');
   const n = spokeIn ? Number(spokeIn.slice(1)) + 1 : null;
   let text: string;
+  if (p.path.length === 0 && p.stopShort === 'core') return '⏳ Wait here: this roll is more than the Core needs, so you stay put until your next turn';
   if (p.bump) text = '🚧 Run into the roadblock: you slide back 3, lose the rest of the roll, and it drives off';
   else if (p.stopShort === 'roadblock') text = '✋ Stop just before the roadblock and keep your place';
   else if (p.stopShort === 'core') text = "🚪 Stop at the Core's door: the Core needs the exact roll";
@@ -166,10 +167,10 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
     if (points.length < 2) { setLive([]); return; }
     const at = (id: string): Pt => { const c = id[0] === 'P' ? portalCoords(Number(id.slice(1)), view.S) : coords(id, view.S); return [c.x, c.y]; };
     const start = at(me.space);
-    const hit = bestPrefix(points as Pt[], start, view.plans.map((pl) => pl.path).filter((x) => x.length > 0), at);
+    const hit = bestPrefix(points as Pt[], start, view.plans.map((pl) => pl.path).filter((x) => x.length > 0), at, me.space);
     setLive(hit ? hit.path : []);
   };
-  const liveSpaces = live.filter((x) => x[0] !== 'P').length;
+  const liveSpaces = live.reduce((n, x) => n + (x[0] === 'P' ? PORTAL_COST[me.transport] : 1), 0); // steps used: a portal visit costs more than a space
   const onStroke = async (points: [number, number][]) => {
     if (points.length === 0) { setVerdict(null); setMsg(''); setOptsGone(optKey); return; } // a new line starts
     if (busy) return;
@@ -192,6 +193,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const onlyOne = selectable.length === 1 ? selectable[0] : null;
   useEffect(() => { setPicked(mine && stage === 'start' ? onlyOne : null); }, [tKey, mine]); // eslint-disable-line react-hooks/exhaustive-deps
   const hidden = view.plans.length - shown.length;
+  const stayOnly = view.plans.length === 1 && view.plans[0].path.length === 0;
   const pending = me.pending && me.transport === 'H' && mine && stage === 'start';
   const roll = turn?.roll;
   const steps = roll ? roll.steps + (turn?.turbo ?? 0) : 0;
@@ -311,10 +313,12 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {roll.dice.map((d, i) => <Die key={i} n={d} />)}
               <span className="sum">= {roll.base}{roll.steps !== roll.base ? ` → ${roll.steps}` : ''}{turn!.turbo ? ` +${turn!.turbo}` : ''}</span>
             </div>
-            <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} {drawMode ? 'Draw the way you want to go on the board.' : 'Tap a ▶ on the board to preview it, tap it again to move, or draw your own route.'}</p>
-            <button className={`btn drawbtn ${drawMode ? 'on' : ''}`} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : startDrawing}>
-              {drawMode ? '☰ Back to the route list' : '✏️ Draw your own route'}
-            </button>
+            <p className="hint">{steps} step{steps === 1 ? '' : 's'} to move. {turn!.cardPlayed ? 'Card played this turn.' : 'You may play one card before you move.'} {stayOnly ? 'This is more than you need to enter the Core, so there is nothing to move. You wait here until your next turn.' : drawMode ? 'Draw the way you want to go on the board.' : 'Tap a ▶ on the board to preview it, tap it again to move, or draw your own route.'}</p>
+            {!stayOnly && (
+              <button className={`btn drawbtn ${drawMode ? 'on' : ''}`} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : startDrawing}>
+                {drawMode ? '☰ Back to the route list' : '✏️ Draw your own route'}
+              </button>
+            )}
             <div className="plans" hidden={drawMode}>
               {shown.map(({ p, i }) => (
                 <button key={i} className={`plan ${sel === i ? 'on' : ''}`} onClick={() => pick(i)}>
@@ -325,7 +329,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {all && view.plans.length > shown.filter((x) => x.p.top).length && <button className="btn ghost" onClick={() => { setAll(false); setSel(null); }}>Show fewer</button>}
             </div>
             <button className="btn go big" disabled={busy || sel == null} onClick={() => run({ type: 'move', path: view.plans[sel!].path })} data-testid="move">
-              {sel == null ? 'Tap a ▶ on the board' : 'Move here'}
+              {stayOnly ? 'Wait here' : sel == null ? 'Tap a ▶ on the board' : 'Move here'}
             </button>
           </>
         )}
@@ -375,6 +379,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         const k = view.you.hand[card];
         const t = view.targets[card] ?? [];
         const playable = mine && stage === 'rolled' && !turn!.cardPlayed && t.length > 0;
+        const startSpaces = new Set(view.players.map((o) => startSpace(o.spoke)));
         const why = !mine ? 'You can play a card on your own turn, after you roll.' : stage !== 'rolled' ? 'Roll first, then decide whether to play a card.' : turn!.cardPlayed ? 'You already played a card this turn.' : noTargetReason(view, k);
         return (
           <div className="sheet-wrap" onClick={() => setCard(null)}>
@@ -386,11 +391,19 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
                   <button className="btn go big" disabled={busy} onClick={async () => { if (await run({ type: 'card', index: card })) setCard(null); }}>Play it</button>
                 ) : (
                   <div className="targets">
+                    {k === 'swap' && (
+                      <p className="hint warn">
+                        {me.space[0] !== 'R' || startSpaces.has(me.space)
+                          ? `You are ${me.space[0] !== 'R' ? 'off the outer ring' : 'on a start space'}, so a swap would be lost whoever you pick.`
+                          : 'A swap works only when both of you are on the outer ring and not on a start space. Anyone marked below would make the card lost.'}
+                      </p>
+                    )}
                     {t.map((id) => {
                       const p = view.players.find((x) => x.id === id)!;
+                      const lost = k === 'swap' && (me.space[0] !== 'R' || p.space[0] !== 'R' || startSpaces.has(me.space) || startSpaces.has(p.space));
                       return (
-                        <button key={id} className="btn tgt" disabled={busy} style={{ borderColor: color(p.color) }} onClick={async () => { if (await run({ type: 'card', index: card, target: id })) setCard(null); }}>
-                          {T_ICON[p.transport]} {p.name}
+                        <button key={id} className={`btn tgt ${lost ? 'lost' : ''}`} disabled={busy} style={{ borderColor: color(p.color) }} onClick={async () => { if (await run({ type: 'card', index: card, target: id })) setCard(null); }}>
+                          {T_ICON[p.transport]} {p.name}{lost && <small className="lostnote"> · {p.space[0] !== 'R' ? 'off the outer ring' : 'start space'}: card would be lost</small>}
                         </button>
                       );
                     })}

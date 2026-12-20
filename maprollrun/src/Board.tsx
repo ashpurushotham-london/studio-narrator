@@ -205,8 +205,8 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
   }
 
   const destGroups = new Map<string, number[]>();
-  plans.forEach((p, i) => { if (!visible || visible.includes(i)) destGroups.set(p.dest, [...(destGroups.get(p.dest) ?? []), i]); });
-  const selected = sel != null ? plans[sel] : null;
+  plans.forEach((p, i) => { if (p.path.length > 0 && (!visible || visible.includes(i))) destGroups.set(p.dest, [...(destGroups.get(p.dest) ?? []), i]); });
+  const selected = sel != null && plans[sel]?.path.length ? plans[sel] : null;
   const pathPts = selected ? selected.path : [];
 
   // zoom to the chosen move

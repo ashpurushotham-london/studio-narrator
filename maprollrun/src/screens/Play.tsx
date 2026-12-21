@@ -61,6 +61,7 @@ function planLabelBase(p: Plan, S: number): string {
   if (p.bump) text = '🚧 Run into the roadblock: you slide back 3, lose the rest of the roll, and it drives off';
   else if (p.stopShort === 'roadblock') text = '✋ Stop just before the roadblock and keep your place';
   else if (p.stopShort === 'core') text = "🚪 Stop at the Core's door: the Core needs the exact roll";
+  else if (p.stopShort === 'bus') text = `💢 Hit ${p.dents ? `${p.dents}'s` : 'the'} bus. It takes two hits, so you stay right behind it`;
   else if (p.dest === 'CORE') text = 'Straight into the Core!';
   else if (p.kind === 'core') text = 'Down the road to the Core';
   else if (p.kind === 'outer') text = n ? `Cut through spoke ${n} and rejoin the outer ring` : 'Drive on along the outer ring';
@@ -101,6 +102,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const current = view.players.find((p) => p.id === turn?.playerId);
   const [sel, setSel] = useState<number | null>(null);
   const [card, setCard] = useState<number | null>(null);
+  const [zoomAt, setZoomAt] = useState<{ x: number; y: number } | null>(null); // a spot zoomed in on by double-tapping the board
   const [wideMan, setWideMan] = useState(false); // the player asked to see the whole board while a route is selected
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -226,6 +228,8 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   if (me.pending) effects.push({ key: 'pending', icon: me.pending === 'marsh' ? '🌾' : '🌊', title: me.pending === 'marsh' ? 'Marsh' : 'Flood', short: me.pending === 'marsh' ? 'Marsh' : 'Flood', text: me.pending === 'marsh' ? 'The land is marshy: you cannot move, so your next turn is skipped.' : 'The road to the Core is flooded: you cannot move, so your next turn is skipped.', tone: 'bad' });
   if (me.repair) effects.push({ key: 'repair', icon: '🔧', title: 'In repair', short: 'Repair', text: 'You were hit: you miss your next chance, then you are back on the road.', tone: 'bad' });
   else if (me.skip > 0) effects.push({ key: 'skip', icon: '⏭️', title: 'Skip', short: `Skip ${me.skip}`, text: `You miss your next ${chances(me.skip)}.`, tone: 'bad' });
+  if (me.dented) effects.push({ key: 'dent', icon: '💢', title: 'Bus dented', short: 'Dented', text: 'A car hit your bus once. One more car hit sends it to repair.', tone: 'bad' });
+  if (me.fresh) effects.push({ key: 'fresh', icon: '🔧', title: 'Just repaired', short: 'Safe', text: 'You cannot be hit until you move at least one space.', tone: 'good' });
   if (me.rain) effects.push({ key: 'rain', icon: '🌧️', title: 'Rain Pain', short: 'Rain ½', text: 'Your next roll is halved, rounded up.', tone: 'bad' });
   if (me.shield) effects.push({ key: 'shield', icon: me.shield === 'shield' ? '🛡️' : '✨', title: me.shield === 'shield' ? 'Shield' : 'Invincible', short: `${me.shield === 'shield' ? 'Shield' : 'Invincible'} ${me.shieldLeft}`, text: me.shield === 'shield' ? `No car or bus can hit you for ${chances(me.shieldLeft)} of the other players.` : `No hit and no power card can touch you for ${chances(me.shieldLeft)} of the other players.`, tone: 'good' });
   // who plays next, up to and including me: the player on the move first, then the others in turn order
@@ -284,14 +288,16 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         drawing={drawMode && mine && stage === 'rolled' && !going && !choosing}
         ghost={drawMode && !going && !choosing ? live : []}
         onLive={onLive}
+        zoomAt={zoomAt}
+        onZoomAt={setZoomAt}
         verdict={verdict}
         onStroke={onStroke}
         turnId={turn?.playerId ?? null}
         bursts={fx.bursts}
       />
-      <button className={`boardleave ${leaving ? 'sure' : ''}`} aria-label="Leave game" data-testid="leave" onClick={() => { if (leaving) void act({ type: 'leave' }).then(onLeave); else setLeaving(true); }}>{leaving ? 'Leave?' : '← Leave'}</button>
- {canZoom && (
-        <button className="snd boardzoom" aria-label={wideMan ? 'Zoom to the move' : 'Show the whole board'} aria-pressed={wideMan} data-testid="zoom-toggle" onClick={() => setWideMan((w) => !w)}>{wideMan ? <ZoomIcon plus /> : <ZoomIcon />}</button>
+      <button className={`boardleave ${leaving ? 'sure' : ''}`} aria-label="Leave game" data-testid="leave" onClick={() => { if (leaving) void act({ type: 'leave' }).then(onLeave); else setLeaving(true); }}>{leaving ? 'Leave?' : '←'}</button>
+      {(canZoom || zoomAt) && (
+        <button className="snd boardzoom" aria-label={zoomAt ? 'Show the whole board' : wideMan ? 'Zoom to the move' : 'Show the whole board'} aria-pressed={wideMan} data-testid="zoom-toggle" onClick={() => { if (zoomAt) setZoomAt(null); else setWideMan((w) => !w); }}>{wideMan && !zoomAt ? <ZoomIcon plus /> : <ZoomIcon />}</button>
       )}
       <button className="snd boardsnd" aria-label={snd ? 'Mute sound and vibration' : 'Turn on sound and vibration'} onClick={() => { setFeedback(!snd); setSnd(!snd); }}>{snd ? '🔊' : '🔇'}</button>
       </div>
@@ -407,7 +413,12 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
 
         {!mine && (
           <>
-            <h2>{current ? `${current.name} is ${current.transport === 'H' ? 'walking' : 'driving'}…` : 'Waiting…'}</h2>
+            {/* the latest thing the others did, one line that replaces itself, never piled over the board */}
+            {fx.toasts.length > 0 ? (
+              <h2 key={fx.toasts[0].id} className={`ticker ${fx.toasts[0].tone}`} data-testid="ticker" aria-live="polite"><span aria-hidden>{fx.toasts[0].icon}</span> {fx.toasts[0].text}</h2>
+            ) : (
+              <h2>{current ? `${current.name} is ${current.transport === 'H' ? 'walking' : 'driving'}…` : 'Waiting…'}</h2>
+            )}
             {current && roll && stage === 'rolled' && (
               <div className="theirroll" data-testid="their-roll">
                 <span>{current.name} rolled</span>

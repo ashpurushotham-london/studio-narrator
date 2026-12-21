@@ -38,6 +38,9 @@ interface Props {
   onLive?: (points: [number, number][]) => void;
   /** the stretch of road the drawn line is following right now, drawn as a green ghost under the finger */
   ghost?: string[];
+  /** a spot the player zoomed in on by double-tapping the board (null: not zoomed in that way) */
+  zoomAt?: { x: number; y: number } | null;
+  onZoomAt?: (at: { x: number; y: number } | null) => void;
 }
 
 const BASE = [0, 0, BOARD_W, BOARD_H];
@@ -78,7 +81,7 @@ function useViewBox(target: number[]) {
   return vb;
 }
 
-export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], anims = [], cardFx = [], wide = false, drawing = false, verdict = null, onStroke, onLive, ghost = [] }: Props) {
+export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], anims = [], cardFx = [], wide = false, drawing = false, verdict = null, onStroke, onLive, ghost = [], zoomAt = null, onZoomAt }: Props) {
   const N = ringLen(S);
   const you = players.find((p) => p.id === youId);
   const ownSpoke = you?.spoke ?? 0;
@@ -98,6 +101,21 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
     el.addEventListener('touchmove', stop, { passive: false });
     return () => { el.removeEventListener('touchstart', stop); el.removeEventListener('touchmove', stop); };
   }, [drawing]);
+  // two quick taps on the board (not on a play button) zoom in on that spot; two more zoom back out
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  const tapBoard = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (drawing || !onZoomAt || (e.target as Element).closest('[data-testid^="dest-"]')) return;
+    const now = performance.now(), prev = lastTap.current;
+    lastTap.current = { t: now, x: e.clientX, y: e.clientY };
+    if (!prev || now - prev.t > 320 || Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > 36) return;
+    lastTap.current = null;
+    if (zoomAt) { onZoomAt(null); return; }
+    const svg = e.currentTarget, m = svg.getScreenCTM();
+    if (!m) return;
+    const q = svg.createSVGPoint(); q.x = e.clientX; q.y = e.clientY;
+    const r = q.matrixTransform(m.inverse());
+    onZoomAt({ x: r.x, y: r.y });
+  };
   const svgPoint = (e: React.PointerEvent<SVGRectElement>): [number, number] => {
     const svg = e.currentTarget.ownerSVGElement!;
     const m = svg.getScreenCTM();
@@ -186,11 +204,19 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
     const id = window.setTimeout(() => setFollow(null), Math.max(0, follow.until - performance.now()));
     return () => window.clearTimeout(id);
   }, [follow]);
-  const camera = !selected && follow && !drawing ? fit(follow.pts) : target;
+  // double-tap zoom: a way to look closely at a crowded spot. It lets go when a piece moves or a route is chosen.
+  const zoomWin = useMemo(() => {
+    if (!zoomAt) return null;
+    const w = BOARD_W * 0.42, h = w * ASPECT;
+    return [Math.min(Math.max(zoomAt.x - w / 2, 0), BOARD_W - w), Math.min(Math.max(zoomAt.y - h / 2, 0), BOARD_H - h), w, h];
+  }, [zoomAt]);
+  const selKey = selected ? `${selected.dest}|${selected.path.length}` : '';
+  useEffect(() => { onZoomAt?.(null); }, [selKey, !!follow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const camera = zoomWin && !drawing ? zoomWin : !selected && follow && !drawing ? fit(follow.pts) : target;
   const vb = useViewBox(camera);
 
   return (
-    <svg ref={svgRef} viewBox={vb.join(' ')} className="board" role="img" aria-label="Game board" style={drawing ? { touchAction: 'none' } : undefined}>
+    <svg ref={svgRef} viewBox={vb.join(' ')} className="board" role="img" aria-label="Game board" onPointerUp={tapBoard} style={drawing ? { touchAction: 'none' } : undefined}>
       <defs>
         <radialGradient id="grass" cx="50%" cy="50%" r="60%">
           <stop offset="0%" stopColor="#8bd06f" />
@@ -291,7 +317,6 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         const head = ringHeading(f);
         const line = warp(SCALES.outer, f - (mineHome ? 84 : 72) / RING_LENGTH); // just clear of the home disc
         const homeR = mineHome ? 66 : 54; // the icon is as big as the home disc used to be
-        const nameBelow = s.y < CENTER.y + 40; // top half and the sides: the name goes below the icon; bottom half: above it
         const name = mineHome ? 'HOME' : owner ? (owner.name.length > 8 ? owner.name.slice(0, 7) + '…' : owner.name).toLowerCase() : '';
         return (
           <g key={s.n} data-testid={mineHome ? 'my-home' : undefined}>
@@ -308,8 +333,18 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
                 <g filter="url(#shadow)">
                   <HomeIcon mine={mineHome} tint={c} size={2 * homeR} x={s.x - homeR} y={s.y - homeR} />
                 </g>
-                {/* the name sits right against the icon, on the inside of the track: below it on the top half of the board, above it on the bottom half */}
-                <text x={s.x} y={nameBelow ? s.y + homeR + (mineHome ? 31 : 24) : s.y - homeR - 9} textAnchor="middle" fontSize={mineHome ? 34 : 24} fontWeight="900" fill="#fff" stroke="#10202b" strokeWidth={mineHome ? 7 : 6} strokeLinejoin="round" paintOrder="stroke" letterSpacing={mineHome ? 2 : 0}>{name}</text>
+                {/* the name sits outside the racetrack, on the grass: above, below, or to the side of the home (written upright on the left and right edges) */}
+                {(() => {
+                  const hr = (head * Math.PI) / 180, nx = Math.sin(hr), ny = -Math.cos(hr);
+                  const size = mineHome ? 34 : 24, w = name.length * size * 0.62 + 12;
+                  const sideways = Math.abs(nx) > 0.85;
+                  const base = outside(ROAD + 8, f);
+                  const reach = sideways ? size * 0.6 : Math.abs(nx) * (w / 2) + Math.abs(ny) * size * 0.6;
+                  const tx = base.x + nx * reach, ty = base.y + ny * reach;
+                  return (
+                    <text transform={`translate(${tx} ${ty + size * 0.34})${sideways ? ` rotate(${nx < 0 ? -90 : 90} 0 ${-size * 0.34})` : ''}`} textAnchor="middle" fontSize={size} fontWeight="900" fill="#fff" stroke="#10202b" strokeWidth={mineHome ? 7 : 6} strokeLinejoin="round" paintOrder="stroke" letterSpacing={mineHome ? 2 : 0} data-testid="home-name">{name}</text>
+                  );
+                })()}
               </g>
             )}
           </g>
@@ -356,19 +391,6 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         );
       })}
 
-      {/* destinations */}
-      {[...destGroups.entries()].map(([dest, idxs]) => {
-        const c = pos(dest, S);
-        const isSel = sel != null && idxs.includes(sel);
-        return (
-          <g key={dest} onClick={() => onPick?.(isSel && idxs.length > 1 ? idxs[(idxs.indexOf(sel!) + 1) % idxs.length] : idxs[0])} style={{ cursor: 'pointer' }} data-testid={`dest-${dest}`}>
-            <circle cx={c.x} cy={c.y} r="36" fill="transparent" />
-            <circle cx={c.x} cy={c.y} r="31" fill={isSel ? '#ff3d81' : '#ffffff'} fillOpacity={isSel ? 0.97 : 0.9} stroke="#ff3d81" strokeWidth="5" className={isSel ? '' : 'pulse'} filter="url(#shadow)" />
-            <text x={c.x} y={c.y + 9} textAnchor="middle" fontSize="25" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : plans[idxs[0]].bump ? '💥' : plans[idxs[0]].stopShort ? '✋' : '▶'}</text>
-          </g>
-        );
-      })}
-
       {/* pieces drive along the roads; cards show their effects on them */}
       <Pieces S={S} players={players} youId={youId} turnId={turnId} anims={anims} cardFx={cardFx} />
 
@@ -383,6 +405,19 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
           </g>
         );
       })}
+      {/* destinations: the play buttons are drawn last of all the pieces, so nothing can cover the one you tap */}
+      {[...destGroups.entries()].map(([dest, idxs]) => {
+        const c = pos(dest, S);
+        const isSel = sel != null && idxs.includes(sel);
+        return (
+          <g key={dest} onClick={() => onPick?.(isSel && idxs.length > 1 ? idxs[(idxs.indexOf(sel!) + 1) % idxs.length] : idxs[0])} style={{ cursor: 'pointer' }} data-testid={`dest-${dest}`}>
+            <circle cx={c.x} cy={c.y} r="36" fill="transparent" />
+            <circle cx={c.x} cy={c.y} r="31" fill={isSel ? '#ff3d81' : '#ffffff'} fillOpacity={isSel ? 0.97 : 0.9} stroke="#ff3d81" strokeWidth="5" className={isSel ? '' : 'pulse'} filter="url(#shadow)" />
+            <text x={c.x} y={c.y + 9} textAnchor="middle" fontSize="25" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : plans[idxs[0]].bump ? '💥' : plans[idxs[0]].stopShort === 'bus' ? '💢' : plans[idxs[0]].stopShort ? '✋' : '▶'}</text>
+          </g>
+        );
+      })}
+
       {pts.length > 1 && (
         <g pointerEvents="none">
           <polyline points={pts.map((q) => q.join(',')).join(' ')} fill="none" stroke="#000" strokeOpacity=".35" strokeWidth="15" strokeLinecap="round" strokeLinejoin="round" />

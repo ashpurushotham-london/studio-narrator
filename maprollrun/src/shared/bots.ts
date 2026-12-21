@@ -45,7 +45,7 @@ const SPEED = { H: 3.5, C: 7, B: 4.5 } as const;
 /** Is an opponent car or bus a short way behind this space on the ring, ready to hit whoever stops here? */
 function threatened(room: Room, p: Player, space: string): boolean {
   const at = ringIndex(space);
-  if (at < 0 || p.shield) return false;
+  if (at < 0 || p.shield || p.fresh) return false;
   if (at % 6 === 0) return false; // every start space is safe from hits
   const N = ringLen(room.S);
   return room.players.some((o) => {

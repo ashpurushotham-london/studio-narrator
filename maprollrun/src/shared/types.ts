@@ -31,6 +31,8 @@ export interface Player {
   hand: CardKind[];
   skip: number;
   repair: boolean;
+  dmg: number; // a bus that has taken one car hit: the next one sends it to repair
+  fresh: boolean; // back from repair and safe until it moves a space
   rain: boolean;
   shield: { kind: 'shield' | 'invincible'; left: number } | null;
   pending: Pending | null;
@@ -76,7 +78,7 @@ export interface Held {
 
 export interface GameEvent {
   n: number;
-  type: 'hit' | 'bump' | 'card' | 'portal' | 'roll' | 'move' | 'finish' | 'toobig' | 'stuck';
+  type: 'hit' | 'dent' | 'bump' | 'card' | 'portal' | 'roll' | 'move' | 'finish' | 'toobig' | 'stuck';
   by: string; // player id who did it
   to?: string; // player id it happened to
   card?: CardKind;
@@ -128,9 +130,10 @@ export interface Plan {
   kind?: 'core' | 'outer' | 'inner' | 'spoke' | 'footpath'; // what sort of road the move ends on
   top?: boolean; // one of the few likeliest choices, shown first
   stopsAtPortal?: number; // ends beside this portal because the roll cannot pay for opening it; open it next turn
-  stopShort?: 'roadblock' | 'core'; // the move ends early on purpose: just before a roadblock, or at the Core's door when the roll is too big to go in
+  stopShort?: 'roadblock' | 'core' | 'bus'; // the move ends early on purpose: just before a roadblock, or at the Core's door when the roll is too big to go in
   bump?: boolean; // the move runs into a roadblock: the rest of the roll is lost and the mover slides back
   bounceTo?: string; // where the mover ends up after sliding back
+  dents?: string; // the bus this move hits once and stops behind (the plan's last path item is that bus's space)
   hits?: string[]; // names of the players this move hits on the way (a car or bus passing or landing on them)
 }
 
@@ -161,6 +164,8 @@ export interface PublicPlayer {
   cards: number;
   skip: number;
   repair: boolean;
+  dented: boolean; // a bus with one car hit on it
+  fresh: boolean; // back from repair, safe until it moves
   shield: 'shield' | 'invincible' | null;
   shieldLeft: number; // chances of other players it still covers
   rain: boolean;

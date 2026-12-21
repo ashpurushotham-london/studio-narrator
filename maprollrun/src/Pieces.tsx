@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 import { CENTER, SCALES, bandPath, coords, outside, portalCoords, ringHeading, ringLen, sectorOf, warp, type Transport } from './shared/board';
 import type { PublicPlayer } from './shared/types';
 import type { CardFx, MoveAnim } from './useGameEvents';
-import { color } from './palette';
+import { COLORS, color, luma } from './palette';
 
 const mixHex = (hex: string, to: number, k: number) => {
   const n = parseInt(hex.slice(1), 16);
@@ -10,14 +10,12 @@ const mixHex = (hex: string, to: number, k: number) => {
 };
 /** A light pastel of the player's colour: the picture of the transport is painted in it. */
 const pastel = (hex: string) => mixHex(hex, 255, 0.8);
-/** The solid disc behind a piece is the player's own colour (a very light colour is darkened a little so the pastel picture still reads on it). */
-const discOf = (hex: string) => {
-  const n = parseInt(hex.slice(1), 16);
-  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-  return lum > 0.62 ? mixHex(hex, 0, Math.min(0.5, (lum - 0.5) * 1.1)) : hex;
-};
-/** The line around your own piece: one neon colour that no player colour uses, so you can always find yourself. */
-const NEON = '#00f0ff';
+/** The solid disc behind a piece is exactly the player's colour. */
+const discOf = (hex: string) => hex;
+/** The picture on the disc: a light pastel of the colour, or, on a light colour (amber, ivory), a dark shade of it, so it always reads. */
+const inkOf = (hex: string) => (luma(hex) > 0.6 ? mixHex(hex, 0, 0.72) : pastel(hex));
+/** The line around your own piece: a neon colour, magenta for the one player colour that is cyan, so you can always find yourself. */
+const neonFor = (hex: string) => (hex === COLORS[5] ? '#ff2bd6' : '#00f0ff');
 import { TransportIcon, iconFacesLeft } from './TransportIcon';
 
 type Pt = { x: number; y: number };
@@ -230,7 +228,7 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
         const run = runs.current.get(p.id);
         const rad = TOKEN_R[p.transport];
         const turn = p.id === turnId, me = p.id === youId;
-        const tags = [p.pending === 'marsh' ? '🌾' : p.pending === 'flood' ? '🌊' : '', p.skip > 0 && !p.repair ? '⏭️' : '', p.repair ? '🔧' : ''].filter(Boolean).join('');
+        const tags = [p.pending === 'marsh' ? '🌾' : p.pending === 'flood' ? '🌊' : '', p.skip > 0 && !p.repair ? '⏭️' : '', p.repair ? '🔧' : '', p.dented && !p.repair ? '💢' : ''].filter(Boolean).join('');
         const bob = run && now - run.t0 > run.hold * 1000 ? (run.transport === 'H' ? Math.abs(Math.sin(now / 90)) * -3 : Math.sin(now / 60) * 0.8) : 0;
         const seat = players.indexOf(p);
         const head = run ? run.heading : p.space[0] === 'R' ? ringHeading(Number(p.space.slice(1)) / N) : heads.current.get(p.id) ?? 0;
@@ -239,9 +237,19 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
         // (right half faces right, left half faces left), so a piece going round the loop never flips mid-side
         const cosH = Math.cos((head * Math.PI) / 180);
         const right = Math.abs(cosH) > 0.3 ? cosH > 0 : c.x >= CENTER.x;
-        // the name floats on the outer side of the track (above a piece on the top half, below one on the bottom half), clear of the home's name
-        const nameUp = c.y <= CENTER.y + 40;
-        const lift = nameUp ? 36 : 0; // what sits above the piece (turn arrow, status icons) moves up to clear the name
+        // On the ring, "out" is the way to the grass (left of the way of travel) and "in" the way to the middle of the board.
+        // The name tag always goes on the inside of the track, the turn arrow and status icons on the outside, so neither covers the road ahead.
+        const onRingNow = p.space[0] === 'R' && (!run || run.pts.every((q) => Math.hypot(q.x - CENTER.x, q.y - CENTER.y) > 300));
+        const hr = (head * Math.PI) / 180;
+        const out = onRingNow ? { x: Math.sin(hr), y: -Math.cos(hr) } : { x: 0, y: -1 };
+        const inn = { x: -out.x, y: -out.y };
+        const nameDir = p.repair ? out : inn; // a piece in repair stands out on the grass: its name stays off the road
+        const mates = bySpace.get(p.space) ?? [p];
+        const stack = mates.length > 1 ? mates.indexOf(p) * 34 : 0;
+        const lift = turn ? 44 : 0; // status icons sit beyond the turn arrow
+        const ink = p.repair ? '#dfe3e8' : inkOf(color(p.color));
+        const light = luma(color(p.color)) > 0.6;
+        const neon = neonFor(color(p.color));
         const fxFor = cardFx.filter((f) => (f.to ?? f.by) === p.id && f.card !== 'reverse');
         return (
           <g key={p.id} data-pid={p.id} data-moving={run ? '1' : undefined} style={{ transform: `translate(${c.x}px, ${c.y}px)`, transition: run ? 'none' : 'transform .45s ease-out' }}>
@@ -263,29 +271,33 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
             )}
             <g opacity={p.repair ? 0.7 : 1} transform={`translate(0 ${bob})`}>
               {/* a solid disc in the player's own colour, with the transport's picture painted in a light pastel of it, turned the way it is travelling */}
-              {me && !p.repair && <circle r={rad + 5} fill="none" stroke={NEON} strokeWidth="15" strokeOpacity=".32" />}
-              <circle r={me ? rad + 3 : rad} fill={p.repair ? '#6b7480' : discOf(color(p.color))} stroke={p.repair ? '#3f4650' : me ? NEON : mixHex(discOf(color(p.color)), 0, 0.3)} strokeWidth={me ? 9 : 5} filter="url(#shadow)" />
+              {me && !p.repair && <circle r={rad + 5} fill="none" stroke={neon} strokeWidth="15" strokeOpacity=".32" />}
+              <circle r={me ? rad + 3 : rad} fill={p.repair ? '#6b7480' : discOf(color(p.color))} stroke={p.repair ? '#3f4650' : me ? neon : mixHex(discOf(color(p.color)), 0, light ? 0.5 : 0.3)} strokeWidth={me ? 9 : 5} filter="url(#shadow)" />
               <g transform={`scale(${(right ? 1 : -1) * (iconFacesLeft(p.transport, seat) ? -1 : 1)} 1)`}>
-                <TransportIcon t={p.transport} seat={seat} tint={p.repair ? '#dfe3e8' : pastel(color(p.color))} size={rad * 1.74} x={-rad * 0.87} y={-rad * 0.87} />
+                <TransportIcon t={p.transport} seat={seat} tint={ink} size={rad * 1.74} x={-rad * 0.87} y={-rad * 0.87} />
               </g>
               {p.hasKey && <text x={rad * 0.5} y={-rad * 0.5} fontSize="20">🗝️</text>}
             </g>
-            {/* the player's name floats under the piece and travels with it */}
+            {/* the player's name, in capitals, floats on the inside of the track and travels with the piece */}
             {(() => {
-              const nm = p.name.length > 9 ? p.name.slice(0, 8) + '…' : p.name;
-              const w = Math.max(54, nm.length * 15.5 + 18);
+              const nm = (p.name.length > 9 ? p.name.slice(0, 8) + '…' : p.name).toUpperCase();
+              const w = Math.max(58, nm.length * 17.5 + 20);
               const dc = p.repair ? '#6b7480' : discOf(color(p.color));
+              // the tag's centre: just past the disc, far enough along its own direction that the whole tag is clear of the piece
+              const dist = rad + (me ? 9 : 6) + Math.abs(nameDir.x) * (w / 2) + Math.abs(nameDir.y) * 15 + stack;
+              // keep the whole tag on the board: a repaired piece stands out on the grass, close to the edge
+              const tx = Math.min(Math.max(c.x + nameDir.x * dist, w / 2 + 6), 1000 - w / 2 - 6) - c.x;
               return (
-                <g transform={`translate(0 ${nameUp ? -(rad + (me ? 24 : 21)) : rad + (me ? 24 : 21)})`} pointerEvents="none" data-testid="piece-name">
-                  <rect x={-w / 2} y={-15} width={w} height={30} rx={15} fill={mixHex(dc, 0, 0.15)} stroke="#fff" strokeWidth="2.5" />
-                  <text y={8} textAnchor="middle" fontSize="23" fontWeight="900" fill="#fff" stroke="#10202b" strokeWidth="3.2" strokeLinejoin="round" paintOrder="stroke">{nm}</text>
+                <g transform={`translate(${tx} ${nameDir.y * dist})`} pointerEvents="none" data-testid="piece-name">
+                  <rect x={-w / 2} y={-15} width={w} height={30} rx={15} fill={mixHex(dc, 0, light && !p.repair ? 0.55 : 0.15)} stroke="#fff" strokeWidth="2.5" />
+                  <text y={8} textAnchor="middle" fontSize="22" fontWeight="900" fill="#fff" stroke="#10202b" strokeWidth="3.2" strokeLinejoin="round" paintOrder="stroke">{nm}</text>
                 </g>
               );
             })()}
-            {tags && <text y={-rad - 12 - lift} textAnchor="middle" fontSize="22">{tags}</text>}
+            {tags && <text transform={`translate(${out.x * (rad + 16 + lift)} ${out.y * (rad + 16 + lift) + 7})`} textAnchor="middle" fontSize="22">{tags}</text>}
             {/* whose turn it is: a bouncing arrow over the piece (a ring would look like a Shield) */}
             {turn && (
-              <g transform={nameUp ? `translate(${rad + 26} 0) rotate(90)` : `translate(0 ${-rad - (tags ? 44 : 22)})`} pointerEvents="none" data-testid="turn-arrow">
+              <g transform={`translate(${out.x * (rad + 24)} ${out.y * (rad + 24)}) rotate(${(Math.atan2(-out.y, -out.x) * 180) / Math.PI - 90})`} pointerEvents="none" data-testid="turn-arrow">
                 <g className="turn-arrow">
                   <path d="M-17,-15 L17,-15 L0,14 Z" fill={color(p.color)} stroke="#fff" strokeWidth="4.5" strokeLinejoin="round" />
                 </g>
@@ -293,7 +305,7 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
             )}
             {/* rain: a small grey cloud drizzling on a player whose next roll is halved */}
             {p.rain && (
-              <g transform={`translate(0 ${-rad - 24 - lift})`} data-testid="rain-fx">
+              <g transform={`translate(${out.x * (rad + 26 + lift)} ${out.y * (rad + 26 + lift)})`} data-testid="rain-fx">
                 <ellipse cx="-9" cy="2" rx="13" ry="9" fill="#8d9aa8" /><ellipse cx="7" cy="-2" rx="15" ry="11" fill="#a3afbc" /><ellipse cx="0" cy="5" rx="19" ry="8" fill="#8d9aa8" />
                 {[-10, 0, 10].map((x, k) => <line key={k} x1={x} y1="12" x2={x - 3} y2="22" className="drop" style={{ animationDelay: `${k * 0.22}s` }} stroke="#6ec6ff" strokeWidth="2.5" strokeLinecap="round" />)}
               </g>

@@ -3,7 +3,7 @@ import { act, isSafe, joinRoom, newRoom, openPortals, plansFor, startGame, tick,
 import { coords, halfRing, neighbours, portalCoords, portalsFor, ringLen, startSpace } from './shared/board';
 import { CARDS, DECK_SIZE, type CardKind } from './shared/cards';
 import { BOT_PAUSE_MS, botStep, botTurnStep, chooseMove } from './shared/bots';
-import type { Action, Room } from './shared/types';
+import type { Action, Player, Room } from './shared/types';
 
 function seeded(seed: number): Rng {
   let a = seed >>> 0;
@@ -126,40 +126,102 @@ describe('movement', () => {
   });
 });
 
+/** a piece that was sent to repair: still waiting for its lost chance, or already back and safe */
+const hurt = (o: Player) => (o.repair && o.skip === 1) || (o.fresh && o.skip === 0 && !o.repair);
+
 describe('hits', () => {
-  it('costs two steps to dislodge a car and three for a bus, then moves in', () => {
+  it('a car hits a car and keeps its whole roll', () => {
     const { room } = game(4, 3);
     const [a, b] = room.players;
     a.transport = 'C'; b.transport = 'C';
     a.space = 'R10'; b.space = 'R11';
     const plans = plansFor(room, a, 8);
     expect(plans.length).toBe(1);
-    expect(plans[0].dest).toBe('R17'); // 2 hits then 6 more steps
-    b.transport = 'B';
-    expect(plansFor(room, a, 8)[0].dest).toBe('R16'); // 3 hits then 5 more
+    expect(plans[0].dest).toBe('R18'); // the hit costs nothing: all 8 steps are driven
   });
-  it('stops short when the roll cannot pay for the hits', () => {
-    const { room } = game(4, 3);
-    const [a, b] = room.players;
-    a.transport = 'C'; b.transport = 'B'; a.space = 'R10'; b.space = 'R11';
-    const p = plansFor(room, a, 2);
-    expect(p.length).toBe(1);
-    expect(p[0].dest).toBe('R10');
-    expect(p[0].blocked).toBe(true);
-  });
-  it('shifts a dislodged car off the road for a chance, and walkers hit by a vehicle behind them', () => {
+  it('a car hits every car and walker on its way, each goes to repair for one chance', () => {
     const { room, rng } = game(4, 3);
-    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!, w = room.players.filter((x) => x.id !== a.id && x.id !== b.id)[0];
-    a.transport = 'C'; b.transport = 'C'; a.space = 'R10'; b.space = 'R11'; w.space = 'R17';
+    const a = cur(room), others = room.players.filter((x) => x.id !== a.id);
+    const [b, c, w] = others;
+    a.transport = 'C'; b.transport = 'C'; c.transport = 'C'; w.transport = 'H';
+    a.space = 'R10'; b.space = 'R11'; c.space = 'R14'; w.space = 'R16';
     room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [4, 4], base: 8, steps: 8 };
     const plan = plansFor(room, a, 8)[0];
+    expect(viewFor(room, a.id, 0).plans[0].hits?.slice().sort()).toEqual([b.name, c.name, w.name].sort());
     must(act(room, a.id, { type: 'move', path: plan.path }, 0, rng));
-    const text = room.log.map((l) => (typeof l === 'string' ? l : (l as { text: string }).text)).join('\n');
-    expect(text).toContain(`hits ${b.name}`);
-    expect(text).toContain(`hits ${w.name}`);
-    // each hit piece loses exactly one chance: it is either still waiting or has already used it
-    for (const o of [b, w]) expect(o.skip === 1 || (o.skip === 0 && text.includes(`${o.name} loses this chance`))).toBe(true);
-    expect(a.space).toBe('R17');
+    expect(a.space).toBe('R18');
+    for (const o of [b, c, w]) expect(hurt(o)).toBe(true);
+  });
+  it('a car cannot hit a bus once and pass: it stops right behind it and the bus is dented', () => {
+    const { room, rng } = game(4, 3);
+    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
+    a.transport = 'C'; b.transport = 'B'; a.space = 'R10'; b.space = 'R14';
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [4, 4], base: 8, steps: 8 };
+    const plans = plansFor(room, a, 8);
+    expect(plans.length).toBe(1);
+    expect(plans[0].stopShort).toBe('bus');
+    expect(plans[0].dest).toBe('R13');
+    must(act(room, a.id, { type: 'move', path: plans[0].path }, 0, rng));
+    expect(a.space).toBe('R13');
+    expect(b.repair).toBe(false);
+    expect(b.dmg).toBe(1);
+    expect(b.space).toBe('R14');
+  });
+  it('a car right behind a bus hits it without moving, and the second hit sends the bus to repair', () => {
+    const { room, rng } = game(4, 3);
+    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
+    a.transport = 'C'; b.transport = 'B'; a.space = 'R10'; b.space = 'R11';
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3, 3], base: 6, steps: 6 };
+    const first = plansFor(room, a, 6);
+    expect(first.length).toBe(1);
+    expect(first[0].dest).toBe('R10');
+    must(act(room, a.id, { type: 'move', path: first[0].path }, 0, rng));
+    expect(a.space).toBe('R10');
+    expect(b.dmg).toBe(1);
+    // the car's next chance: the second hit sends the bus away and the car drives on
+    room.turn = { playerId: a.id, stage: 'rolled', swapped: false, cardPlayed: false, roll: { dice: [3, 3], base: 6, steps: 6 }, turbo: 0 };
+    const second = plansFor(room, a, 6);
+    expect(second[0].dest).toBe('R16');
+    must(act(room, a.id, { type: 'move', path: second[0].path }, 0, rng));
+    expect(a.space).toBe('R16');
+    expect(hurt(b)).toBe(true);
+    expect(b.dmg).toBe(0);
+  });
+  it('a bus sends a walker, a car or another bus to repair in one hit and drives on', () => {
+    const { room, rng } = game(4, 3);
+    const a = cur(room), others = room.players.filter((x) => x.id !== a.id);
+    const [b, c, d] = others;
+    a.transport = 'B'; b.transport = 'B'; c.transport = 'C'; d.transport = 'H';
+    a.space = 'R10'; b.space = 'R11'; c.space = 'R14'; d.space = 'R13';
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [6, 5], base: 6, steps: 6 };
+    const plan = plansFor(room, a, 6)[0];
+    must(act(room, a.id, { type: 'move', path: plan.path }, 0, rng));
+    expect(a.space).toBe('R16');
+    for (const o of [b, c, d]) expect(hurt(o)).toBe(true);
+  });
+  it('a piece back from repair is safe until it moves a space', () => {
+    const { room, rng } = game(4, 3);
+    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
+    a.transport = 'C'; b.transport = 'C'; a.space = 'R10'; b.space = 'R13';
+    b.fresh = true;
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3, 3], base: 6, steps: 6 };
+    const plan = plansFor(room, a, 6)[0];
+    expect(viewFor(room, a.id, 0).plans[0].hits).toBeUndefined();
+    must(act(room, a.id, { type: 'move', path: plan.path }, 0, rng));
+    expect(b.repair).toBe(false);
+    // it loses its protection as soon as it moves
+    room.turn = { playerId: b.id, stage: 'rolled', swapped: false, cardPlayed: false, roll: { dice: [1, 1], base: 2, steps: 2 }, turbo: 0 };
+    must(act(room, b.id, { type: 'move', path: plansFor(room, b, 2)[0].path }, 0, rng));
+    expect(b.fresh).toBe(false);
+  });
+  it('a hit piece comes back safe after its one lost chance', () => {
+    const { room, rng } = game(3, 5);
+    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
+    a.transport = 'C'; b.transport = 'C'; a.space = 'R10'; b.space = 'R13';
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3, 3], base: 6, steps: 6 };
+    must(act(room, a.id, { type: 'move', path: plansFor(room, a, 6)[0].path }, 0, rng));
+    // it lost exactly one chance: either still waiting, or already back on the road and safe until it moves
+    expect((b.repair && b.skip === 1) || (b.fresh && b.skip === 0 && !b.repair)).toBe(true);
   });
   it('never hits anyone on a start space', () => {
     const { room } = game(4, 3);

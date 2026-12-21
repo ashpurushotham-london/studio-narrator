@@ -286,8 +286,13 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .stage .board { max-height: calc(100svh - 286px); min-height: 360px; margin: 0 auto; }
 @media (max-height: 740px) { .stage .board { max-height: calc(100svh - 270px); } }
 .boardsnd { position: absolute; top: 8px; right: 10px; z-index: 3; width: 38px; height: 38px; border-radius: 50%; background: rgba(23,48,63,.82); font-size: 1.1rem; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
-.boardleave { position: absolute; top: 8px; left: 10px; z-index: 3; height: 38px; padding: 0 14px 0 10px; border-radius: 99px; background: rgba(23,48,63,.82); color: var(--ink); font-weight: 900; font-size: .85rem; display: flex; align-items: center; gap: 5px; border: 0; cursor: pointer; font-family: inherit; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
-.boardleave.sure { background: #c0392b; color: #fff; }
+.boardleave { position: absolute; top: 8px; left: 10px; z-index: 3; height: 38px; min-width: 38px; padding: 0 10px; justify-content: center; font-size: 1.15rem; border-radius: 99px; background: rgba(23,48,63,.82); color: var(--ink); font-weight: 900; font-size: .85rem; display: flex; align-items: center; gap: 5px; border: 0; cursor: pointer; font-family: inherit; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.boardleave.sure { background: #c0392b; color: #fff; font-size: .85rem; padding: 0 14px; }
+/* what the others just did: one line in the panel, replaced by the next, never over the board */
+.ticker { display: flex; align-items: center; gap: 8px; animation: slidein .28s ease-out; font-size: 1.05rem; line-height: 1.25; }
+.ticker.bad { color: #ffb3ad; }
+.ticker.good { color: #8df0c0; }
+.ticker span { font-size: 1.35rem; }
 
 /* ---------- the panel under the board ---------- */
 .turnrow { display: flex; gap: 8px; align-items: stretch; }

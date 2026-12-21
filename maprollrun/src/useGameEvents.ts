@@ -75,7 +75,7 @@ export function useGameEvents(view: View | null) {
 
   const toast = useCallback((t: Omit<Toast, 'id'>, ms = 3600) => {
     const id = ++uid;
-    setToasts((a) => [...a.slice(-2), { id, ...t }]);
+    setToasts([{ id, ...t }]); // one line at a time: the newest replaces the one before it
     setTimeout(() => setToasts((a) => a.filter((x) => x.id !== id)), ms);
   }, []);
   const burst = useCallback((space: string | undefined, icon: string) => {
@@ -153,6 +153,19 @@ export function useGameEvents(view: View | null) {
           toast({ icon: '💥', text: `${attacker} hit ${victim}`, tone: 'info' });
           sfx('crash', 0.35); buzz([30]);
         }
+      } else if (e.type === 'dent') {
+        const attacker = name(e.by), owner = name(e.to);
+        burst(e.at, '💢');
+        if (e.to === me) {
+          notify({ icon: '💢', title: `${attacker} hit your bus!`, sub: 'Your bus holds, but one more car hit sends it to repair.' });
+          sfx('crash', 0.8); buzz([0, 120, 60, 200]);
+        } else if (e.by === me) {
+          toast({ icon: '💢', text: `You hit ${owner}'s bus. One more hit sends it to repair.`, tone: 'good' });
+          sfx('crash', 0.6); buzz([60]);
+        } else {
+          toast({ icon: '💢', text: `${attacker} hit ${owner}'s bus`, tone: 'info' });
+          sfx('crash', 0.3); buzz([30]);
+        }
       } else if (e.type === 'bump') {
         burst(e.at, '💥');
         if (e.by === me) {
@@ -209,9 +222,7 @@ export function useGameEvents(view: View | null) {
       } else if (e.type === 'roll') {
         if (e.by !== me) {
           sfx('dice', 0.3);
-          // everybody sees what was rolled, with the dice
-          const faces = (e.dice ?? []).map((d) => '⚀⚁⚂⚃⚄⚅'[d - 1] ?? String(d)).join(' ');
-          toast({ icon: '🎲', text: `${faces}  ${e.text}`, tone: 'info' }, 4600);
+          // what was rolled is shown with the dice in the panel under the board, so there is no toast for it
         }
       } else if (e.type === 'toobig') {
         // you are told in the first person; everyone else reads the name

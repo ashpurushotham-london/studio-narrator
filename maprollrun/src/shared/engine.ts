@@ -53,7 +53,7 @@ const byId = (room: Room, id: string) => room.players.find((p) => p.id === id);
 function makePlayer(id: string, token: string, name: string, color: number, now: number): Player {
   return {
     id, token, name, color, spoke: 0, transport: 'H', space: 'R0', trail: [], outer: 0, half: false, lap: false, keyPortal: 0,
-    hasKey: false, visited: [], hand: [], skip: 0, repair: false, rain: false, shield: null, pending: null, footpathOnly: null,
+    hasKey: false, visited: [], hand: [], skip: 0, repair: false, dmg: 0, fresh: false, rain: false, shield: null, pending: null, footpathOnly: null,
     noCore: false, finishedRank: null, out: false, lastSeen: now,
   };
 }
@@ -160,15 +160,20 @@ function tickBlockers(room: Room, now: number, rng: Rng): boolean {
   return changed;
 }
 
-/** Steps the mover must spend to enter a space: 1, or more if it has to hit a car (2) or a bus (3) first. */
-function enterCost(room: Room, p: Player, to: string): number {
-  if (p.transport === 'H' || isSafe(room, to)) return 1;
-  let need = 0;
-  for (const o of occupants(room, to, p.id)) {
-    if (o.transport === 'H' || o.shield) continue;
-    need = Math.max(need, o.transport === 'C' ? 2 : 3);
-  }
-  return need || 1;
+/**
+ * What a car or bus does to the pieces standing on a space it enters. The rules are simple:
+ * walkers hit nothing; a car sends walkers and cars to repair; a bus takes two car hits (the first one stops the car just behind it);
+ * a bus sends anything to repair in one hit. Start spaces, shields and freshly repaired pieces are safe.
+ */
+function clash(room: Room, p: Player, space: string): { hit: Player[]; dent: Player | null } {
+  const none = { hit: [] as Player[], dent: null as Player | null };
+  if (p.transport === 'H' || isSafe(room, space)) return none;
+  const here = occupants(room, space, p.id).filter((o) => !o.shield && !o.fresh);
+  if (!here.length) return none;
+  if (p.transport === 'B') return { hit: here, dent: null };
+  const sturdy = here.find((o) => o.transport === 'B' && !o.dmg);
+  if (sturdy) return { hit: [], dent: sturdy }; // the first hit on a bus only dents it, and the car stays behind it
+  return { hit: here, dent: null };
 }
 
 // ---------------------------------------------------------------- planning a move
@@ -316,12 +321,17 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
         }
         continue;
       }
-      const cost = enterCost(room, p, e.to);
-      if (cost > s.left) continue;
+      // a car that meets a sturdy bus hits it once and stays right behind it: the rest of the roll is lost
+      if (clash(room, p, e.to).dent) {
+        moved = true;
+        const key = [...s.path, e.to].join('>');
+        if (!out.has(key)) out.set(key, { path: [...s.path, e.to], dest: s.space, portals: s.portals, steps: steps - s.left, outer: s.outer, lap: s.lap, stopShort: 'bus' });
+        continue;
+      }
       // the Core needs an exact roll, and a bigger roll never gets this far (it waits, see above)
-      if (e.to === 'CORE' && (cost < s.left || steps !== toCore)) continue;
+      if (e.to === 'CORE' && (s.left !== 1 || steps !== toCore)) continue;
       moved = true;
-      const next = advance(s, e.to, !!e.ring, cost, need, p.spoke, S, own);
+      const next = advance(s, e.to, !!e.ring, 1, need, p.spoke, S, own);
       if (guide && !s.free && guide.endZone(e.to)) next.free = true;
       go(next);
     }
@@ -412,7 +422,7 @@ export function startGame(room: Room, rng: Rng, now: number): ActResult {
     const spoke = spokes[i];
     Object.assign(p, {
       spoke, transport: 'H' as Transport, space: startSpace(spoke), trail: [], outer: 0, half: false, lap: false,
-      keyPortal: keys[i], hasKey: false, visited: [], hand: [], skip: 0, repair: false,
+      keyPortal: keys[i], hasKey: false, visited: [], hand: [], skip: 0, repair: false, dmg: 0, fresh: false,
       rain: false, shield: null, pending: null, footpathOnly: null, noCore: false, finishedRank: null,
     });
   });
@@ -442,7 +452,7 @@ function beginTurn(room: Room, from: number) {
     const p = room.players[idx];
     if (p.skip > 0) {
       p.skip -= 1;
-      if (p.skip === 0) p.repair = false;
+      if (p.skip === 0 && p.repair) { p.repair = false; p.fresh = true; } // back on the road, and safe until it moves
       log(room, `${p.name} loses this chance.`);
       tickShields(room, p.id);
       from = idx;
@@ -518,9 +528,17 @@ function pushTrail(p: Player) {
 
 function hitPiece(room: Room, victim: Player, by: Player) {
   victim.repair = true;
+  victim.dmg = 0;
   victim.skip = Math.max(victim.skip, 1);
   log(room, `${by.name} hits ${victim.name}, who is shifted off the road for repairs and loses a chance.`);
   emit(room, { type: 'hit', by: by.id, to: victim.id, at: victim.space, text: `${by.name} hit ${victim.name}` });
+}
+
+/** The first car hit on a bus: it stays where it is, and so does the car. */
+function dentBus(room: Room, bus: Player, by: Player) {
+  bus.dmg = 1;
+  log(room, `${by.name} hits ${bus.name}'s bus. It holds, but one more hit will send it to repair.`);
+  emit(room, { type: 'dent', by: by.id, to: bus.id, at: bus.space, text: `${by.name} dented ${bus.name}'s bus` });
 }
 
 function visitPortal(room: Room, p: Player, j: number, rng: Rng) {
@@ -542,7 +560,10 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
   for (const item of plan.path) {
     if (item[0] === 'P') { visitPortal(room, p, Number(item.slice(1)), rng); continue; }
     const from = p.space;
+    const first = clash(room, p, item);
+    if (first.dent) { dentBus(room, first.dent, p); break; } // the car stays behind the bus
     pushTrail(p);
+    p.fresh = false; // a repaired piece is safe only until it moves
     const ring = isRing(from) && isRing(item);
     if (ring) p.outer += 1;
     p.space = item;
@@ -559,9 +580,7 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
       emit(room, { type: 'bump', by: p.id, at: item, path: back, text: `${p.name} crashed into a roadblock` });
       break;
     }
-    if (p.transport !== 'H' && !isSafe(room, item)) {
-      for (const o of occupants(room, item, p.id)) if (!o.shield) hitPiece(room, o, p);
-    } else if (p.transport === 'H') { /* walkers never hit anyone */ }
+    for (const o of first.hit) hitPiece(room, o, p);
   }
   if (p.space === 'CORE') finishPlayer(room, p);
 }
@@ -831,7 +850,8 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
         endTurn(room);
         return OK;
       }
-      emit(room, { type: 'move', by: p.id, from: p.space, steps: plan.path.filter((x) => x[0] !== 'P').length, transport: p.transport, path: plan.path, turbo: t.turbo > 0, text: `${p.name} moved ${plan.steps}` });
+      const travelled = plan.stopShort === 'bus' ? plan.path.slice(0, -1) : plan.path; // the last item is the bus the car stops behind
+      if (travelled.length) emit(room, { type: 'move', by: p.id, from: p.space, steps: travelled.filter((x) => x[0] !== 'P').length, transport: p.transport, path: travelled, turbo: t.turbo > 0, text: `${p.name} moved ${plan.steps}` });
       execute(room, p, plan, rng, now);
       if (room.phase === 'playing') endTurn(room);
       return OK;
@@ -940,15 +960,18 @@ function reachFrom(S: number, t: Transport, spoke: number, from: string): Map<st
 const KIND_ORDER = { core: 0, outer: 1, inner: 2, spoke: 3, footpath: 4 } as const;
 
 /** Sort the choices best first and mark the few likeliest ones (one per kind of road) as `top`. */
-/** Name the players a move would hit, so the route says so before it is chosen. Walkers never hit; start spaces are safe; a shield blocks. */
+/** Name the players a move would hit, so the route says so before it is chosen. */
 function markHits(room: Room, p: Player, plans: Plan[]): Plan[] {
   if (p.transport === 'H') return plans;
   for (const pl of plans) {
     const items = pl.bump ? pl.path.slice(0, -1) : pl.path;
     const names: string[] = [];
+    pl.dents = undefined;
     for (const item of items) {
-      if (item[0] === 'P' || isSafe(room, item)) continue;
-      for (const o of occupants(room, item, p.id)) if (!o.shield && !names.includes(o.name)) names.push(o.name);
+      if (item[0] === 'P') continue;
+      const c = clash(room, p, item);
+      if (c.dent) { pl.dents = c.dent.name; continue; }
+      for (const o of c.hit) if (!names.includes(o.name)) names.push(o.name);
     }
     pl.hits = names.length ? names : undefined;
   }
@@ -1019,7 +1042,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
   const mine = !!t && t.playerId === playerId && room.phase === 'playing';
   const players: PublicPlayer[] = room.players.map((o) => ({
     id: o.id, name: o.name, color: o.color, spoke: o.spoke, transport: o.transport, space: o.space, hasKey: o.hasKey, lap: o.lap,
-    half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, shield: o.shield?.kind ?? null, shieldLeft: o.shield?.left ?? 0, rain: o.rain, pending: o.pending?.kind ?? null,
+    half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, dented: o.dmg > 0, fresh: o.fresh, shield: o.shield?.kind ?? null, shieldLeft: o.shield?.left ?? 0, rain: o.rain, pending: o.pending?.kind ?? null,
     finishedRank: o.finishedRank, out: !!o.out, away: !o.bot && now - o.lastSeen > AWAY_MS, bot: !!o.bot,
     ...(t?.held?.looks[o.id] ?? {}), // a card played this turn has not landed on the board yet
   }));

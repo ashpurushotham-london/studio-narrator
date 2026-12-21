@@ -33,12 +33,12 @@ export const Vehicle: React.FC<{
   return (
     <div style={{ position: "absolute", left: x - ww / 2 + (shake ? Math.sin(x * 0.9 + y) * shake : 0), top: y - h - rise, width: ww, height: h, rotate: `${tilt}deg`, opacity, transformOrigin: "50% 100%" }}>
       <div style={{ position: "absolute", left: ww * 0.04, right: ww * 0.04, bottom: -10 + rise * 0.0, height: 22, borderRadius: "50%", background: "#000", opacity: 0.25, filter: "blur(6px)" }} />
-      <div style={{ position: "absolute", inset: 0, overflow: "hidden", filter: `hue-rotate(${hue}deg) saturate(${(kind === "bus" && hue !== 0 ? 1.9 : 1) * (1 - dim * 0.85)}) brightness(${1 - dim * 0.15})` }}>
+      <div style={{ position: "absolute", inset: 0, overflow: "hidden", transform: kind === "bus" ? "scaleX(-1)" : undefined, filter: `hue-rotate(${hue}deg) saturate(${(kind === "bus" && hue !== 0 ? 1.9 : 1) * (1 - dim * 0.85)}) brightness(${1 - dim * 0.15})` }}>
         <Img src={staticFile(sp.src)} style={{ position: "absolute", width: sp.vb * k, height: sp.vb * k, left: -sp.bx * k, top: -sp.by * k, maxWidth: "none" }} />
       </div>
       {kind === "bus" && hue !== 0 && (
         // keep the windows sky-blue whatever the bus is painted
-        <div style={{ position: "absolute", left: "6%", top: "17%", width: "91%", height: "52%", overflow: "hidden", filter: `saturate(${1 - dim * 0.85})`, clipPath: "inset(0 0 0 0)" }}>
+        <div style={{ position: "absolute", left: "6%", top: "17%", width: "91%", height: "52%", overflow: "hidden", transform: "scaleX(-1)", filter: `saturate(${1 - dim * 0.85})`, clipPath: "inset(0 0 0 0)" }}>
           <Img src={staticFile(sp.src)} style={{ position: "absolute", width: sp.vb * k, height: sp.vb * k, left: -sp.bx * k - ww * 0.06, top: -sp.by * k - h * 0.17, maxWidth: "none" }} />
         </div>
       )}

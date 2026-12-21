@@ -49,8 +49,8 @@ export const Crash: React.FC = () => {
         {f > HIT + 24 && <RepairTag x={sx(carW)} y={carY - 260} t={(f - HIT - 24) / 30} />}
       </Stage>
       <AbsoluteFill style={{ background: "#fff", opacity: flash, pointerEvents: "none" }} />
-      <Caption title="Crash into a rival" sub="Knocked off the road, they miss a turn" tag="HIT" from={6} to={205} y={130} />
-      <Sequence from={0} durationInFrames={220}><Audio src={staticFile("sfx/rumble.mp3")} volume={0.45} loop /></Sequence>
+      <Caption title="Crash into a rival" sub="Knocked off the road, they miss a turn" tag="HIT" from={6} to={192} y={130} />
+      <Sequence from={0} durationInFrames={200}><Audio src={staticFile("sfx/rumble.mp3")} volume={0.45} loop /></Sequence>
       <Sequence from={HIT - 2} durationInFrames={110}><Audio src={staticFile("sfx/crash.mp3")} volume={0.85} /></Sequence>
       <Sequence from={HIT + 6} durationInFrames={60}><Audio src={staticFile("sfx/bus-horn.mp3")} volume={0.45} /></Sequence>
       <Sequence from={HIT + 20} durationInFrames={60}><Audio src={staticFile("sfx/whoosh.wav")} volume={0.55} /></Sequence>

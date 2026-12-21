@@ -62,8 +62,8 @@ export const Rain: React.FC = () => {
           <span style={{ background: "#7c3aed", padding: "10px 32px", borderRadius: 999, border: "6px solid #fff", boxShadow: "0 8px 0 rgba(0,0,0,.25)" }}>Roll halved!</span>
         </div>
       )}
-      <Caption title="Play power cards" sub="Rain Pain slows a rival down" tag="CARDS" from={6} to={225} y={130} />
-      <Sequence from={0} durationInFrames={230}><Audio src={staticFile("sfx/engine.mp3")} volume={0.3} loop /></Sequence>
+      <Caption title="Play power cards" sub="Rain Pain slows a rival down" tag="CARDS" from={6} to={207} y={130} />
+      <Sequence from={0} durationInFrames={215}><Audio src={staticFile("sfx/engine.mp3")} volume={0.3} loop /></Sequence>
       <Sequence from={THROW - 4} durationInFrames={24}><Audio src={staticFile("sfx/swish.wav")} volume={0.7} /></Sequence>
       <Sequence from={HIT - 1} durationInFrames={40}><Audio src={staticFile("sfx/zap.wav")} volume={0.7} /></Sequence>
       <Sequence from={HIT} durationInFrames={110}><Audio src={staticFile("sfx/rain.mp3")} volume={0.55} /></Sequence>

@@ -1,20 +1,20 @@
 import React from "react";
 import { AbsoluteFill, interpolate, Series, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { Audio } from "@remotion/media";
-import { Lineup } from "./scenes/Lineup";
-import { Go } from "./scenes/Go";
+import { DroneShot, DRONE_FRAMES } from "./drone/DroneShot";
+import { Explain, EXPLAIN_FRAMES } from "./scenes/Explain";
 import { Maps } from "./scenes/Maps";
 import { Rain } from "./scenes/Rain";
 import { Crash } from "./scenes/Crash";
 import { Finish } from "./scenes/Finish";
 
 export const SCENES = [
-  { name: "Line-up", frames: 300, Comp: Lineup },
-  { name: "Go", frames: 300, Comp: Go },
-  { name: "Maps", frames: 300, Comp: Maps },
-  { name: "Rain Pain", frames: 230, Comp: Rain },
-  { name: "Crash", frames: 220, Comp: Crash },
-  { name: "Finish", frames: 450, Comp: Finish },
+  { name: "Drone", frames: DRONE_FRAMES, Comp: DroneShot },
+  { name: "Explain", frames: EXPLAIN_FRAMES, Comp: Explain },
+  { name: "Maps", frames: 240, Comp: Maps },
+  { name: "Rain Pain", frames: 215, Comp: Rain },
+  { name: "Crash", frames: 200, Comp: Crash },
+  { name: "Finish", frames: 420, Comp: Finish },
 ] as const;
 export const TOTAL = SCENES.reduce((a, s) => a + s.frames, 0);
 

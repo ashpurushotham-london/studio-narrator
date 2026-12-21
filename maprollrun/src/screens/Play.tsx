@@ -405,8 +405,13 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {hidden > 0 && <button className="btn ghost" onClick={() => setAll(true)}>Show {hidden} more route{hidden === 1 ? '' : 's'}</button>}
               {all && view.plans.length > shown.filter((x) => x.p.top).length && <button className="btn ghost" onClick={() => { setAll(false); setSel(null); }}>Show fewer</button>}
             </div>
-            {!drawMode && !turn!.tooBig && sel != null && (
-              <button className="btn go big" disabled={busy} onClick={() => run({ type: 'move', path: view.plans[sel].path })} data-testid="move">Move here</button>
+            {!turn!.tooBig && (
+              <div className="acts">
+                {!drawMode && sel != null && (
+                  <button className="btn go big" disabled={busy} onClick={() => run({ type: 'move', path: view.plans[sel].path })} data-testid="move">Move here</button>
+                )}
+                <button className="btn ghost passbtn" disabled={busy} onClick={() => run({ type: 'move', path: [] })} data-testid="pass-roll">{turn!.pendingCard ? 'Pass, just play the card' : 'Pass'}</button>
+              </div>
             )}
           </>
         )}

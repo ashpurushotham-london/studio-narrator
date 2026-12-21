@@ -94,9 +94,10 @@ function bump(room: Room, now: number) { room.updatedAt = now; room.version += 1
 
 export const ownerOfStart = (room: Room, space: string) => room.players.find((p) => active(p) && startSpace(p.spoke) === space);
 export const isSafe = (_room: Room, space: string) => isStartSpace(space);
+/** `lap` means the player has driven at least half the outer ring (a semicircle); with the key that opens their spoke into the Core. */
 export const unlocked = (p: Pick<Player, 'lap' | 'hasKey'>) => p.lap && p.hasKey;
 
-/** The spokes that are open roads into the Core: those of players whose lap and key are done (drawn wide on the board). */
+/** The spokes that are open roads into the Core: those of players who hold their key (and have driven half the ring), drawn wide on the board. */
 export function readySpokes(room: Room): Set<number> {
   const out = new Set<number>();
   for (const o of room.players) if (unlocked(o)) out.add(o.spoke);
@@ -258,7 +259,7 @@ function stepSim(c: Mover, item: string, spoke: number, S: number) {
   c.space = item;
   const prog = progressOf(item, spoke, S);
   if (prog != null && prog >= halfRing(S)) c.half = true;
-  if (item === startSpace(spoke) && c.outer >= halfRing(S)) c.lap = true; // back at your own start, by the ring or by a spoke
+  if (c.outer >= halfRing(S)) c.lap = true; // half the outer ring driven
 }
 
 /**
@@ -270,11 +271,11 @@ interface Guide { near: (id: string) => boolean; endZone: (id: string) => boolea
 export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): Plan[] {
   const near = guide?.near;
   const cap = guide ? 3000 : MAX_PLANS;
-  const S = room.S, need = halfRing(S), own = startSpace(p.spoke);
+  const S = room.S, need = halfRing(S);
   const myPortals = openPortals(room, p);
   const ready = readySpokes(room);
   // the shortest way into the Core (a player holding the key counts the rest of the lap too)
-  const toCore = p.hasKey ? stepsToCore(room, p, p.space, p.outer, p.lap) : 999;
+  const toCore = p.hasKey ? stepsToCore(room, p, p.space, p.outer, p.lap || p.outer >= need) : 999;
   // the Core needs the exact roll. A roll bigger than the shortest way in leaves one choice: an exact road in through another open
   // spoke if there is one, and otherwise the piece simply waits for its next turn
   const coreOnly = toCore < 999 && steps > toCore;
@@ -325,7 +326,7 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
         const sk = s.path.join('>');
         if (!out.has(sk)) out.set(sk, { path: s.path, dest: s.space, portals: s.portals, steps: steps - s.left, outer: s.outer, lap: s.lap, stopShort: 'roadblock' });
         if (s.left < 1) continue;
-        const hit = advance(s, e.to, !!e.ring, 1, need, p.spoke, S, own);
+        const hit = advance(s, e.to, !!e.ring, 1, need, p.spoke, S);
         const key = hit.path.join('>');
         if (!out.has(key)) {
           const c: Mover = { trail: p.trail.map((x) => ({ ...x })), space: p.space, outer: p.outer, half: p.half, lap: p.lap };
@@ -346,14 +347,14 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
       // the Core needs an exact roll: it is entered with the very last step
       if (e.to === 'CORE' && s.left !== 1) continue;
       moved = true;
-      const next = advance(s, e.to, !!e.ring, 1, need, p.spoke, S, own);
+      const next = advance(s, e.to, !!e.ring, 1, need, p.spoke, S);
       if (coreOnly && e.to !== 'CORE' && lb(next.space, next.outer, next.lap) > next.left) continue; // cannot be in the Core on time from there
       if (guide && !s.free && guide.endZone(e.to)) next.free = true;
       go(next);
     }
     if (!moved) record(s, true);
   };
-  go({ space: p.space, left: steps, outer: p.outer, half: p.half, lap: p.lap, hasKey: p.hasKey, visited: p.visited.slice(), path: [], portals: [] });
+  go({ space: p.space, left: steps, outer: p.outer, half: p.half, lap: p.lap || p.outer >= need, hasKey: p.hasKey, visited: p.visited.slice(), path: [], portals: [] });
   // the routes that use the whole roll going forward; a dead end that falls short is only kept when nothing else exists
   const all = [...out.values()];
   if (coreOnly) return all.length ? all : [wait];
@@ -413,12 +414,12 @@ function traceMove(room: Room, p: Player, steps: number, points: unknown): Trace
   return { options, drawn: spaces(hit.path), total: steps };
 }
 
-function advance(s: Sim, to: string, ring: boolean, cost: number, need: number, spoke: number, S: number, own: string): Sim {
+function advance(s: Sim, to: string, ring: boolean, cost: number, need: number, spoke: number, S: number): Sim {
   let { outer, half, lap } = s;
   if (ring) outer += 1;
   const prog = progressOf(to, spoke, S);
   if (prog != null && prog >= halfRing(S)) half = true;
-  if (to === own && outer >= need) lap = true; // back at your own start, by the ring or by a spoke
+  if (outer >= need) lap = true; // half the outer ring driven
   return { ...s, space: to, left: s.left - cost, outer, half, lap, path: [...s.path, to] };
 }
 
@@ -447,7 +448,7 @@ export function startGame(room: Room, rng: Rng, now: number): ActResult {
   room.phase = 'playing';
   room.turn = null;
   spawnBlockers(room, rng, now);
-  log(room, 'The race is on. First to finish a lap, find their access key and reach the Core wins.');
+  log(room, 'The race is on. First to find their access key and reach the Core wins.');
   beginTurn(room, room.players.findIndex(active) - 1 + room.players.length);
   bump(room, now);
   return OK;
@@ -566,14 +567,14 @@ function visitPortal(room: Room, p: Player, j: number, rng: Rng) {
   if (found) {
     p.hasKey = true;
     (room.spent ??= {})[j] = p.id;
-    log(room, `${p.name} opens a portal and finds their access key! They also take a card.`);
+    log(room, `${p.name} opens a portal and finds their access key! They also take a card.${p.lap ? ' Their spoke is now a wide road into the Core.' : ''}`);
   } else log(room, `${p.name} checks a portal: no key here, but they take a card.`);
   // the card is only named to the player who took it; everyone else just learns that one was drawn
-  emit(room, { type: 'portal', by: p.id, portal: j, card, found, text: `${p.name} opened a portal${found ? ' and found their access key' : ''} and took a power card` });
+  emit(room, { type: 'portal', by: p.id, portal: j, card, found, need: Math.max(0, halfRing(room.S) - p.outer), text: `${p.name} opened a portal${found ? ' and found their access key' : ''} and took a power card` });
 }
 
 function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
-  const own = startSpace(p.spoke), need = halfRing(room.S);
+  const need = halfRing(room.S);
   for (const item of plan.path) {
     if (item[0] === 'P') { visitPortal(room, p, Number(item.slice(1)), rng); continue; }
     const from = p.space;
@@ -586,7 +587,10 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
     p.space = item;
     const prog = progressOf(item, p.spoke, room.S);
     if (prog != null && prog >= halfRing(room.S)) p.half = true;
-    if (item === own && p.outer >= need && !p.lap) { p.lap = true; log(room, `${p.name} completes their lap.`); }
+    if (p.outer >= need && !p.lap) {
+      p.lap = true;
+      if (p.hasKey) log(room, `${p.name} has driven half the ring: their spoke is now a wide road into the Core.`);
+    }
     const blk = p.transport !== 'H' && !ignoresRoadblocks(p) ? blockerAt(room, item) : undefined;
     if (blk) {
       const back: string[] = [];
@@ -857,6 +861,14 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       if (t.stage !== 'rolled' || !t.roll) return fail('Roll first.');
       const steps = t.roll.steps + t.turbo;
       const key = (action.path ?? []).join('>');
+      // passing: no move at all (a held card still lands), for any roll the player does not want to use
+      if (!key) {
+        flushHeld(room);
+        if (!t.tooBig) emit(room, { type: 'pass', by: p.id, text: `${p.name} passes this roll` });
+        log(room, `${p.name} stays where they are this turn.`);
+        endTurn(room);
+        return OK;
+      }
       // a route drawn on the board was already checked against the rules when it was drawn
       const drawn = (t.tracedOptions ?? []).filter((x) => x.path.join('>') === key);
       const plans = drawn.length ? drawn : plansFor(room, p, steps);
@@ -928,14 +940,14 @@ function distTable(S: number, t: Player['transport'], spoke: number, ready: Read
   const ck = `${S}|${t}|${spoke}|${[...ready].sort((a, b) => a - b).join(',')}`;
   const hit = distCache.get(ck);
   if (hit) return hit;
-  const need = halfRing(S), own = startSpace(spoke);
+  const need = halfRing(S);
   const { nodes, idx } = nodesOf(S);
   const N = nodes.length, O = need + 1, states = N * O * 2;
   const id = (n: number, o: number, l: number) => (n * O + o) * 2 + l;
   // the edges of every space, for lap not done and lap done
-  const edges: { to: number; ring: boolean; own: boolean }[][] = [];
+  const edges: { to: number; ring: boolean }[][] = [];
   for (let n = 0; n < N; n++) for (const l of [false, true]) {
-    edges[n * 2 + (l ? 1 : 0)] = neighbours(nodes[n], S, t, spoke, l, ready).map((e) => ({ to: idx.get(e.to)!, ring: isRing(nodes[n]) && isRing(e.to), own: e.to === own }));
+    edges[n * 2 + (l ? 1 : 0)] = neighbours(nodes[n], S, t, spoke, l, ready).map((e) => ({ to: idx.get(e.to)!, ring: isRing(nodes[n]) && isRing(e.to) }));
   }
   // the same graph, turned round: for each state, the states that lead into it
   const head = new Int32Array(states).fill(-1);
@@ -946,7 +958,7 @@ function distTable(S: number, t: Player['transport'], spoke: number, ready: Read
     const from = id(n, o, l);
     for (const e of edges[n * 2 + l]) {
       const o2 = e.ring ? Math.min(need, o + 1) : o;
-      const l2 = l || (e.own && o2 >= need) ? 1 : 0;
+      const l2 = l || o2 >= need ? 1 : 0; // half the ring driven
       const to = id(e.to, o2, l2);
       if (m >= nxt.length) break;
       src[m] = from; nxt[m] = head[to]; head[to] = m++;

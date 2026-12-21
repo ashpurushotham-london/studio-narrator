@@ -336,6 +336,68 @@ describe('portals and laps', () => {
     p.hasKey = false;
     expect(plansFor(room, p, exact).some((x) => x.dest === 'CORE')).toBe(false);
   });
+  it('half the outer ring is all that is needed: no need to get back to your own start', () => {
+    const { room, rng } = game(3, 6);
+    const p = cur(room);
+    p.transport = 'C'; p.half = true; p.outer = 22; p.hasKey = false;
+    p.space = `R${(6 * p.spoke + 22) % 48}`;
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1, 1], base: 2, steps: 2 };
+    const pl = plansFor(room, p, 2).find((x) => x.path.length === 2 && x.portals.length === 0)!;
+    expect(pl.lap).toBe(true);
+    must(act(room, p.id, { type: 'move', path: pl.path }, 0, rng));
+    expect(p.outer).toBe(24);
+    expect(p.lap).toBe(true); // 24 outer-ring spaces driven, far from home
+  });
+  it('taking the key opens the spoke at once, and then any open spoke leads in without passing home', () => {
+    const { room, rng } = game(3, 6);
+    const p = cur(room);
+    const o = room.players.find((x) => x.id !== p.id)!;
+    // the key is in this portal, on the ring, with half the ring already driven
+    const j = p.keyPortal;
+    p.transport = 'C'; p.half = true; p.outer = 30; p.lap = true; p.hasKey = false; p.visited = [];
+    p.space = `R${6 * j + 3}`;
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1, 1], base: 2, steps: 2 };
+    const visit = plansFor(room, p, 2).find((x) => x.portals.includes(j))!;
+    must(act(room, p.id, { type: 'move', path: visit.path }, 0, rng));
+    expect(p.hasKey).toBe(true);
+    const seen = viewFor(room, p.id, 0).players.find((x) => x.id === p.id)!;
+    expect(seen.hasKey && seen.lap).toBe(true); // drawn wide for everybody
+    // another player's spoke, once that player has theirs, is a road in too, with no need to pass home
+    p.space = `R${6 * o.spoke}`; p.transport = 'C';
+    expect(plansFor(room, p, 6).some((x) => x.dest === 'CORE')).toBe(false);
+    o.hasKey = true; o.lap = true;
+    expect(plansFor(room, p, 6).some((x) => x.dest === 'CORE')).toBe(true);
+  });
+  it('a key found before half the ring is driven opens the spoke only once those spaces are driven', () => {
+    const { room } = game(3, 6);
+    const p = cur(room);
+    p.hasKey = true; p.half = true; p.outer = 20; p.lap = false;
+    p.space = `R${(6 * p.spoke + 28) % 48}`;
+    expect(room.players.some((x) => x.id === p.id && x.lap && x.hasKey)).toBe(false);
+    const forward = plansFor(room, p, 4).find((x) => x.path.every((i) => i[0] === 'R'))!;
+    expect(forward.lap).toBe(true); // four more outer spaces make 24
+  });
+  it('a player can pass the roll instead of moving, with or without a card played first', () => {
+    const { room, rng } = game(3, 6);
+    const p = cur(room);
+    p.hand = ['shield'];
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3], base: 3, steps: 3 };
+    const before = p.space;
+    const ev = room.eventN ?? 0;
+    must(act(room, p.id, { type: 'move', path: [] }, 0, rng));
+    expect(p.space).toBe(before);
+    expect(room.turn!.playerId).not.toBe(p.id);
+    expect(room.events!.some((e) => e.n > ev && e.type === 'pass' && e.by === p.id)).toBe(true);
+    // and a card played first still lands when the roll is passed
+    const { room: r2, rng: g2 } = game(3, 7);
+    const q = cur(r2);
+    q.hand = ['shield'];
+    r2.turn!.stage = 'rolled'; r2.turn!.roll = { dice: [3], base: 3, steps: 3 };
+    must(act(r2, q.id, { type: 'card', index: 0 }, 0, g2));
+    must(act(r2, q.id, { type: 'move', path: [] }, 0, g2));
+    expect(r2.turn!.playerId).not.toBe(q.id);
+    expect(q.shield).toBeTruthy();
+  });
   it('a key holder one space short of home who rolls too much waits, instead of riding on past home', () => {
     const { room } = game(3, 6);
     const p = cur(room);

@@ -240,7 +240,7 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
 
       <Still S={S} />
 
-      {/* spokes: narrow footpaths, until their owner has finished a lap and holds the key: then the way to the Core is a wide road like the outer ring */}
+      {/* spokes: narrow footpaths, until their owner holds the key (and has driven half the ring): then the way to the Core is a wide road like the outer ring */}
       {Array.from({ length: S }, (_, i) => {
         const a = warp(SCALES.outer, i / S), b = warp(SCALES.core, i / S);
         const mine = i === ownSpoke;

@@ -201,7 +201,7 @@ export function useGameEvents(view: View | null) {
           if (e.found) {
             notify({
               tone: 'key', icon: '🔑', title: 'You found your ACCESS KEY!',
-              sub: `Now finish your lap and head for the Core. Portal ${n} also gave you a power card${info ? `: ${info.icon} ${info.name}` : ''}.`,
+              sub: `${e.need ? `Drive ${e.need} more outer-ring space${e.need === 1 ? '' : 's'} and your spoke opens` : 'Your spoke is now a wide road'}: head for the Core. Portal ${n} also gave you a power card${info ? `: ${info.icon} ${info.name}` : ''}.`,
             });
             sfx('keyfound', 1); buzz([60, 50, 60, 50, 60, 50, 220]);
             window.setTimeout(() => sfx('cardgain', 0.7), 1300);
@@ -228,6 +228,8 @@ export function useGameEvents(view: View | null) {
         // you are told in the first person; everyone else reads the name
         const line = e.by === me && e.need != null ? `You rolled ${e.steps} but need exactly ${e.need} to reach the Core. You stay where you are.` : `${e.text}. They stay where they are.`;
         toast({ icon: '🚪', text: line, tone: 'info' }, 4200);
+      } else if (e.type === 'pass') {
+        if (e.by !== me) toast({ icon: '⏭️', text: e.text, tone: 'info' }, 2600);
       } else if (e.type === 'stuck') {
         const marsh = e.card === 'marsh';
         if (e.by === me) {

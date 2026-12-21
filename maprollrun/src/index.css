@@ -396,3 +396,8 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .order li.lost { opacity: .6; }
 
 .play.tb.cs .stage .board { max-height: calc(100svh - 336px); }
+/* the Move here and Pass buttons under the dice */
+.panel > .acts { display: flex; gap: 8px; justify-content: center; align-items: stretch; }
+.panel > .acts .btn.go.big { flex: 1; margin: 0; }
+.panel > .acts .btn.ghost.passbtn { flex: none; margin: 0; min-width: 96px; padding: 0 20px; }
+

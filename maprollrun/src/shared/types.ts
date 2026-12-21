@@ -78,7 +78,7 @@ export interface Held {
 
 export interface GameEvent {
   n: number;
-  type: 'hit' | 'dent' | 'bump' | 'card' | 'portal' | 'roll' | 'move' | 'finish' | 'toobig' | 'stuck';
+  type: 'hit' | 'dent' | 'bump' | 'card' | 'portal' | 'roll' | 'move' | 'finish' | 'toobig' | 'stuck' | 'pass';
   by: string; // player id who did it
   to?: string; // player id it happened to
   card?: CardKind;

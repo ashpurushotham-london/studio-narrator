@@ -134,3 +134,13 @@
 - The Core always needs an **exact** roll. This now counts from the moment you hold the key, even if your lap is not finished yet: a player one space short of home with the key needs 1 (to the start, which finishes the lap) plus the 6 of their spoke, so exactly 7. Riding on past home with a bigger roll is **not** offered.
 - With a roll bigger than the shortest way in there are two outcomes. If another **wide spoke** (any player whose lap and key are done) gives an exact road of exactly that many steps, that is the only choice and it goes straight into the Core. Otherwise the chance is **skipped** automatically with a message ("You rolled 11 but need exactly 7 to reach the Core"); a card can still be played first.
 - A roll smaller than the way in is an ordinary move, and Turbo 10 counts as part of the roll.
+
+## Key opens the spoke; no lap needed; passing (update)
+- **There is no lap to finish any more.** What counts is the **access key** and **half the outer ring**: a player must have driven at least **24 of the 48 outer-ring spaces** (a semicircle) themselves, in any mix with shortcuts. The key can only be taken from a portal on the outer ring, so a player always rides the ring to get it; riding the ring to a portal in their second half already puts 27 or more outer spaces behind them.
+- **Taking the key opens your spoke immediately:** it becomes a wide road (once the 24 outer spaces are driven, which is almost always already true when the key is found). A player who found the key by an early shortcut with fewer than 24 outer spaces driven sees "Drive N more outer-ring spaces and your spoke opens"; it opens as soon as they have driven them.
+- **Any open spoke leads into the Core, before or after finishing a round:** your own, or any other player's spoke that is open. You never have to get back to your own start first. The Core still needs the exact roll.
+- **On an open spoke** any transport can travel, a car or bus can hit anyone there (and a bus takes two car hits as on the ring), and a piece on it can hit others. Start spaces stay safe. A thin spoke (owner without a key) still only carries walkers and never leads into the Core.
+- **Reaching the Core with too big a roll:** as above, the chance is skipped, unless an open spoke gives an exact road.
+- **Pass:** after rolling, a player may pass instead of moving, whatever the roll (a **Pass** button next to Move here). A card chosen first still lands. Everyone else sees "X passes this roll". Useful when the roll is too big for the Core, or when every road is a bad idea.
+- The chequered line before each home is now only a decoration of the home; it no longer marks anything in the rules.
+

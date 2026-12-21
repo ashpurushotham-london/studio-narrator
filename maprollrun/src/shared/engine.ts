@@ -1,5 +1,5 @@
 import {
-  PORTAL_COST, angleOf, coords, halfRing, isFarmland, isRing, mod, neighbours, parse, portalRingSpace, portalsFor, progressOf,
+  PORTAL_COST, angleOf, isStartSpace, coords, halfRing, isFarmland, isRing, mod, neighbours, parse, portalRingSpace, portalsFor, progressOf,
   portalCoords, ringLen, sectorOf, spokesFor, startSpace, vehicleSpace, type Transport,
 } from './board';
 import { TRACE, bestPrefix, distToPoly, polyLen, type Pt } from './trace';
@@ -93,7 +93,7 @@ function bump(room: Room, now: number) { room.updatedAt = now; room.version += 1
 // ---------------------------------------------------------------- geometry helpers
 
 export const ownerOfStart = (room: Room, space: string) => room.players.find((p) => active(p) && startSpace(p.spoke) === space);
-export const isSafe = (room: Room, space: string) => room.players.some((p) => !p.out && startSpace(p.spoke) === space);
+export const isSafe = (_room: Room, space: string) => isStartSpace(space);
 export const unlocked = (p: Pick<Player, 'lap' | 'hasKey'>) => p.lap && p.hasKey;
 
 function occupants(room: Room, space: string, except?: string) {
@@ -101,6 +101,9 @@ function occupants(room: Room, space: string, except?: string) {
 }
 
 // ---------------------------------------------------------------- roadblocks
+
+/** Roadblocks appear only at small tables: 3 players or fewer. */
+export const MAX_ROADBLOCK_PLAYERS = 3;
 
 /** One roadblock per 24 outer-ring spaces: 2 on the 48-space board, 3 on the 72-space board. */
 export const blockerCount = (S: number) => Math.max(1, Math.floor(ringLen(S) / 24));
@@ -131,6 +134,7 @@ function pickBlockerSpace(room: Room, rng: Rng, avoid: Blocker | null): string |
 
 function spawnBlockers(room: Room, rng: Rng, now: number) {
   room.blockers = [];
+  if (room.players.filter((p) => !p.out).length > MAX_ROADBLOCK_PLAYERS) return; // a crowded ring is busy enough without roadblocks
   for (let i = 0; i < blockerCount(room.S); i++) {
     const space = pickBlockerSpace(room, rng, null);
     if (space) room.blockers.push({ id: i, space, since: now, gen: 1 });
@@ -285,11 +289,14 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
       const j = (pr.n - 3) / 6;
       if (myPortals.includes(j) && !s.visited.includes(j) && s.left >= PORTAL_COST[p.transport] && (!near || s.free || near(`P${j}`))) {
         moved = true;
-        go({ ...s, left: s.left - PORTAL_COST[p.transport], visited: [...s.visited, j], hasKey: s.hasKey || p.keyPortal === j, path: [...s.path, `P${j}`], portals: [...s.portals, j] });
+        const after: Sim = { ...s, left: s.left - PORTAL_COST[p.transport], visited: [...s.visited, j], hasKey: s.hasKey || p.keyPortal === j, path: [...s.path, `P${j}`], portals: [...s.portals, j] };
+        if (guide && !s.free && guide.endZone(`P${j}`)) after.free = true; // a line that ends at the portal: the game finishes the road from here
+        go(after);
       }
     }
     const unl = s.lap && s.hasKey;
     for (const e of neighbours(s.space, S, p.transport, p.spoke, unl)) {
+      if (e.to === p.space || s.path.includes(e.to)) continue; // only ever forward: a route never doubles back over a space it has already used
       if (!allowed(p, e.to)) continue;
       if (near && !s.free && !near(e.to)) { moved = true; continue; } // off the drawn line: not a dead end, just not wanted
       // a car or bus that reaches a roadblock runs into it: the rest of the roll is lost and it slides back
@@ -321,7 +328,10 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
     if (!moved) record(s, true);
   };
   go({ space: p.space, left: steps, outer: p.outer, half: p.half, lap: p.lap, hasKey: p.hasKey, visited: p.visited.slice(), path: [], portals: [] });
-  return [...out.values()];
+  // the routes that use the whole roll going forward; a dead end that falls short is only kept when nothing else exists
+  const all = [...out.values()];
+  const full = all.filter((pl) => !pl.blocked);
+  return full.length ? full : all;
 }
 
 /** What a drawn line turned into: one route, or a few ways to finish it for the player to choose from. */
@@ -628,8 +638,8 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
     case 'shield': p.shield = { kind: 'shield', left: 2 }; say(`${label}: safe from cars and buses for 2 chances.`); break;
     case 'invincible': p.shield = { kind: 'invincible', left: 2 }; say(`${label}: untouchable for 2 chances.`); break;
     case 'rain': target!.rain = true; say(`${label} on ${target!.name}: their next roll is halved.`); break;
-    case 'miss1': target!.skip += 1; say(`${label} on ${target!.name}: they skip a chance.`); break;
-    case 'miss2': target!.skip += 2; say(`${label} on ${target!.name}: they skip two chances.`); break;
+    case 'skip1': target!.skip += 1; say(`${label} on ${target!.name}: they skip a chance.`); break;
+    case 'skip2': target!.skip += 2; say(`${label} on ${target!.name}: they skip two chances.`); break;
     case 'reverse': {
       const v = target!;
       via = [];

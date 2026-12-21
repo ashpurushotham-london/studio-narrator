@@ -224,7 +224,7 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
         const run = runs.current.get(p.id);
         const rad = TOKEN_R[p.transport];
         const turn = p.id === turnId, me = p.id === youId;
-        const tags = [p.pending === 'marsh' ? '🌾' : p.pending === 'flood' ? '🌊' : '', p.skip > 0 && !p.repair ? '🚦' : '', p.repair ? '🔧' : ''].filter(Boolean).join('');
+        const tags = [p.pending === 'marsh' ? '🌾' : p.pending === 'flood' ? '🌊' : '', p.skip > 0 && !p.repair ? '⏭️' : '', p.repair ? '🔧' : ''].filter(Boolean).join('');
         const bob = run && now - run.t0 > run.hold * 1000 ? (run.transport === 'H' ? Math.abs(Math.sin(now / 90)) * -3 : Math.sin(now / 60) * 0.8) : 0;
         const seat = players.indexOf(p);
         const head = run ? run.heading : p.space[0] === 'R' ? ringHeading(Number(p.space.slice(1)) / N) : heads.current.get(p.id) ?? 0;

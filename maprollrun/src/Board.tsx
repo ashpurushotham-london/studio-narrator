@@ -3,6 +3,7 @@ import { BOARD_H, BOARD_W, CENTER, RING_LENGTH, SCALES, coords, outside, portalC
 import type { BlockerView, Plan, PublicPlayer } from './shared/types';
 import type { Burst, CardFx, MoveAnim } from './useGameEvents';
 import { color } from './palette';
+import { HomeIcon } from './HomeIcon';
 import { Pieces } from './Pieces';
 import { ROAD, SceneryDefs, Still, Trees } from './Scenery';
 
@@ -211,14 +212,27 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
 
       <Still S={S} />
 
-      {/* spokes: yours is the wide golden one */}
+      {/* spokes: narrow footpaths, until their owner has finished a lap and holds the key: then the way to the Core is a wide road like the outer ring */}
       {Array.from({ length: S }, (_, i) => {
         const a = warp(SCALES.outer, i / S), b = warp(SCALES.core, i / S);
         const mine = i === ownSpoke;
+        const owner = players.find((p) => p.spoke === i);
+        const wide = !!owner && owner.lap && owner.hasKey;
         return (
-          <g key={i}>
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#c9962b' : '#b79a52'} strokeWidth={mine ? 20 : 14} strokeLinecap="round" opacity=".55" />
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#ffe9a0' : '#f6e9bb'} strokeWidth={mine ? 15 : 10} strokeLinecap="round" />
+          <g key={i} data-testid={wide ? `wide-spoke-${i}` : undefined}>
+            {wide ? (
+              <>
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color(owner!.color)} strokeWidth="50" />
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#1d2026" strokeWidth="43" />
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#464c56" strokeWidth="37" />
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#fff" strokeOpacity=".6" strokeWidth="3" strokeDasharray="14 14" />
+              </>
+            ) : (
+              <>
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#c9962b' : '#b79a52'} strokeWidth={mine ? 20 : 14} strokeLinecap="round" opacity=".55" />
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={mine ? '#ffe9a0' : '#f6e9bb'} strokeWidth={mine ? 15 : 10} strokeLinecap="round" />
+              </>
+            )}
           </g>
         );
       })}
@@ -286,7 +300,11 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
             {/* a solid disc in the owner's colour (white when nobody sits here), with the name written beside it in outlined letters */}
             <circle cx={s.x} cy={s.y} r={owner ? (mineHome ? 66 : 54) : 44} fill={c} stroke={owner ? '#fff' : '#c4ccd6'} strokeWidth={owner ? 4 : 3} filter="url(#shadow)" />
             {owner && (
-              <text x={flag.x} y={flag.y + (mineHome ? 12 : 8)} textAnchor="middle" fontSize={mineHome ? 36 : 25} fontWeight="900" fill="#fff" stroke="#10202b" strokeWidth={mineHome ? 7 : 6} strokeLinejoin="round" paintOrder="stroke" letterSpacing={mineHome ? 2 : 0}>{name}</text>
+              <g pointerEvents="none">
+                {/* your home is the round badge with a white house; the others' homes are plain houses, all painted in their player's colour */}
+                <HomeIcon mine={mineHome} tint={c} size={mineHome ? 84 : 56} x={flag.x - (mineHome ? 42 : 28)} y={flag.y - (mineHome ? 74 : 52)} />
+                <text x={flag.x} y={flag.y + (mineHome ? 30 : 22)} textAnchor="middle" fontSize={mineHome ? 34 : 24} fontWeight="900" fill="#fff" stroke="#10202b" strokeWidth={mineHome ? 7 : 6} strokeLinejoin="round" paintOrder="stroke" letterSpacing={mineHome ? 2 : 0}>{name}</text>
+              </g>
             )}
           </g>
         );

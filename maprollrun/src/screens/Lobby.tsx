@@ -58,9 +58,9 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
             <ol>
               <li>Roll for your transport: walker 1 die, car 2 dice added, bus 2 dice take the higher. Swap transport free at the start of your turn.</li>
               <li>Drive at least half of the outer ring and come back to your own start. Walkers can cut across by the spokes, the footpath ring and the inner ring.</li>
-              <li>After half the ring, access key portals open for you. One of them hides your key. A visit costs 2 (walker), 3 (car) or 4 (bus) steps and gives you a power card.</li>
+              <li>After half the ring, access key portals open for you. One of them hides your key. A visit costs 2 steps for everyone (1 in, 1 back out) and gives you a power card.</li>
               <li>With your lap and key done, your own spoke leads into the Core. First in wins.</li>
-              <li>Cars and buses hit what is in front: 2 hits dislodge a car, 3 a bus. Hit pieces repair for one chance. Start spaces are safe.</li>
+              <li>Cars and buses hit what is in front: 2 hits dislodge a car, 3 a bus. Hit pieces repair for one chance. Every home (start space) is safe.</li>
               <li>Each turn: roll, then optionally play one power card, then move.</li>
             </ol>
             <h3>{DECK_SIZE}-card deck</h3>

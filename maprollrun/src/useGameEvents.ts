@@ -47,8 +47,8 @@ function buildFx(fresh: GameEvent[]) {
 const YOU_EFFECT: Record<string, string> = {
   reverse: 'You slid back along the way you came.',
   rain: 'Your next roll is halved.',
-  miss1: 'You skip your next chance.',
-  miss2: 'You skip your next two chances.',
+  skip1: 'You skip your next chance.',
+  skip2: 'You skip your next two chances.',
   marsh: 'Your sector is marsh. On your turn, skip a chance or take the footpath.',
   flood: 'The road to the Core is flooded. Skip a chance, or stay out of the Core this turn.',
 };

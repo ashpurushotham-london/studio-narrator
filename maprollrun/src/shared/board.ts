@@ -17,8 +17,8 @@ export const spokesFor = (players: number) => (players <= 8 ? 8 : 12);
 export const ringLen = (S: number) => 6 * S;
 /** Outer-ring spaces a player must drive themselves before a lap counts: a semicircle. */
 export const halfRing = (S: number) => 3 * S;
-/** Round trip from the ring to an access key portal and back, in steps. */
-export const PORTAL_COST: Record<Transport, number> = { H: 2, C: 3, B: 4 };
+/** Round trip from the ring to an access key portal and back, in steps: one step in (to take the key and a card) and one step back out, for every transport. */
+export const PORTAL_COST: Record<Transport, number> = { H: 2, C: 2, B: 2 };
 
 export const mod = (a: number, n: number) => ((a % n) + n) % n;
 
@@ -45,6 +45,8 @@ export const startSpace = (spoke: number) => `R${6 * spoke}`;
 export const portalRingSpace = (j: number) => `R${6 * j + 3}`;
 
 export const isRing = (id: string) => id[0] === 'R';
+/** Every start space on the wheel is a home, and homes are safe: nobody can be hit or attacked there, whether or not a player sits at that seat. */
+export const isStartSpace = (id: string) => id[0] === 'R' && Number(id.slice(1)) % 6 === 0;
 export const isFarmland = (id: string) => id[0] === 'A' || id[0] === 'B' || id[0] === 'M';
 export const isFootpathRing = (id: string) => id[0] === 'M';
 export const isInnerRing = (id: string) => id[0] === 'I';

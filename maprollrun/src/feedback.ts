@@ -117,10 +117,10 @@ function footfalls(start: number, count: number) {
 export type Sfx =
   | 'keyfound' | 'move-H' | 'move-C' | 'move-B'
   | 'crash' | 'thud' | 'alarm' | 'whoosh' | 'chime' | 'fanfare' | 'tick' | 'blocked' | 'dice' | 'cardgain'
-  | 'card-turbo' | 'card-reverse' | 'card-shield' | 'card-invincible' | 'card-rain' | 'card-miss' | 'card-marsh' | 'card-flood';
+  | 'card-turbo' | 'card-reverse' | 'card-shield' | 'card-invincible' | 'card-rain' | 'card-skip' | 'card-marsh' | 'card-flood';
 
 export const cardSfx = (kind: string): Sfx => {
-  if (kind === 'miss1' || kind === 'miss2') return 'card-miss';
+  if (kind === 'skip1' || kind === 'skip2') return 'card-skip';
   return `card-${kind}` as Sfx;
 };
 
@@ -239,7 +239,7 @@ export function sfx(kind: Sfx, vol = 1, n = 4) {
       noise(0.25, 0.7, 0.9, 140, 60, 0.6);
       tone(55, 0.25, 0.7, 'sine', 0.5, 35);
       break;
-    case 'card-miss': // car horn
+    case 'card-skip': // car horn
       tone(440, 0, 0.22, 'square', 0.2); tone(554, 0, 0.22, 'square', 0.2);
       tone(440, 0.3, 0.35, 'square', 0.2); tone(554, 0.3, 0.35, 'square', 0.2);
       noise(0.62, 0.3, 0.25, 3000, 1200, 2);

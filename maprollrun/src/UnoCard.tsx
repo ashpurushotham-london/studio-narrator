@@ -7,8 +7,8 @@ const LOOK: Record<CardKind, { bg: string; edge: string; label: string; value: s
   shield: { bg: '#2f6fe4', edge: '#1b4399', label: 'Shield', value: '2' },
   invincible: { bg: '#d9433b', edge: '#8f2521', label: 'Invincible', value: '2' },
   rain: { bg: '#8a4fd6', edge: '#55299a', label: 'Rain Pain', value: '½' },
-  miss1: { bg: '#f28a1c', edge: '#a85a08', label: 'Miss', value: '1' },
-  miss2: { bg: '#e8661d', edge: '#9c3e08', label: 'Miss', value: '2' },
+  skip1: { bg: '#f28a1c', edge: '#a85a08', label: 'Skip', value: '1' },
+  skip2: { bg: '#e8661d', edge: '#9c3e08', label: 'Skip', value: '2' },
   marsh: { bg: '#5a9a3b', edge: '#386622', label: 'Marsh', value: '!' },
   flood: { bg: '#1c9bd1', edge: '#0f6590', label: 'Flood', value: '!' },
 };

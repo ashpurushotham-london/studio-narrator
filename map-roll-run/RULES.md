@@ -20,6 +20,8 @@
 - A lap ends back at your own start on the outer ring. At least 24 of the 48 outer-ring spaces (a semicircle) must have been driven on the outer ring. The rest may be shortcuts, in any mix of spokes, inner ring and footpath ring. Getting back to your own start counts however you arrive: along the outer ring, or out of your own spoke after a shortcut. From there your own spoke leads into the Core.
 - Shortcuts are for walkers only, from the very first move: any spoke, the inner ring or the footpath ring, clockwise only, then out by another spoke.
 - Walkers may use other players' spokes to dodge or cut across, but never to reach the Core. Only your own spoke goes in.
+- **Routes only go forward.** After a roll the game lists only routes that use the whole roll going forward: a route never doubles back over a space it has already used, never returns to where it started, and the short "walk down and straight back up" combinations are gone. In practice a roll offers two or three routes. The only shorter options kept are the single ones that matter: stopping just short of a roadblock, stopping beside a portal that the roll cannot pay for, and waiting when the roll is too big for the Core. Drawn routes follow the same rule.
+- **The way to the Core becomes a wide road.** Once a player has finished their lap and holds their key, their own spoke is drawn as a wide road like the outer ring (edged in their colour), and cars and buses may use it. Before that it is a narrow footpath.
 - Once you have finished your lap and have your access key, your own spoke becomes a wide road for every transport.
 
 ## Access key
@@ -28,14 +30,14 @@
 - Until a player has their key, the game offers every route that opens a portal ahead of plain roads, and the route that opens the most portals comes first. After the key, the road to the Core comes first and other portals are not offered among the likeliest routes.
 - A miss is private: only the player who opened the portal knows it was not theirs, and the others see only that a card was taken. A find is public: the portal shows the finder's colour and name to everybody, and from then on it is closed to everyone else (no more visits, no more cards from it).
 - The Core needs the exact roll: if you are 6 spaces from the Core you enter only on a 6. A bigger roll, Turbo 10 included, leaves your piece exactly where it is and the turn passes on straight away. There is no button: everyone just sees a short message, for example "Asha rolled 8 but needs exactly 6 to reach the Core". A roll that is too small can still be fixed with Turbo 10 (rolling 2 when 12 is needed, then Turbo, is exact). Wandering about to burn the spare steps does not count.
-- A visit from the ring to a portal and back costs 2 spaces for a walker, 3 for a car, 4 for a bus. Leftover steps carry on.
+- A visit from the ring to a portal and back costs 2 steps for every transport: 1 step in (to take the key and a power card) and 1 step back out to the outer ring. Leftover steps carry on. With only 1 step left beside a portal, the player may stop there and open it next turn. This holds for the routes the game lists, for drawn routes and in every message about routes.
 - Every portal visit also rewards the player with the top card of the power-card deck, whether or not it held their key.
 
 ## Setup, turn order and cards
 - Each player starts with five cards dealt from a shuffled deck of power cards.
-- Placeholder deck of 40 until the final size is decided: Turbo 10 x9, Reverse 10 x4, Shield 2 x5, Invincible x2, Rain Pain x5, Traffic Miss 1 x4, Traffic Miss 2 x2, Marsh Attack x5, Flood Attack x4.
+- Placeholder deck of 40 until the final size is decided: Turbo 10 x9, Reverse 10 x4, Shield 2 x5, Invincible x2, Rain Pain x5, Skip 1 x4, Skip 2 x2, Marsh Attack x5, Flood Attack x4.
 - At the start of your own turn you may change transport, once, for free, before you roll.
-- Your starting space is a safe space for everyone: nobody standing there can be hit or attacked.
+- Every start space on the wheel is a home and a safe space for everyone: nobody standing there can be hit or attacked. This holds for all 8 (or 12) homes, including the ones nobody sits at in a small game.
 - Card sheets say so when nobody can be targeted because everyone else is standing on a start space.
 - There are no card, hazard or boost spaces on the board. Cards come from the opening hand and from portal visits.
 - You may play one power card per turn.
@@ -47,7 +49,7 @@
 - Rain Pain: for one turn the victim moves half the roll, rounded up.
   - The spaces jumped count as outer-ring spaces driven (for the 24-space lap rule): the player who moves forward gains them, the player sent back loses them (never below zero). The shorter way round decides who moves forward; a tie goes to the caster. Passing the halfway mark this way opens portals as usual.
   - Bots will not play it while they can open a portal this turn, and only on someone 6 to 24 spaces ahead.
-- Traffic Miss 1 / 2: the victim skips one or two chances.
+- Skip 1 / Skip 2: the victim skips one or two chances. (They replace the old Traffic Miss cards; there is no Miss card and no traffic picture any more. A piece that will skip a chance shows a ⏭️ tag.)
 - Marsh Attack: played on a player in the farmland. Only that sector turns to marsh. A car or bus skips a chance. A walker may skip a chance or roll and move along the footpath, joining the inner or outer ring by another spoke.
 - Flood Attack: the same, for a player between the inner ring and the Core.
 
@@ -57,7 +59,7 @@
 - The line does not have to be exact. A line that runs past the end of the move is cut where the move ends. A line that stops short is finished along the road by the game: if there is only one way to finish, it just does; if there are several (for example at a spoke or a start space) up to four finishing points are offered as ▶ markers, tap one to preview and again to go, or draw again.
 - While the finger is down the board shows the stretch of road the line is following and a counter such as "3 of 5 steps".
 - A route that would hit another player says so in its label ("hits Ben"), for cars and buses; walkers never hit, start spaces are safe and a Shield protects. Turbo does not change this: a car or bus that passes through or lands on a car, bus or walker hits it on the way.
-- A portal visit counts as its cost in steps (2 walker, 3 car, 4 bus). A line that dips out to a portal and back visits it; a line that only skims past the portal does not. A line through two portals visits both.
+- A portal visit counts as 2 steps. A line that dips out to a portal and back visits it; a line that only skims past the portal does not. A line through two portals visits both.
 - An accepted route is shown on the board and the move is made after a moment; the player can cancel in that moment. Playing a card or changing the roll clears a drawn route.
 
 ## Bots
@@ -68,6 +70,7 @@
 
 ## Roadblocks
 
+- Roadblocks appear only at small tables, with 3 players or fewer. With 4 or more players there are none.
 - Neutral roadblock vehicles sit on ordinary outer-ring spaces (never on a start space or a portal space): 2 on the 48-space board, 3 on the 72-space board.
 - A roadblock stays about a minute, then turns left, drives off the board and turns up somewhere else. No timer is shown. Nothing moves while a player is choosing their move.
 - A car or bus that reaches a roadblock runs into it: the rest of the roll is lost, it slides back 3 spaces along the way it came, and the roadblock drives off. It is not damaged and loses no chance.
@@ -86,18 +89,19 @@
 
 ## What everyone sees
 - A roll is public: when anybody rolls, every player gets a toast with the dice and the score (and a note if Rain Pain halved it), and the waiting panel keeps showing "Name rolled [dice] = N" until they move.
-- On the board your own home (start space) is drawn large with a HOME label. Other players' homes are small, quiet markers: they are still safe spaces, but they are not labelled or highlighted.
+- On the board every home (start space) is a disc, your own larger and labelled HOME, and each home carries a small icon in its player's colour (see Homes below).
 - When the game ends, a victory page replaces the log: confetti, the winner, a podium for the top three and who was still racing.
 - Pieces drive along the roads, space by space, instead of jumping: walkers take footsteps, vehicles kick up dust, Turbo adds flames and a Reverse shows a ghost trail back along the spaces slid through. The camera swings to follow every move and every card played.
 - Cards are visible on the board: a played card flies from the hand (or from the top of the board, for other players) to its target. Rain Pain brings a cloud and rain over the victim, Marsh turns that sector of farmland into bubbling mud, Flood raises water along the last road to the Core, Shield is a bubble and Invincible a golden aura around the piece, and Turbo shows flames and speed lines. With "reduce motion" on, all of this is skipped.
 - The lobby shows "Waiting for host to start" in a prominent banner at the top for everyone except the host. There is no QR code and no game-end option. The Roll button carries a large dice emoji, and the cards on top have a wider gap.
 - The page has no header: no room number, card count or "Your turn" label. The sound button sits on the top right of the board and the Leave button (tap twice to confirm) on the top left.
 - **The board is a tall rounded octagon** with no sharp corners anywhere on the road, drawn as large as the screen allows. The outer ring road is a race track with red and white kerbs, set on a light, striped lawn with trees and two small grandstands (in the bottom corners). The footpath ring, inner ring and Core are scaled copies of the same shape, so every spoke is still a straight line, and the farmland is a patchwork of fields. Only the drawing changed: spaces, distances and rules are exactly as before.
-- **Homes.** Every start space in use is a **solid disc in its player's colour** with a white edge, and a **chequered finish line** on the road just before it (the lap is complete when you are back at your own start). Your own home is the bigger disc and is labelled **HOME** in capitals; other players' homes carry their name in lower case. All labels are white with a dark outline so they read on any ground. A start space nobody uses is a plain white disc with no label and no finish line.
+- **Homes.** Your own home is marked with the round badge icon (`home-icon.svg`, a house on a disc) painted in your colour, with HOME in capitals beside it. Every other player's home is marked with the plain house icon (`home.svg`) painted in that player's colour, with their name in lower case. Every start space in use is also a **solid disc in its player's colour** with a white edge, and a **chequered finish line** on the road just before it (the lap is complete when you are back at your own start). Your own home is the bigger disc and is labelled **HOME** in capitals; other players' homes carry their name in lower case. All labels are white with a dark outline so they read on any ground. A start space nobody uses is a plain white disc with no label and no finish line.
 - **Pieces.** A piece is a light pastel disc of its player's colour with a solid line round it in the full colour, carrying a picture of its transport (the runner man, a car or a bus) painted in the player's colour, on the board and on the transport buttons. The bus is the biggest, the walker the smallest. Your own piece has a slightly larger, thicker, solid neon-cyan line, so you can always find it. A piece faces the way it is travelling; on the up and down stretches it faces right on the right half of the board and left on the left half. Players will later be able to choose the colour of their home and transport; that is not built yet.
 - **Whose turn it is** is shown by a bouncing arrow in that player's colour above their piece (not a ring, which would look like a Shield).
 - **Cards** are portrait Uno-style cards in the row above the board: a coloured card with a tilted white oval holding the icon, the value top left and the name along the bottom (Turbo 10, Reverse 10, Shield 2, Invincible 2, Rain Pain ½, Miss 1 or 2, Marsh and Flood "!"). The row scrolls sideways, with the next card peeking out when there are more than five.
 - **The panel under the board** is deliberately small. At the start of a turn it shows three transport buttons and a Roll button. The transport you used last turn is already selected, so you can roll straight away or tap another one first; a walker away from the outer ring stays a walker. After a roll it shows the dice, a "Draw route" button and the routes; "Move here" appears only once a route is selected. There is no status row, no hint text and no list of racers.
+- **Cards before the roll.** A card can only be played after you roll, so until then (and on other players' turns) the cards look slightly switched off. Tapping one still opens it: a prominent message says "Roll the dice to play this card" (or to wait for your turn), and what the card does is shown quietly underneath. After the roll the cards behave as before.
 - A card played before a move lands when the player moves, so the card and the piece act at the same moment on every phone. The rules count it straight away (Turbo changes the roll you pick routes for, Shield and Invincible let you drive through roadblocks), but nobody sees it on the board, in the log or in the events until the move: the victim keeps their old look and position until then. The player who played it sees "ready" and what it is waiting to do. If the turn ends without a move, the card lands then. 
 - Rain Pain plays on screen for over three seconds. Turbo, Shield and Invincible play for as long as the player's piece is moving.
 - Sounds: the dice have a dice-roll recording. A car sets off with an engine start and a bus with a horn, and footsteps carry the rest of the journey to the destination. Walkers have footsteps all the way.

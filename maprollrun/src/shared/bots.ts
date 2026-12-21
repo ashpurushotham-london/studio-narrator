@@ -46,7 +46,7 @@ const SPEED = { H: 3.5, C: 7, B: 4.5 } as const;
 function threatened(room: Room, p: Player, space: string): boolean {
   const at = ringIndex(space);
   if (at < 0 || p.shield) return false;
-  if (room.players.some((o) => o.spoke * 6 === at)) return false; // a start space is safe from hits
+  if (at % 6 === 0) return false; // every start space is safe from hits
   const N = ringLen(room.S);
   return room.players.some((o) => {
     if (o.id === p.id || o.out || o.repair || o.transport === 'H') return false;

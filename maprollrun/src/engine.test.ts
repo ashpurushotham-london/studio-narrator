@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { act, joinRoom, newRoom, openPortals, plansFor, startGame, tick, touch, viewFor, type Rng } from './shared/engine';
+import { act, isSafe, joinRoom, newRoom, openPortals, plansFor, startGame, tick, touch, viewFor, type Rng } from './shared/engine';
 import { coords, halfRing, neighbours, portalCoords, portalsFor, ringLen, startSpace } from './shared/board';
-import { DECK_SIZE } from './shared/cards';
+import { CARDS, DECK_SIZE } from './shared/cards';
 import { BOT_PAUSE_MS, botStep, botTurnStep, chooseMove } from './shared/bots';
 import type { Action, Room } from './shared/types';
 
@@ -185,19 +185,19 @@ describe('hits', () => {
     expect(plansFor(room, a, 3).length).toBe(1);
     expect(plansFor(room, a, 3)[0].dest).toBe('R13');
     b.shield = { kind: 'invincible', left: 2 };
-    a.hand = ['miss1']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
+    a.hand = ['skip1']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
     must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
     expect(b.skip).toBe(0);
   });
 });
 
 describe('portals and laps', () => {
-  it('charges 2, 3 or 4 steps for a portal visit and carries the rest on', () => {
+  it('charges 2 steps (one in, one out) for a portal visit, whatever the transport, and carries the rest on', () => {
     const { room, rng } = game(4, 4);
     const p = cur(room);
     const j = portalsFor(p.spoke, 8)[0];
     p.half = true; p.space = `R${6 * j + 3}`; p.outer = 30;
-    for (const [t, cost] of [['H', 2], ['C', 3], ['B', 4]] as const) {
+    for (const [t, cost] of [['H', 2], ['C', 2], ['B', 2]] as const) {
       p.transport = t;
       const plans = plansFor(room, p, 6);
       const withVisit = plans.find((x) => x.portals.includes(j))!;
@@ -401,7 +401,7 @@ describe('pushed back onto a footpath', () => {
   it('a player on their start space cannot be targeted by Miss 1 or Rain Pain', () => {
     const { room } = game(3, 4);
     const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
-    a.hand = ['miss1', 'rain']; b.space = `R${6 * b.spoke}`;
+    a.hand = ['skip1', 'rain']; b.space = `R${6 * b.spoke}`;
     room.players.filter((x) => x.id !== a.id && x.id !== b.id).forEach((x) => { x.space = `R${6 * x.spoke}`; });
     room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3], base: 3, steps: 3 };
     expect(viewFor(room, a.id, 0).targets[0]).toEqual([]);
@@ -450,12 +450,14 @@ describe('drawing a route', () => {
     expect(wrong).toBe(0);
   });
 
-  it('moves along the drawn route, and works for a roll too long to list every route', () => {
+  it('moves along the drawn route, and works for a long roll', () => {
     const { room, rng } = game(3, 2);
     const p = cur(room);
     p.transport = 'H'; p.space = 'R20'; p.outer = 26; p.half = true;
     rolled(room, 6); room.turn!.turbo = 10; // a 6 plus Turbo 10: more routes than the list can hold
-    const route = plansFor(room, p, 16).filter((x) => x.path.length === 16 && x.path.every((id) => id[0] !== 'P'))[200] ?? plansFor(room, p, 16)[100];
+    const routes = plansFor(room, p, 16).filter((x) => x.path.length === 16 && x.path.every((id) => id[0] !== 'P'));
+    expect(routes.length).toBeGreaterThan(0);
+    const route = routes[routes.length - 1];
     must(act(room, p.id, { type: 'trace', points: draw(room, p.space, route.path, 10, 7) }, 0, rng));
     expect(room.turn!.traced).toBeTruthy();
     expect(viewFor(room, p.id, 0).trace!.path).toEqual(room.turn!.traced!.path);
@@ -529,18 +531,18 @@ describe('drawing a route', () => {
     p.transport = 'C'; p.half = true; p.outer = 30; p.visited = []; p.hasKey = false;
     const open = openPortals(room, p);
     const j = open.find((x) => open.includes((x + 1) % room.S))!;
-    p.space = `R${6 * j + 3}`; // standing on a portal's ring space, a car: a visit costs 3
+    p.space = `R${6 * j + 3}`; // standing on a portal's ring space: a visit costs 2 (one in, one out)
     rolled(room, 12);
     const ring = (from: number, n: number) => Array.from({ length: n }, (_, i) => `R${(from + 1 + i) % ringLen(room.S)}`);
     const here = 6 * j + 3;
-    // out to the portal, back, then nine spaces along the ring: 3 + 9 = 12
-    must(act(room, p.id, { type: 'trace', points: draw(room, p.space, [`P${j}`, ...ring(here, 9)], 5, 1) }, 0, rng));
+    // out to the portal, back, then ten spaces along the ring: 2 + 10 = 12
+    must(act(room, p.id, { type: 'trace', points: draw(room, p.space, [`P${j}`, ...ring(here, 10)], 5, 1) }, 0, rng));
     expect(room.turn!.traced!.portals).toEqual([j]);
-    expect(room.turn!.tracedInfo).toEqual({ drawn: 12, total: 12 }); // a portal visit counts as the 3 steps it costs
+    expect(room.turn!.tracedInfo).toEqual({ drawn: 12, total: 12 }); // a portal visit counts as the 2 steps it costs
     // the same road without going out to the portal: just the ring
     must(act(room, p.id, { type: 'trace', points: draw(room, p.space, ring(here, 12), 5, 2) }, 0, rng));
     expect(room.turn!.traced!.portals).toEqual([]);
-    // out to the first portal, along the ring and out to the next one: 3 + 6 + 3 = 12
+    // out to the first portal, along the ring and out to the next one: 2 + 6 + 2, and the game fills in the last 2 steps
     must(act(room, p.id, { type: 'trace', points: draw(room, p.space, [`P${j}`, ...ring(here, 6), `P${j + 1}`], 5, 3) }, 0, rng));
     expect(room.turn!.traced!.portals).toEqual([j, j + 1]);
     // and ending beside the second portal, not on it, still means the second portal: the game finishes the road
@@ -664,7 +666,7 @@ describe('cards', () => {
     expect(room.log.some((l: any) => String(l.text ?? l).includes(`hits ${o.name}`))).toBe(true);
   });
   it('nobody on a start space can be attacked', () => {
-    const { room, a, b } = setup('miss1');
+    const { room, a, b } = setup('skip1');
     b.space = startSpace(b.spoke);
     expect(viewFor(room, a.id, 0).targets[0]).not.toContain(b.id);
   });
@@ -815,14 +817,29 @@ describe('route ranking', () => {
 });
 
 describe('pointless routes', () => {
-  it('does not offer walking down a spoke and straight back to the start when there is a real move', () => {
-    const { room } = game(4, 3);
+  it('only offers routes that go forward: none doubles back over a space it already used or returns to where it started', () => {
+    for (const [n, seed] of [[4, 3], [8, 5], [3, 9]] as const) {
+      const { room } = game(n, seed);
+      const p = cur(room);
+      for (const t of ['H', 'C', 'B'] as const) {
+        p.transport = t;
+        for (const sp of [p.space, 'R20', 'R9']) {
+          p.space = sp;
+          for (let steps = 1; steps <= 14; steps++) {
+            for (const pl of plansFor(room, p, steps)) {
+              expect(new Set(pl.path).size, `${t} ${sp} roll ${steps}: ${pl.path.join('>')}`).toBe(pl.path.length);
+              expect(pl.path.includes(sp)).toBe(false);
+            }
+          }
+        }
+      }
+    }
+  });
+  it('keeps the list of routes short: only whole-roll forward routes, so a walker has a handful of choices, not dozens', () => {
+    const { room } = game(8, 5);
     const p = cur(room);
-    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [2], base: 2, steps: 2 };
-    expect(plansFor(room, p, 2).some((x) => x.dest === p.space)).toBe(true); // legal in the rules
-    const v = viewFor(room, p.id, 0);
-    expect(v.plans.some((x) => x.dest === p.space)).toBe(false);
-    expect(v.plans.length).toBeGreaterThan(0);
+    p.transport = 'H';
+    for (const steps of [4, 6, 8, 10]) expect(plansFor(room, p, steps).length, `roll ${steps}`).toBeLessThanOrEqual(12);
   });
   it('marks every route as top or not, never undecided, and shows at most three tops', () => {
     const { room } = game(8, 5);
@@ -831,7 +848,7 @@ describe('pointless routes', () => {
     const v = viewFor(room, p.id, 0);
     expect(v.plans.every((x) => typeof x.top === 'boolean')).toBe(true);
     expect(v.plans.filter((x) => x.top).length).toBeLessThanOrEqual(3);
-    expect(v.plans.length).toBeGreaterThan(3);
+    expect(v.plans.length).toBeGreaterThan(0);
   });
 });
 
@@ -846,7 +863,7 @@ describe('portal options are never hidden', () => {
   };
   it('offers to open a portal you can reach, for every transport, among the top routes', () => {
     for (const [t, steps] of [['H', 6], ['C', 8], ['B', 6]] as const) {
-      const at = t === 'B' ? 2 : 3; // a bus needs 4 steps for the visit, so it must be close
+      const at = 3; // every transport pays 2 steps for the visit
       const { plans, j } = setup(t, at, steps);
       const open = plans.find((x) => x.portals.includes(j));
       expect(open, `${t} can open portal ${j}`).toBeTruthy();
@@ -854,7 +871,7 @@ describe('portal options are never hidden', () => {
     }
   });
   it('offers to stop beside a portal when the roll cannot also pay for the visit', () => {
-    const { plans, j } = setup('B', 3, 5); // 3 steps to reach it, 4 more needed to open it
+    const { plans, j } = setup('B', 3, 4); // 3 steps to reach it, 2 more needed to open it, only 1 left
     expect(plans.some((x) => x.portals.includes(j))).toBe(false);
     const beside = plans.find((x) => x.dest === `R${6 * j + 3}`);
     expect(beside).toBeTruthy();
@@ -885,12 +902,12 @@ describe('events for the other players', () => {
     const { room, rng } = game(4, 8);
     const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
     b.space = 'R5';
-    a.hand = ['miss1']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
+    a.hand = ['skip1']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
     b.shield = { kind: 'invincible', left: 2 };
     must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
     expect(room.events!.some((e) => e.type === 'card')).toBe(false);
     must(act(room, a.id, { type: 'move', path: plansFor(room, a, 1)[0].path }, 0, rng));
-    expect(room.events!.find((e) => e.type === 'card')).toMatchObject({ type: 'card', card: 'miss1', by: a.id, to: b.id, effect: 'blocked' });
+    expect(room.events!.find((e) => e.type === 'card')).toMatchObject({ type: 'card', card: 'skip1', by: a.id, to: b.id, effect: 'blocked' });
   });
 });
 
@@ -946,12 +963,12 @@ describe('cards land when the player moves', () => {
     expect(h.room.events!.some((e) => e.type === 'card' && e.card === 'turbo')).toBe(true);
   });
   it('a card is still announced if the turn ends without a move', () => {
-    const g = setup('miss1');
+    const g = setup('skip1');
     must(act(g.room, g.a.id, { type: 'card', index: 0, target: g.b.id }, 0, g.rng));
     expect(g.room.events!.some((e) => e.type === 'card')).toBe(false);
     touch(g.room, g.b.id, 10 * 60_000); // somebody else is still around
     tick(g.room, 10 * 60_000, g.rng); // the player who played the card went quiet and is skipped
-    expect(g.room.events!.some((e) => e.type === 'card' && e.card === 'miss1')).toBe(true);
+    expect(g.room.events!.some((e) => e.type === 'card' && e.card === 'skip1')).toBe(true);
     expect(viewFor(g.room, g.b.id, 0).turn!.playerId).not.toBe(g.b.id); // and the victim does lose their chance
   });
 });
@@ -988,11 +1005,35 @@ describe('portal and roll events', () => {
   });
 });
 
+describe('homes are safe', () => {
+  it('every start space is safe, including the ones nobody sits at', () => {
+    const { room, rng } = game(3, 6); // 8 seats, 3 players: five homes are empty
+    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
+    const empty = Array.from({ length: room.S }, (_, i) => `R${6 * i}`).find((sp) => !room.players.some((x) => x.spoke * 6 === Number(sp.slice(1))))!;
+    const n = Number(empty.slice(1));
+    a.transport = 'C'; b.transport = 'H'; a.space = `R${n - 3}`; b.space = empty;
+    room.blockers = [];
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3, 2], base: 5, steps: 5 };
+    expect(isSafe(room, empty)).toBe(true);
+    const plan = plansFor(room, a, 5).find((x) => x.path.includes(empty))!;
+    expect(plan).toBeTruthy();
+    must(act(room, a.id, { type: 'move', path: plan.path }, 0, rng));
+    expect(b.repair).toBe(false);
+    expect(b.skip).toBe(0);
+  });
+  it('the Skip cards replace the Miss cards', () => {
+    expect(Object.keys(CARDS)).toEqual(expect.arrayContaining(['skip1', 'skip2']));
+    expect(Object.keys(CARDS).some((k) => k.startsWith('miss'))).toBe(false);
+    expect(CARDS.skip1.name).toBe('Skip 1');
+    expect(CARDS.skip2.name).toBe('Skip 2');
+  });
+});
+
 describe('roadblocks', () => {
   const place = (room: Room, space: string) => { room.blockers = [{ id: 0, space, since: 0, gen: 1 }]; };
 
   it('puts neutral roadblocks on free ordinary ring spaces when the game starts', () => {
-    for (const n of [2, 5, 9]) {
+    for (const n of [2, 3]) {
       const { room } = game(n, 7 + n, 'first', true);
       expect(room.blockers!.length).toBe(room.S === 8 ? 2 : 3);
       const spaces = room.blockers!.map((b) => b.space);
@@ -1003,6 +1044,13 @@ describe('roadblocks', () => {
         expect(k !== 0 && k !== 3).toBe(true); // never on a start or a portal space
         expect(room.players.some((p) => p.space === sp)).toBe(false);
       }
+    }
+  });
+
+  it('puts no roadblocks on the ring when more than 3 people play', () => {
+    for (const n of [4, 5, 9, 12]) {
+      const { room } = game(n, 20 + n, 'first', true);
+      expect(room.blockers!.length, `${n} players`).toBe(0);
     }
   });
 

@@ -1,4 +1,4 @@
-export type CardKind = 'turbo' | 'reverse' | 'shield' | 'invincible' | 'rain' | 'miss1' | 'miss2' | 'marsh' | 'flood';
+export type CardKind = 'turbo' | 'reverse' | 'shield' | 'invincible' | 'rain' | 'skip1' | 'skip2' | 'marsh' | 'flood';
 
 export interface CardInfo {
   kind: CardKind;
@@ -19,8 +19,8 @@ export const CARDS: Record<CardKind, CardInfo> = {
   shield: { kind: 'shield', short: 'Shield 2', name: 'Shield 2', icon: '🛡️', target: 'self', count: 5, rule: 'For the next 2 chances of other players, no car or bus can hit you, and you drive straight through roadblocks.' },
   invincible: { kind: 'invincible', short: 'Invincible', name: 'Invincible', icon: '✨', target: 'self', count: 2, rule: 'For the next 2 chances of other players, you are safe from hits and power cards, and you drive straight through roadblocks.' },
   rain: { kind: 'rain', short: 'Rain Pain', name: 'Rain Pain', icon: '🌧️', target: 'other', count: 5, rule: 'An opponent moves half their next roll, rounded up.' },
-  miss1: { kind: 'miss1', short: 'Miss 1', name: 'Traffic Miss 1', icon: '🚦', target: 'other', count: 4, rule: 'An opponent skips their next chance.' },
-  miss2: { kind: 'miss2', short: 'Miss 2', name: 'Traffic Miss 2', icon: '🚧', target: 'other', count: 2, rule: 'An opponent skips their next two chances.' },
+  skip1: { kind: 'skip1', short: 'Skip 1', name: 'Skip 1', icon: '⏭️', target: 'other', count: 4, rule: 'An opponent skips their next chance.' },
+  skip2: { kind: 'skip2', short: 'Skip 2', name: 'Skip 2', icon: '⏭️', target: 'other', count: 2, rule: 'An opponent skips their next two chances.' },
   marsh: { kind: 'marsh', short: 'Marsh', name: 'Marsh Attack', icon: '🌾', target: 'other', count: 5, rule: 'On a player in the farmland: their sector turns to marsh. They skip a chance or, if walking, take the footpath.' },
   flood: { kind: 'flood', short: 'Flood', name: 'Flood Attack', icon: '🌊', target: 'other', count: 4, rule: 'On a player between the inner ring and the Core: that road floods. They skip a chance or, if walking, stay out of the Core this turn.' },
 };

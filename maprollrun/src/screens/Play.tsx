@@ -5,7 +5,7 @@ import { color, T_NAME } from '../palette';
 import { TransportIcon } from '../TransportIcon';
 import { UnoCard } from '../UnoCard';
 import { CARDS, type CardKind } from '../shared/cards';
-import { PORTAL_COST, coords, portalCoords, startSpace } from '../shared/board';
+import { PORTAL_COST, coords, isStartSpace, portalCoords } from '../shared/board';
 import { bestPrefix, type Pt } from '../shared/trace';
 import { buzz, feedbackOn, setFeedback, sfx } from '../feedback';
 import type { useGameEvents } from '../useGameEvents';
@@ -70,12 +70,12 @@ function planLabelBase(p: Plan, S: number): string {
 function noTargetReason(view: View, kind: CardKind): string {
   const others = view.players.filter((o) => o.id !== view.youId && o.finishedRank == null);
   if (others.length === 0) return 'There is nobody else to play this on.';
-  const safe = others.filter((o) => o.space === startSpace(o.spoke));
+  const safe = others.filter((o) => isStartSpace(o.space));
   const names = (xs: typeof others) => xs.map((o) => o.name).join(' and ');
-  const safeNote = safe.length ? ` ${names(safe)} ${safe.length === 1 ? 'is' : 'are'} on their start space, which is safe: nobody can be attacked there.` : '';
+  const safeNote = safe.length ? ` ${names(safe)} ${safe.length === 1 ? 'is' : 'are'} on a home space, which is safe: nobody can be attacked there.` : '';
   if (kind === 'marsh') return `Marsh Attack only works on a player in the farmland, between the outer ring and the inner ring.${safeNote}`;
   if (kind === 'flood') return `Flood Attack only works on a player on the last road between the inner ring and the Core.${safeNote}`;
-  if (safe.length === others.length) return `${names(safe)} ${safe.length === 1 ? 'is' : 'are'} on their start space, which is safe: nobody can be attacked there. Try again once they move on.`;
+  if (safe.length === others.length) return `${names(safe)} ${safe.length === 1 ? 'is' : 'are'} on a home space, which is safe: nobody can be attacked there. Try again once they move on.`;
   return 'No one can be targeted with this right now.' + safeNote;
 }
 
@@ -213,8 +213,9 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
       <section className={`cardbar ${view.you.hand.length > 5 ? 'scroll' : ''}`} data-testid="hand" aria-label="Your power cards">
         {view.you.hand.map((k, i) => {
           const playable = mine && stage === 'rolled' && !turn!.cardPlayed && (view.targets[i] ?? []).length > 0;
+          const locked = !(mine && stage === 'rolled' && !turn!.cardPlayed); // a card can only be played after you roll
           return (
-            <button key={i} className={`ucardbtn ${playable ? 'ready' : ''} ${card === i ? 'open' : ''} ${newFrom != null && i >= newFrom ? 'new' : ''}`} onClick={() => setCard(card === i ? null : i)} aria-label={CARDS[k].name}>
+            <button key={i} className={`ucardbtn ${playable ? 'ready' : ''} ${locked ? 'locked' : ''} ${card === i ? 'open' : ''} ${newFrom != null && i >= newFrom ? 'new' : ''}`} onClick={() => setCard(card === i ? null : i)} aria-label={CARDS[k].name}>
               <UnoCard kind={k} />
               {newFrom != null && i >= newFrom && <span className="newtag">NEW</span>}
             </button>
@@ -361,10 +362,13 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         const k = view.you.hand[card];
         const t = view.targets[card] ?? [];
         const playable = mine && stage === 'rolled' && !turn!.cardPlayed && t.length > 0;
-        const why = !mine ? 'You can play a card on your own turn, after you roll.' : stage !== 'rolled' ? 'Roll first, then decide whether to play a card.' : turn!.cardPlayed ? 'You already played a card this turn.' : noTargetReason(view, k);
+        // before the roll (or off turn) the card cannot be played: say so loudly, and keep what the card does quiet
+        const lockedWhy = !mine ? '⏳ Wait for your turn. You can play a card after you roll.' : stage !== 'rolled' ? '🎲 Roll the dice to play this card' : turn!.cardPlayed ? 'You already played a card this turn.' : null;
+        const why = lockedWhy ?? noTargetReason(view, k);
         return (
           <div className="sheet-wrap" onClick={() => setCard(null)}>
-            <div className="sheet" role="dialog" aria-label={CARDS[k].name} onClick={(e) => e.stopPropagation()}>
+            <div className={`sheet ${lockedWhy ? 'locked' : ''}`} role="dialog" aria-label={CARDS[k].name} onClick={(e) => e.stopPropagation()}>
+              {lockedWhy && <p className="sheetwarn" role="status" data-testid="card-locked">{lockedWhy}</p>}
               <div className="sheethead">
                 <UnoCard kind={k} />
                 <div className="words"><h2>{CARDS[k].name}</h2><p className="crule">{CARDS[k].rule}</p></div>
@@ -385,7 +389,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
                     })}
                   </div>
                 )
-              ) : <p className="hint">{why}</p>}
+              ) : lockedWhy ? null : <p className="hint">{why}</p>}
             </div>
           </div>
         );

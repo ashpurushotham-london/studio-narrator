@@ -327,3 +327,9 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 
 /* the dice on the Roll button */
 .btn .rolldice { font-size: 2.1em; line-height: 0; vertical-align: -.16em; margin-right: 8px; display: inline-block; }
+
+/* a card that cannot be played yet (before your roll, or off your turn) looks slightly switched off but can still be opened to read it */
+.ucardbtn.locked .uno { filter: saturate(.8) brightness(.93); }
+.ucardbtn.locked { opacity: .88; }
+.sheet.locked .crule { opacity: .65; font-size: .86rem; }
+.sheetwarn { margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: linear-gradient(180deg, #ffe08a, #ffc233); color: #3a2a00; font-size: 1.2rem; font-weight: 900; text-align: center; box-shadow: 0 3px 10px rgba(0,0,0,.25); }

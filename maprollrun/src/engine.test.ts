@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { act, isSafe, joinRoom, newRoom, openPortals, plansFor, startGame, tick, touch, viewFor, type Rng } from './shared/engine';
 import { coords, halfRing, neighbours, portalCoords, portalsFor, ringLen, startSpace } from './shared/board';
-import { CARDS, DECK_SIZE } from './shared/cards';
+import { CARDS, DECK_SIZE, type CardKind } from './shared/cards';
 import { BOT_PAUSE_MS, botStep, botTurnStep, chooseMove } from './shared/bots';
 import type { Action, Room } from './shared/types';
 
@@ -619,27 +619,65 @@ describe('cards', () => {
     expect(ev.turbo).toBe(false);
     expect(ev.path!.length).toBe(steps);
   });
-  it('a roll too big for the Core, Turbo included, leaves the piece where it is and passes the turn with a message', () => {
+  it('a roll too big for the Core leaves the piece where it is, but a card can still be played', () => {
     const { room, rng } = game(3, 6);
     const p = cur(room);
     p.space = `I${p.spoke}.0`; p.lap = true; p.hasKey = true; p.transport = 'H';
     const need = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => plansFor(room, p, n).some((x) => x.dest === 'CORE'))!;
-    let saw = false;
-    for (let seed = 0; seed < 40 && !saw; seed++) {
+    const reset = (hand: CardKind[]) => {
+      p.hand = hand;
       room.turn!.playerId = p.id; room.turn!.stage = 'start'; room.turn!.roll = null; room.turn!.turbo = 0; room.turn!.swapped = false; room.turn!.cardPlayed = false;
+      room.turn!.tooBig = null; room.turn!.tooBigSaid = false; room.turn!.held = undefined;
+    };
+    // with a card that can be played, the turn stays open and says why the piece cannot move
+    let saw = false;
+    for (let seed = 0; seed < 60 && !saw; seed++) {
+      reset(['shield']);
       const before = room.eventN ?? 0;
       must(act(room, p.id, { type: 'roll' }, 0, seeded(seed)));
-      if (room.turn!.playerId === p.id) { expect(room.turn!.roll!.steps).toBeLessThanOrEqual(need); continue; }
+      if (!room.turn!.tooBig) { expect(room.turn!.roll!.steps).toBeLessThanOrEqual(need); continue; }
       saw = true;
+      expect(room.turn!.playerId).toBe(p.id);
+      expect(room.turn!.tooBig!.need).toBe(need);
       expect(p.space).toBe(`I${p.spoke}.0`);
       expect(room.events!.some((e) => e.n > before && e.type === 'toobig' && e.text.includes(`needs exactly ${need}`))).toBe(true);
+      // play the card, then "Apply card" ends the turn without moving the piece
+      must(act(room, p.id, { type: 'card', index: 0 }, 0, rng));
+      expect(room.turn!.playerId).toBe(p.id);
+      expect(p.shield?.kind).toBe('shield');
+      must(act(room, p.id, { type: 'move', path: [] }, 0, rng));
+      expect(room.turn!.playerId).not.toBe(p.id);
+      expect(p.space).toBe(`I${p.spoke}.0`);
     }
     expect(saw).toBe(true);
-    // Turbo that carries a small roll past the Core ends the turn the same way
+    // a player can also just pass
+    for (let seed = 0; seed < 60; seed++) {
+      reset(['shield']);
+      must(act(room, p.id, { type: 'roll' }, 0, seeded(seed)));
+      if (!room.turn!.tooBig) continue;
+      must(act(room, p.id, { type: 'move', path: [] }, 0, rng));
+      expect(room.turn!.playerId).not.toBe(p.id);
+      break;
+    }
+    // with nothing that could be played the turn passes by itself, with the message
+    let passed = false;
+    for (let seed = 0; seed < 60 && !passed; seed++) {
+      reset([]);
+      const before = room.eventN ?? 0;
+      must(act(room, p.id, { type: 'roll' }, 0, seeded(seed)));
+      if (room.turn!.playerId === p.id) continue;
+      passed = true;
+      expect(room.events!.some((e) => e.n > before && e.type === 'toobig')).toBe(true);
+    }
+    expect(passed).toBe(true);
+    // Turbo that carries a small roll past the Core keeps the turn open for Apply card, and the piece stays put
     const q = game(3, 6).room, qp = cur(q);
     qp.space = `I${qp.spoke}.0`; qp.lap = true; qp.hasKey = true; qp.transport = 'H'; qp.hand = ['turbo'];
     q.turn!.stage = 'rolled'; q.turn!.roll = { dice: [1], base: 1, steps: 1 }; q.turn!.turbo = 0;
     must(act(q, qp.id, { type: 'card', index: 0 }, 0, rng));
+    expect(q.turn!.playerId).toBe(qp.id);
+    expect(q.turn!.tooBig).toBeTruthy();
+    must(act(q, qp.id, { type: 'move', path: [] }, 0, rng));
     expect(q.turn!.playerId).not.toBe(qp.id);
     expect(qp.space).toBe(`I${qp.spoke}.0`);
     // but Turbo that makes the exact roll is fine

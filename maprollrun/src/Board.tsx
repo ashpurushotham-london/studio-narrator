@@ -288,7 +288,8 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         const c = owner ? color(owner.color) : '#ffffff';
         const head = ringHeading(f);
         const line = warp(SCALES.outer, f - (mineHome ? 84 : 72) / RING_LENGTH); // just clear of the home disc
-        const flag = warp(1 - (ROAD + 40) / 440, f + 92 / RING_LENGTH); // inside the track, a little way on from the home
+        const homeR = mineHome ? 66 : 54; // the icon is as big as the home disc used to be
+        const nameBelow = s.y < CENTER.y + 40; // top half and the sides: the name goes below the icon; bottom half: above it
         const name = mineHome ? 'HOME' : owner ? (owner.name.length > 8 ? owner.name.slice(0, 7) + '…' : owner.name).toLowerCase() : '';
         return (
           <g key={s.n} data-testid={mineHome ? 'my-home' : undefined}>
@@ -297,13 +298,16 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
                 <rect x="-13" y="-32.5" width="26" height="65" fill="url(#chequer)" stroke="#111" strokeWidth="2" />
               </g>
             )}
-            {/* a solid disc in the owner's colour (white when nobody sits here), with the name written beside it in outlined letters */}
-            <circle cx={s.x} cy={s.y} r={owner ? (mineHome ? 66 : 54) : 44} fill={c} stroke={owner ? '#fff' : '#c4ccd6'} strokeWidth={owner ? 4 : 3} filter="url(#shadow)" />
+            {/* a home with nobody in it is a plain white disc; otherwise the home icon itself sits on the start space, painted in its owner's colour */}
+            {!owner && <circle cx={s.x} cy={s.y} r={44} fill="#ffffff" stroke="#c4ccd6" strokeWidth="3" filter="url(#shadow)" />}
             {owner && (
               <g pointerEvents="none">
-                {/* your home is the round badge with a white house; the others' homes are plain houses, all painted in their player's colour */}
-                <HomeIcon mine={mineHome} tint={c} size={mineHome ? 84 : 56} x={flag.x - (mineHome ? 42 : 28)} y={flag.y - (mineHome ? 74 : 52)} />
-                <text x={flag.x} y={flag.y + (mineHome ? 30 : 22)} textAnchor="middle" fontSize={mineHome ? 34 : 24} fontWeight="900" fill="#fff" stroke="#10202b" strokeWidth={mineHome ? 7 : 6} strokeLinejoin="round" paintOrder="stroke" letterSpacing={mineHome ? 2 : 0}>{name}</text>
+                {/* your home is the round badge with a white house; the others' homes are plain houses. Both are as big as the old home disc */}
+                <g filter="url(#shadow)">
+                  <HomeIcon mine={mineHome} tint={c} size={2 * homeR} x={s.x - homeR} y={s.y - homeR} />
+                </g>
+                {/* the name sits right against the icon, on the inside of the track: below it on the top half of the board, above it on the bottom half */}
+                <text x={s.x} y={nameBelow ? s.y + homeR + (mineHome ? 31 : 24) : s.y - homeR - 9} textAnchor="middle" fontSize={mineHome ? 34 : 24} fontWeight="900" fill="#fff" stroke="#10202b" strokeWidth={mineHome ? 7 : 6} strokeLinejoin="round" paintOrder="stroke" letterSpacing={mineHome ? 2 : 0}>{name}</text>
               </g>
             )}
           </g>

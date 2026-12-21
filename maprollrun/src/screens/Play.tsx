@@ -13,6 +13,13 @@ import type { Plan, Action, View } from '../shared/types';
 
 // pip positions on a 3x3 grid, numbered 0..8 left to right, top to bottom
 const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+/** A fork in the road: the icon for the list of routes. */
+const RoutesIcon = () => (
+  <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M16 28V17" /><path d="M16 17C16 11 9 11 9 5" /><path d="M16 17C16 11 23 11 23 5" /><path d="M5.5 8.5L9 5l3.5 3.5" /><path d="M19.5 8.5L23 5l3.5 3.5" />
+  </svg>
+);
+
 const Die = ({ n }: { n: number }) => (
   <span className="die" aria-label={`die showing ${n}`}>
     {Array.from({ length: 9 }, (_, i) => <i key={i} className={PIPS[n]?.includes(i) ? 'pip' : ''} />)}
@@ -100,6 +107,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const [live, setLive] = useState<string[]>([]); // the road the finger is following right now
   const [optSel, setOptSel] = useState<number | null>(null);
   const [optsGone, setOptsGone] = useState<string | null>(null);
+  const [routesOpen, setRoutesOpen] = useState(false); // the route list is folded away until you ask for it
   useEffect(() => {
     if (!fx.shake) return;
     setShaking(true);
@@ -128,6 +136,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   }, [handLen]);
   const plansKey = view.plans.map((p) => p.path.join('>')).join('|');
   useEffect(() => { setSel(view.plans.length === 1 ? 0 : null); setCard(null); setAll(false); }, [plansKey, view.turn?.playerId, stage, view.turn?.cardPlayed]);
+  useEffect(() => { setRoutesOpen(false); }, [view.turn?.playerId, stage]);
   useEffect(() => { if (mine) setMsg(''); }, [mine]);
   const readyCard = view.turn?.pendingCard?.card;
   useEffect(() => { if (readyCard) { sfx('tick', 0.8); buzz([25]); } }, [readyCard]);
@@ -207,7 +216,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const steps = roll ? roll.steps + (turn?.turbo ?? 0) : 0;
 
   return (
-    <main className="screen play">
+    <main className={`screen play ${mine && turn?.tooBig ? 'tb' : ''}`}>
       <div className={`stage ${shaking ? 'shake' : ''}`}>
 
       <section className={`cardbar ${view.you.hand.length > 5 ? 'scroll' : ''}`} data-testid="hand" aria-label="Your power cards">
@@ -237,7 +246,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         spent={view.spent}
         anims={fx.anims}
         cardFx={fx.cardFx}
-        visible={drawMode ? (choosing ? view.traceOptions.map((_, i) => i) : [0]) : shown.map((x) => x.i)}
+        visible={turn?.tooBig ? [] : drawMode ? (choosing ? view.traceOptions.map((_, i) => i) : [0]) : shown.map((x) => x.i)}
         sel={drawMode ? (choosing ? optSel : view.trace ? 0 : null) : sel}
         onPick={drawMode ? (choosing ? pickOption : undefined) : pick}
         drawing={drawMode && mine && stage === 'rolled' && !going && !choosing}
@@ -312,21 +321,38 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         {mine && stage === 'rolled' && roll && (
           <>
             <div className="rolledrow">
+              {/* the dice sit in the middle: the route list (folded away) on their left, drawing on their right */}
+              {!turn!.tooBig ? (
+                <button className={`iconbtn routesbtn ${routesOpen && !drawMode ? 'on' : ''}`} aria-label="Show the routes" aria-expanded={routesOpen && !drawMode} data-testid="routes-toggle" onClick={() => { if (drawMode) stopDrawing(); setRoutesOpen((o) => (drawMode ? true : !o)); }}>
+                  <RoutesIcon />
+                </button>
+              ) : <span />}
               <div className="dice" data-testid="dice">
                 {roll.dice.map((d, i) => <Die key={i} n={d} />)}
                 <span className="sum">= {roll.base}{roll.steps !== roll.base ? ` → ${roll.steps}` : ''}{turn!.turbo ? ` +${turn!.turbo}` : ''}</span>
               </div>
-              <button className={`btn drawbtn ${drawMode ? 'on' : ''}`} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : startDrawing}>
-                {drawMode ? '☰ Routes' : '✏️ Draw route'}
-              </button>
+              {!turn!.tooBig ? (
+                <button className={`iconbtn drawbtn ${drawMode ? 'on' : ''}`} aria-label={drawMode ? 'Stop drawing' : 'Draw your route'} aria-pressed={drawMode} data-testid="draw-toggle" onClick={drawMode ? stopDrawing : () => { setRoutesOpen(false); startDrawing(); }}>
+                  ✏️
+                </button>
+              ) : <span />}
             </div>
             {turn!.pendingCard && (
               <div className="chipready" data-testid="card-ready">
                 <UnoCard kind={turn!.pendingCard.card} />
-                <span><b>{CARDS[turn!.pendingCard.card].name}</b> ready{turn!.pendingCard.to ? ` for ${view.players.find((x) => x.id === turn!.pendingCard!.to)?.name ?? 'them'}` : ''}: it lands when you move</span>
+                <span><b>{CARDS[turn!.pendingCard.card].name}</b> ready{turn!.pendingCard.to ? ` for ${view.players.find((x) => x.id === turn!.pendingCard!.to)?.name ?? 'them'}` : ''}: it lands when you {turn!.tooBig ? 'apply it' : 'move'}</span>
               </div>
             )}
-            <div className="plans" hidden={drawMode}>
+            {turn!.tooBig && (
+              <div className="toobig" data-testid="toobig">
+                <p>Rolled <b>{turn!.tooBig.steps}</b>: the Core needs exactly <b>{turn!.tooBig.need}</b>. You stay put.</p>
+                <div className="acts">
+                  <button className="btn go big" disabled={busy || !turn!.pendingCard} onClick={() => run({ type: 'move', path: [] })} data-testid="apply-card">Apply card</button>
+                  {!turn!.pendingCard && <button className="btn ghost" disabled={busy} onClick={() => run({ type: 'move', path: [] })} data-testid="pass">Pass</button>}
+                </div>
+              </div>
+            )}
+            <div className="plans" hidden={drawMode || !routesOpen || !!turn!.tooBig}>
               {shown.map(({ p, i }) => (
                 <button key={i} className={`plan ${sel === i ? 'on' : ''}`} onClick={() => pick(i)}>
                   <span>{planLabel(p, view.S)}</span>
@@ -335,7 +361,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
               {hidden > 0 && <button className="btn ghost" onClick={() => setAll(true)}>Show {hidden} more route{hidden === 1 ? '' : 's'}</button>}
               {all && view.plans.length > shown.filter((x) => x.p.top).length && <button className="btn ghost" onClick={() => { setAll(false); setSel(null); }}>Show fewer</button>}
             </div>
-            {!drawMode && sel != null && (
+            {!drawMode && !turn!.tooBig && sel != null && (
               <button className="btn go big" disabled={busy} onClick={() => run({ type: 'move', path: view.plans[sel].path })} data-testid="move">Move here</button>
             )}
           </>

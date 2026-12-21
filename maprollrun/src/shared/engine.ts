@@ -573,11 +573,22 @@ function waitIfTooBig(room: Room, p: Player): boolean {
   const steps = t.roll.steps + t.turbo;
   if (need >= 999 || steps <= need) return false;
   const text = `${p.name} rolled ${steps} but needs exactly ${need} to reach the Core`;
+  t.tooBig = { need, steps };
+  if (!t.tooBigSaid) {
+    t.tooBigSaid = true;
+    log(room, `${text}, and stays where they are.`);
+    emit(room, { type: 'toobig', by: p.id, steps, text });
+  }
+  // the piece cannot move, but a card can still be played: the turn stays open for it unless there is nothing to play
+  if (t.cardPlayed || canPlayAnyCard(room, p)) return true;
   flushHeld(room);
-  log(room, `${text}, and waits for the next turn.`);
-  emit(room, { type: 'toobig', by: p.id, steps, text });
   endTurn(room);
   return true;
+}
+
+/** Is there a card in this hand that could be played right now? (A card that needs a target needs someone it can be played on.) */
+function canPlayAnyCard(room: Room, p: Player): boolean {
+  return p.hand.some((k) => CARDS[k].target === 'self' || cardTargets(room, p, k).length > 0);
 }
 
 function finishPlayer(room: Room, p: Player) {
@@ -818,7 +829,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       if (!plan) return fail('That move is not possible.');
       flushHeld(room); // the card lands now, at the same moment the piece sets off
       if (plan.path.length === 0) {
-        log(room, `${p.name} rolled ${steps}, more than the Core needs, and waits for the next turn.`);
+        log(room, `${p.name} stays where they are this turn.`);
         endTurn(room);
         return OK;
       }

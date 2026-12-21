@@ -50,6 +50,9 @@ export interface Turn {
   cardPlayed: boolean;
   roll: { dice: number[]; base: number; steps: number } | null;
   turbo: number;
+  /** the whole roll is more than the Core needs: the piece stays put, but a card can still be played */
+  tooBig?: { need: number; steps: number } | null;
+  tooBigSaid?: boolean;
   /** the route a drawn line was matched to (checked against the rules), waiting for the move */
   traced?: Plan | null;
   /** every way a drawn line could be finished (one means the game went ahead with it) */

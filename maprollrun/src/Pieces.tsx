@@ -8,8 +8,14 @@ const mixHex = (hex: string, to: number, k: number) => {
   const n = parseInt(hex.slice(1), 16);
   return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (to - v) * k).toString(16).padStart(2, '0')).join('');
 };
-/** A light pastel of the player's colour for the disc behind their picture. */
+/** A light pastel of the player's colour: the picture of the transport is painted in it. */
 const pastel = (hex: string) => mixHex(hex, 255, 0.8);
+/** The solid disc behind a piece is the player's own colour (a very light colour is darkened a little so the pastel picture still reads on it). */
+const discOf = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.62 ? mixHex(hex, 0, Math.min(0.5, (lum - 0.5) * 1.1)) : hex;
+};
 /** The line around your own piece: one neon colour that no player colour uses, so you can always find yourself. */
 const NEON = '#00f0ff';
 import { TransportIcon, iconFacesLeft } from './TransportIcon';
@@ -233,6 +239,9 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
         // (right half faces right, left half faces left), so a piece going round the loop never flips mid-side
         const cosH = Math.cos((head * Math.PI) / 180);
         const right = Math.abs(cosH) > 0.3 ? cosH > 0 : c.x >= CENTER.x;
+        // the name floats on the outer side of the track (above a piece on the top half, below one on the bottom half), clear of the home's name
+        const nameUp = c.y <= CENTER.y + 40;
+        const lift = nameUp ? 36 : 0; // what sits above the piece (turn arrow, status icons) moves up to clear the name
         const fxFor = cardFx.filter((f) => (f.to ?? f.by) === p.id && f.card !== 'reverse');
         return (
           <g key={p.id} data-pid={p.id} data-moving={run ? '1' : undefined} style={{ transform: `translate(${c.x}px, ${c.y}px)`, transition: run ? 'none' : 'transform .45s ease-out' }}>
@@ -253,20 +262,30 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
               </g>
             )}
             <g opacity={p.repair ? 0.7 : 1} transform={`translate(0 ${bob})`}>
-              {/* a pale disc ringed in the player's colour, with the transport's picture painted in the same colour, turned the way it is travelling */}
+              {/* a solid disc in the player's own colour, with the transport's picture painted in a light pastel of it, turned the way it is travelling */}
               {me && !p.repair && <circle r={rad + 5} fill="none" stroke={NEON} strokeWidth="15" strokeOpacity=".32" />}
-              <circle r={me ? rad + 3 : rad} fill={p.repair ? '#c9ced4' : pastel(color(p.color))} stroke={p.repair ? '#59616c' : me ? NEON : color(p.color)} strokeWidth={me ? 9 : 6} filter="url(#shadow)" />
+              <circle r={me ? rad + 3 : rad} fill={p.repair ? '#6b7480' : discOf(color(p.color))} stroke={p.repair ? '#3f4650' : me ? NEON : mixHex(discOf(color(p.color)), 0, 0.3)} strokeWidth={me ? 9 : 5} filter="url(#shadow)" />
               <g transform={`scale(${(right ? 1 : -1) * (iconFacesLeft(p.transport, seat) ? -1 : 1)} 1)`}>
-                <TransportIcon t={p.transport} seat={seat} tint={p.repair ? '#8d96a1' : color(p.color)} size={rad * 1.74} x={-rad * 0.87} y={-rad * 0.87} />
+                <TransportIcon t={p.transport} seat={seat} tint={p.repair ? '#dfe3e8' : pastel(color(p.color))} size={rad * 1.74} x={-rad * 0.87} y={-rad * 0.87} />
               </g>
-              <circle cx={rad * 0.76} cy={rad * 0.76} r="9.5" fill={color(p.color)} stroke="#fff" strokeWidth="2" />
-              <text x={rad * 0.76} y={rad * 0.76 + 4} textAnchor="middle" fontSize="11" fontWeight="900" fill="#fff">{p.name.slice(0, 1).toUpperCase()}</text>
               {p.hasKey && <text x={rad * 0.5} y={-rad * 0.5} fontSize="20">🗝️</text>}
             </g>
-            {tags && <text y={-rad - 12} textAnchor="middle" fontSize="22">{tags}</text>}
+            {/* the player's name floats under the piece and travels with it */}
+            {(() => {
+              const nm = p.name.length > 9 ? p.name.slice(0, 8) + '…' : p.name;
+              const w = Math.max(54, nm.length * 15.5 + 18);
+              const dc = p.repair ? '#6b7480' : discOf(color(p.color));
+              return (
+                <g transform={`translate(0 ${nameUp ? -(rad + (me ? 24 : 21)) : rad + (me ? 24 : 21)})`} pointerEvents="none" data-testid="piece-name">
+                  <rect x={-w / 2} y={-15} width={w} height={30} rx={15} fill={mixHex(dc, 0, 0.15)} stroke="#fff" strokeWidth="2.5" />
+                  <text y={8} textAnchor="middle" fontSize="23" fontWeight="900" fill="#fff" stroke="#10202b" strokeWidth="3.2" strokeLinejoin="round" paintOrder="stroke">{nm}</text>
+                </g>
+              );
+            })()}
+            {tags && <text y={-rad - 12 - lift} textAnchor="middle" fontSize="22">{tags}</text>}
             {/* whose turn it is: a bouncing arrow over the piece (a ring would look like a Shield) */}
             {turn && (
-              <g transform={`translate(0 ${-rad - (tags ? 44 : 22)})`} pointerEvents="none" data-testid="turn-arrow">
+              <g transform={nameUp ? `translate(${rad + 26} 0) rotate(90)` : `translate(0 ${-rad - (tags ? 44 : 22)})`} pointerEvents="none" data-testid="turn-arrow">
                 <g className="turn-arrow">
                   <path d="M-17,-15 L17,-15 L0,14 Z" fill={color(p.color)} stroke="#fff" strokeWidth="4.5" strokeLinejoin="round" />
                 </g>
@@ -274,7 +293,7 @@ export function Pieces({ S, players, youId, turnId, anims, cardFx }: Props) {
             )}
             {/* rain: a small grey cloud drizzling on a player whose next roll is halved */}
             {p.rain && (
-              <g transform={`translate(0 ${-rad - 24})`} data-testid="rain-fx">
+              <g transform={`translate(0 ${-rad - 24 - lift})`} data-testid="rain-fx">
                 <ellipse cx="-9" cy="2" rx="13" ry="9" fill="#8d9aa8" /><ellipse cx="7" cy="-2" rx="15" ry="11" fill="#a3afbc" /><ellipse cx="0" cy="5" rx="19" ry="8" fill="#8d9aa8" />
                 {[-10, 0, 10].map((x, k) => <line key={k} x1={x} y1="12" x2={x - 3} y2="22" className="drop" style={{ animationDelay: `${k * 0.22}s` }} stroke="#6ec6ff" strokeWidth="2.5" strokeLinecap="round" />)}
               </g>

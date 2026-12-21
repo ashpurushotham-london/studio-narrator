@@ -1020,7 +1020,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
   const players: PublicPlayer[] = room.players.map((o) => ({
     id: o.id, name: o.name, color: o.color, spoke: o.spoke, transport: o.transport, space: o.space, hasKey: o.hasKey, lap: o.lap,
     half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, shield: o.shield?.kind ?? null, shieldLeft: o.shield?.left ?? 0, rain: o.rain, pending: o.pending?.kind ?? null,
-    finishedRank: o.finishedRank, away: !o.bot && now - o.lastSeen > AWAY_MS, bot: !!o.bot,
+    finishedRank: o.finishedRank, out: !!o.out, away: !o.bot && now - o.lastSeen > AWAY_MS, bot: !!o.bot,
     ...(t?.held?.looks[o.id] ?? {}), // a card played this turn has not landed on the board yet
   }));
   let plans: Plan[] = [];

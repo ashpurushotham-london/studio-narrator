@@ -166,6 +166,7 @@ export interface PublicPlayer {
   rain: boolean;
   pending: 'marsh' | 'flood' | null;
   finishedRank: number | null;
+  out: boolean;
   away: boolean;
   bot: boolean;
 }

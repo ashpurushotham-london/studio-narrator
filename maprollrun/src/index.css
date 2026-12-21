@@ -352,8 +352,8 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .boardzoom { position: absolute; top: 54px; right: 10px; z-index: 3; width: 38px; height: 38px; border-radius: 50%; background: rgba(23,48,63,.82); font-size: 1.1rem; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
 /* what is applied on you, and what just happened, under the panel */
 .onyou, .recent { margin: 8px 0 0; padding: 10px 12px; border-radius: 16px; background: #16293a; border: 2px solid #24485e; }
-.onyou h3, .recent h3 { margin: 0 0 6px; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
-.onyou ul, .recent ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.onyou h3, .order h3 { margin: 0 0 6px; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.onyou ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .onyou ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .onyou li:only-child, .onyou li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .onyou li { display: flex; gap: 8px; align-items: center; padding: 7px 9px; border-radius: 12px; font-size: .9rem; }
@@ -362,8 +362,6 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .onyou li small { display: block; color: inherit; opacity: .9; font-weight: 700; font-size: .76rem; line-height: 1.25; }
 .onyou li.bad { background: #4a2430; color: #ffd9de; border: 2px solid #8a3347; }
 .onyou li.good { background: #1d3f55; color: #d9f1ff; border: 2px solid #3a7fa6; }
-.recent li { font-size: .88rem; font-weight: 700; color: var(--ink); opacity: .9; padding: 4px 0; border-top: 1px solid #24485e; }
-.recent li:first-child { border-top: 0; }
 
 /* on your own turn: one row of small badges for what is applied on you */
 .fxrow { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 2px; }
@@ -373,3 +371,23 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .play.fxrow-on .stage .board { max-height: calc(100svh - 322px); }
 .play.fxrow-on.tb .stage .board { max-height: calc(100svh - 346px); }
 @media (max-height: 740px) { .play.fxrow-on .stage .board { max-height: calc(100svh - 306px); } .play.fxrow-on.tb .stage .board { max-height: calc(100svh - 330px); } }
+
+/* a roll too big for the Core with a card ready: the card stands where the dice were */
+.cardslot { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 2px 0; }
+.cardslot .uno { width: 72px; }
+.cardslot .tgt { padding: 4px 12px; border-radius: 999px; font-weight: 900; font-size: .85rem; color: #fff; background: var(--pc); text-shadow: 0 1px 2px rgba(0,0,0,.6); box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.boardzoom svg { display: block; color: #fff; }
+
+/* who plays next, until it is my turn */
+.order { margin: 0 12px 10px; }
+.order h3 { margin: 0 0 6px; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.order ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; counter-reset: o; }
+.order li { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: #1b3a4d; border: 2px solid transparent; font-weight: 800; color: var(--ink); }
+.order li .od { width: 12px; height: 12px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+.order li small { font-size: .75rem; font-weight: 700; opacity: .75; }
+.order li.now { border-color: #ffd666; background: #29485c; }
+.order li.now small { color: #ffe9a6; opacity: 1; }
+.order li.me { border-color: #4fe3ff; }
+.order li.lost { opacity: .6; }
+
+.play.tb.cs .stage .board { max-height: calc(100svh - 336px); }

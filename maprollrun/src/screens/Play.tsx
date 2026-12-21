@@ -9,11 +9,19 @@ import { PORTAL_COST, coords, isStartSpace, portalCoords } from '../shared/board
 import { bestPrefix, type Pt } from '../shared/trace';
 import { buzz, feedbackOn, setFeedback, sfx } from '../feedback';
 import type { useGameEvents } from '../useGameEvents';
-import type { Plan, Action, View } from '../shared/types';
+import type { Plan, Action, View, PublicPlayer } from '../shared/types';
 
 // pip positions on a 3x3 grid, numbered 0..8 left to right, top to bottom
 const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 /** A fork in the road: the icon for the list of routes. */
+// magnifier: with a plus it zooms back to the move, without one it shows the whole board (a small map frame inside)
+const ZoomIcon = ({ plus = false }: { plus?: boolean }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="10.5" cy="10.5" r="6.5" />
+    <path d="M15.5 15.5 21 21" />
+    {plus ? <path d="M10.5 7.8v5.4M7.8 10.5h5.4" /> : <path d="M7.8 10.5h5.4" />}
+  </svg>
+);
 const RoutesIcon = () => (
   <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
     <path d="M16 28V17" /><path d="M16 17C16 11 9 11 9 5" /><path d="M16 17C16 11 23 11 23 5" /><path d="M5.5 8.5L9 5l3.5 3.5" /><path d="M19.5 8.5L23 5l3.5 3.5" />
@@ -220,7 +228,18 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   else if (me.skip > 0) effects.push({ key: 'skip', icon: '⏭️', title: 'Skip', short: `Skip ${me.skip}`, text: `You miss your next ${chances(me.skip)}.`, tone: 'bad' });
   if (me.rain) effects.push({ key: 'rain', icon: '🌧️', title: 'Rain Pain', short: 'Rain ½', text: 'Your next roll is halved, rounded up.', tone: 'bad' });
   if (me.shield) effects.push({ key: 'shield', icon: me.shield === 'shield' ? '🛡️' : '✨', title: me.shield === 'shield' ? 'Shield' : 'Invincible', short: `${me.shield === 'shield' ? 'Shield' : 'Invincible'} ${me.shieldLeft}`, text: me.shield === 'shield' ? `No car or bus can hit you for ${chances(me.shieldLeft)} of the other players.` : `No hit and no power card can touch you for ${chances(me.shieldLeft)} of the other players.`, tone: 'good' });
-  const recent = view.log.slice(-3).reverse();
+  // who plays next, up to and including me: the player on the move first, then the others in turn order
+  const order: PublicPlayer[] = [];
+  if (!mine && turn) {
+    const n = view.players.length;
+    const at = view.players.findIndex((x) => x.id === turn.playerId);
+    for (let k = 0; k < n && at >= 0; k++) {
+      const x = view.players[(at + k) % n];
+      if (x.out || x.finishedRank != null) continue;
+      order.push(x);
+      if (x.id === me.id) break;
+    }
+  }
   // while a card sheet is open the whole board is shown, so you can see where everyone stands before choosing a target
   const wide = wideMan || card !== null;
   const canZoom = mine && stage === 'rolled' && !drawMode && !turn?.tooBig && sel != null;
@@ -228,7 +247,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const steps = roll ? roll.steps + (turn?.turbo ?? 0) : 0;
 
   return (
-    <main className={`screen play ${mine && turn?.tooBig ? 'tb' : ''} ${mine && effects.length > 0 ? 'fxrow-on' : ''}`}>
+    <main className={`screen play ${mine && turn?.tooBig ? 'tb' : ''} ${mine && turn?.tooBig && turn.pendingCard ? 'cs' : ''} ${mine && effects.length > 0 ? 'fxrow-on' : ''}`}>
       <div className={`stage ${shaking ? 'shake' : ''}`}>
 
       <section className={`cardbar ${view.you.hand.length > 5 ? 'scroll' : ''}`} data-testid="hand" aria-label="Your power cards">
@@ -272,7 +291,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
       />
       <button className={`boardleave ${leaving ? 'sure' : ''}`} aria-label="Leave game" data-testid="leave" onClick={() => { if (leaving) void act({ type: 'leave' }).then(onLeave); else setLeaving(true); }}>{leaving ? 'Leave?' : '← Leave'}</button>
  {canZoom && (
-        <button className="snd boardzoom" aria-label={wideMan ? 'Zoom to the move' : 'Show the whole board'} aria-pressed={wideMan} data-testid="zoom-toggle" onClick={() => setWideMan((w) => !w)}>{wideMan ? '🔍' : '🗺️'}</button>
+        <button className="snd boardzoom" aria-label={wideMan ? 'Zoom to the move' : 'Show the whole board'} aria-pressed={wideMan} data-testid="zoom-toggle" onClick={() => setWideMan((w) => !w)}>{wideMan ? <ZoomIcon plus /> : <ZoomIcon />}</button>
       )}
       <button className="snd boardsnd" aria-label={snd ? 'Mute sound and vibration' : 'Turn on sound and vibration'} onClick={() => { setFeedback(!snd); setSnd(!snd); }}>{snd ? '🔊' : '🔇'}</button>
       </div>
@@ -331,6 +350,13 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
 
         {mine && stage === 'rolled' && roll && (
           <>
+            {turn!.tooBig && turn!.pendingCard ? (
+              /* a roll too big for the Core with a card ready: the card takes the dice's place */
+              <div className="cardslot" data-testid="card-slot">
+                <UnoCard kind={turn!.pendingCard.card} />
+                {turn!.pendingCard.to && <span className="tgt" style={{ ['--pc' as string]: color(view.players.find((x) => x.id === turn!.pendingCard!.to)?.color ?? 0) } as React.CSSProperties}>{view.players.find((x) => x.id === turn!.pendingCard!.to)?.name ?? ''}</span>}
+              </div>
+            ) : (
             <div className="rolledrow">
               {/* the dice sit in the middle: the route list (folded away) on their left, drawing on their right */}
               {!turn!.tooBig ? (
@@ -348,7 +374,8 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
                 </button>
               ) : <span />}
             </div>
-            {turn!.pendingCard && (
+            )}
+            {turn!.pendingCard && !turn!.tooBig && (
               <div className="chipready" data-testid="card-ready">
                 <UnoCard kind={turn!.pendingCard.card} />
                 <span><b>{CARDS[turn!.pendingCard.card].name}</b> ready{turn!.pendingCard.to ? ` for ${view.players.find((x) => x.id === turn!.pendingCard!.to)?.name ?? 'them'}` : ''}: it lands when you {turn!.tooBig ? 'apply it' : 'move'}</span>
@@ -356,9 +383,9 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
             )}
             {turn!.tooBig && (
               <div className="toobig" data-testid="toobig">
-                <p>Rolled <b>{turn!.tooBig.steps}</b>: the Core needs exactly <b>{turn!.tooBig.need}</b>. You stay put.</p>
+                {!turn!.pendingCard && <p>Rolled <b>{turn!.tooBig.steps}</b>: the Core needs exactly <b>{turn!.tooBig.need}</b>. You stay put.</p>}
                 <div className="acts">
-                  <button className="btn go big" disabled={busy || !turn!.pendingCard} onClick={() => run({ type: 'move', path: [] })} data-testid="apply-card">Apply card</button>
+                  <button className="btn go big" disabled={busy || !turn!.pendingCard} onClick={() => run({ type: 'move', path: [] })} data-testid="apply-card">{turn!.pendingCard ? `Apply ${CARDS[turn!.pendingCard.card].name} here` : 'Apply card'}</button>
                   {!turn!.pendingCard && <button className="btn ghost" disabled={busy} onClick={() => run({ type: 'move', path: [] })} data-testid="pass">Pass</button>}
                 </div>
               </div>
@@ -406,10 +433,21 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
           </ul>
         </section>
       )}
-      {!mine && recent.length > 0 && (
-        <section className="recent" data-testid="recent" aria-label="What just happened">
-          <h3>Just happened</h3>
-          <ul>{recent.map((l) => <li key={l.n}>{l.text}</li>)}</ul>
+      {!mine && order.length > 0 && (
+        <section className="order" data-testid="turn-order" aria-label="Turn order">
+          <h3>Turn order</h3>
+          <ol>
+            {order.map((x, i) => {
+              const lost = x.skip > 0 || x.repair || !!x.pending;
+              return (
+                <li key={x.id} className={`${i === 0 ? 'now' : ''} ${x.id === me.id ? 'me' : ''} ${lost ? 'lost' : ''}`} style={{ ['--pc' as string]: color(x.color) } as React.CSSProperties}>
+                  <i className="od" aria-hidden />
+                  <span className="on">{x.id === me.id ? 'You' : x.name}</span>
+                  <small>{i === 0 ? 'playing now' : x.id === me.id ? (i === 1 ? 'you are next' : `in ${i} turns`) : `then ${i}`}{lost ? ' · misses it' : ''}</small>
+                </li>
+              );
+            })}
+          </ol>
         </section>
       )}
 

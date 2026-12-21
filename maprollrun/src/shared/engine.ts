@@ -613,10 +613,10 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
 function waitIfTooBig(room: Room, p: Player): boolean {
   const t = room.turn;
   if (!t || t.stage !== 'rolled' || !t.roll || !p.hasKey) return false;
-  const need = stepsToCore(room, p, p.space, p.outer, p.lap);
+  const need = stepsToCore(room, p, p.space, p.outer, p.lap || p.outer >= halfRing(room.S));
   const steps = t.roll.steps + t.turbo;
-  if (need >= 999 || steps <= need) return false;
-  if (plansFor(room, p, steps).some((pl) => pl.stopShort !== 'core')) return false; // an exact road in through another open spoke
+  // not too big (any more): a Turbo card can turn a roll that was too big into one that fits an exact road, so the flag must go
+  if (need >= 999 || steps <= need || plansFor(room, p, steps).some((pl) => pl.stopShort !== 'core')) { t.tooBig = null; return false; }
   const text = `${p.name} rolled ${steps} but needs exactly ${need} to reach the Core`;
   t.tooBig = { need, steps };
   if (!t.tooBigSaid) {
@@ -996,23 +996,6 @@ export function coreStepsAt(room: Room, p: Player, t: Transport, space: string, 
   return v < 0 ? 999 : v;
 }
 
-const reachCache = new Map<string, Map<string, number>>();
-/** Plain walking distance from one space to every other, for a given mover (no Core, no lap rules). */
-function reachFrom(S: number, t: Transport, spoke: number, from: string): Map<string, number> {
-  const ck = `${S}|${t}|${spoke}|${from}`;
-  const hit = reachCache.get(ck);
-  if (hit) return hit;
-  const dist = new Map<string, number>([[from, 0]]);
-  let frontier = [from];
-  for (let d = 1; frontier.length; d++) {
-    const next: string[] = [];
-    for (const id of frontier) for (const e of neighbours(id, S, t, spoke, false)) if (!dist.has(e.to)) { dist.set(e.to, d); next.push(e.to); }
-    frontier = next;
-  }
-  reachCache.set(ck, dist);
-  return dist;
-}
-
 const KIND_ORDER = { core: 0, outer: 1, inner: 2, spoke: 3, footpath: 4 } as const;
 
 /** Sort the choices best first and mark the few likeliest ones (one per kind of road) as `top`. */
@@ -1034,6 +1017,38 @@ function markHits(room: Room, p: Player, plans: Plan[]): Plan[] {
   return plans;
 }
 
+/**
+ * Steps from a space to the Core when the key is still to be found: walk to the nearest unopened portal, open it (the cost of a visit),
+ * then take the shortest way in. The outer-ring spaces driven on the way count towards the half ring the Core needs, so an early
+ * shortcut is not unfairly judged as if no outer ring had been driven.
+ */
+function viaPortalCost(room: Room, p: Player, from: string, outer0: number, portals: number[]): number {
+  const S = room.S, need = halfRing(S), t = p.transport, O = need + 1;
+  const { nodes, idx } = nodesOf(S);
+  const start = idx.get(from);
+  if (start == null) return Infinity;
+  const want = new Set<number>();
+  for (const j of portals) { const n = idx.get(`R${6 * j + 3}`); if (n != null) want.add(n); }
+  const seen = new Uint8Array(nodes.length * O);
+  let frontier = [start * O + Math.min(outer0, need)];
+  seen[frontier[0]] = 1;
+  let best = Infinity;
+  for (let steps = 0; frontier.length && steps < best; steps++) {
+    const next: number[] = [];
+    for (const st of frontier) {
+      const n = Math.floor(st / O), o = st % O;
+      if (want.has(n)) best = Math.min(best, steps + PORTAL_COST[t] + stepsToCore(room, p, nodes[n], o, o >= need));
+      for (const e of neighbours(nodes[n], S, t, p.spoke, false)) {
+        const o2 = isRing(nodes[n]) && isRing(e.to) ? Math.min(need, o + 1) : o;
+        const k = idx.get(e.to)! * O + o2;
+        if (!seen[k]) { seen[k] = 1; next.push(k); }
+      }
+    }
+    frontier = next;
+  }
+  return best;
+}
+
 function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
   // walking down a spoke and straight back to where you started is no move at all: only offer it if nothing else is possible.
   // Stopping short on purpose (before a roadblock, or at the Core's door) is always a real choice.
@@ -1049,13 +1064,7 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
     let togo = stepsToCore(room, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap);
     // while the key is hidden the way to the Core runs by a portal: a move that leaves you far from every unopened portal is not progress
     if (!p.hasKey && pl.portals.length === 0 && unvisitedList.length > 0) {
-      const walk = reachFrom(room.S, p.transport, p.spoke, d), visit = p.transport === 'H' ? 2 : p.transport === 'C' ? 3 : 4;
-      let best = Infinity;
-      for (const j of unvisitedList) {
-        const rs = `R${6 * j + 3}`, w = walk.get(rs);
-        if (w == null) continue;
-        best = Math.min(best, w + visit + stepsToCore(room, p, rs, pl.outer ?? p.outer, pl.lap ?? p.lap));
-      }
+      const best = viaPortalCost(room, p, d, pl.outer ?? p.outer, unvisitedList);
       if (best < Infinity) togo = best;
     }
     // keys: each portal still unopened is expected extra work; a visit also pays a card. Never uses where the key really is.
@@ -1083,6 +1092,18 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
     else take(pool.filter((pl) => pl.stopsAtPortal != null).sort(fewest)[0]);
   } else {
     take(pool.filter((pl) => pl.dest === 'CORE').sort(fewest)[0]);
+  }
+  if (p.transport === 'H') {
+    // a walker's likeliest moves: the one that leaves the fewest steps, then a real shortcut (the inner ring, then the footpath ring),
+    // with the outer ring always among them so a walker can also pass vehicles on the road
+    const ringUse = (pl: Plan) => pl.path.filter((x) => x[0] === 'R').length;
+    // of two shortcuts that leave the same distance, the one that stays on the shortcut (less ring) is the real shortcut
+    const bestOf = (kind: Plan['kind']) => pool.filter((pl) => pl.kind === kind && !picked.includes(pl)).sort((x, y) => (x.rest! - y.rest!) || (ringUse(x) - ringUse(y)) || (KIND_ORDER[x.kind!] - KIND_ORDER[y.kind!]))[0];
+    take(pool.slice().sort(fewest)[0]);
+    take(bestOf('inner'));
+    if (!picked.some((x) => x.kind === 'outer')) take(bestOf('outer'));
+    take(bestOf('footpath'));
+    take(bestOf('spoke'));
   }
   const outers = pool.filter((pl) => pl.kind === 'outer' && !picked.includes(pl));
   take((outers.some((pl) => pl.portals.length === 0) && picked.some((x) => x.portals.length > 0) ? outers.filter((pl) => pl.portals.length === 0) : outers).sort(fewest)[0]);

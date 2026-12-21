@@ -144,3 +144,8 @@
 - **Pass:** after rolling, a player may pass instead of moving, whatever the roll (a **Pass** button next to Move here). A card chosen first still lands. Everyone else sees "X passes this roll". Useful when the roll is too big for the Core, or when every road is a bad idea.
 - The chequered line before each home is now only a decoration of the home; it no longer marks anything in the rules.
 
+## Turbo after a too-big roll, and walkers' likeliest routes (update)
+- A Turbo 10 card played after a roll that was too big for the Core counts at once: if the new total fits an exact road into the Core (for example round the inner ring and in by another open spoke), the routes are offered again. Only if it still fits no exact road does the chance stay skipped.
+- **A walker's three likeliest routes** are: the move that leaves the fewest steps, a real shortcut (the inner ring first, then the footpath ring; of two equal ones, the one that uses the least outer ring), and the outer ring, which is always among them. Cars and buses can only use the outer ring, where the first choice is still the route that opens the most portals.
+- While the key is hidden, how far a move leaves you is judged by the way to the nearest unopened portal and then into the Core, counting the outer-ring spaces driven on the way. An early shortcut is therefore no longer judged as if no outer ring had been driven.
+

@@ -398,6 +398,47 @@ describe('portals and laps', () => {
     expect(r2.turn!.playerId).not.toBe(q.id);
     expect(q.shield).toBeTruthy();
   });
+  it('a Turbo card after a roll that was too big shows the exact roads again, instead of leaving the piece stuck', () => {
+    const { room, rng } = game(6, 3);
+    const p = cur(room);
+    for (const o of room.players) { o.hasKey = true; o.lap = true; o.half = true; o.outer = 30; }
+    p.transport = 'H'; p.space = `I${p.spoke}.0`; p.hand = ['turbo'];
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [6], base: 6, steps: 6 };
+    room.turn!.tooBig = { need: 2, steps: 6 }; room.turn!.tooBigSaid = true;
+    // 6 is not an exact road in, 16 is (round the inner ring and in by another open spoke)
+    expect(plansFor(room, p, 6).every((x) => x.stopShort === 'core')).toBe(true);
+    expect(plansFor(room, p, 16).some((x) => x.dest === 'CORE')).toBe(true);
+    must(act(room, p.id, { type: 'card', index: 0 }, 0, rng));
+    expect(room.turn!.turbo).toBe(10);
+    expect(room.turn!.tooBig).toBeFalsy();
+    expect(viewFor(room, p.id, 0).plans.some((x) => x.dest === 'CORE')).toBe(true);
+    // and when no exact road exists (the other spokes are closed) it stays a skipped chance
+    const { room: r2, rng: g2 } = game(6, 3);
+    const q = cur(r2);
+    q.hasKey = true; q.lap = true; q.half = true; q.outer = 30;
+    q.transport = 'H'; q.space = `I${q.spoke}.0`; q.hand = ['turbo'];
+    r2.turn!.stage = 'rolled'; r2.turn!.roll = { dice: [6], base: 6, steps: 6 };
+    r2.turn!.tooBig = { need: 2, steps: 6 }; r2.turn!.tooBigSaid = true;
+    must(act(r2, q.id, { type: 'card', index: 0 }, 0, g2));
+    expect(r2.turn!.tooBig).toBeTruthy();
+    expect(r2.turn!.tooBig!.steps).toBe(16);
+  });
+  it('a walker at the start sees a real shortcut among its three likeliest routes, next to the outer ring', () => {
+    const { room } = game(6, 3);
+    const p = cur(room);
+    p.transport = 'H'; p.space = startSpace(p.spoke);
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3], base: 3, steps: 3 }; room.turn!.turbo = 10;
+    const top = viewFor(room, p.id, 0).plans.filter((x) => x.top);
+    expect(top.length).toBe(3);
+    expect(top.some((x) => x.kind === 'outer')).toBe(true);
+    // straight down the spoke and round the inner ring, with no outer ring used
+    expect(top.some((x) => x.kind === 'inner' && !x.path.some((i) => i[0] === 'R'))).toBe(true);
+    // a shortcut that skips the first half is not judged as if no outer ring had ever been driven
+    const all = viewFor(room, p.id, 0).plans;
+    const ring = Math.min(...all.filter((x) => x.kind === 'outer').map((x) => x.rest!));
+    const inner = Math.min(...all.filter((x) => x.kind === 'inner').map((x) => x.rest!));
+    expect(inner - ring).toBeLessThan(10);
+  });
   it('a key holder one space short of home who rolls too much waits, instead of riding on past home', () => {
     const { room } = game(3, 6);
     const p = cur(room);

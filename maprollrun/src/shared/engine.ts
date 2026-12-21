@@ -96,6 +96,13 @@ export const ownerOfStart = (room: Room, space: string) => room.players.find((p)
 export const isSafe = (_room: Room, space: string) => isStartSpace(space);
 export const unlocked = (p: Pick<Player, 'lap' | 'hasKey'>) => p.lap && p.hasKey;
 
+/** The spokes that are open roads into the Core: those of players whose lap and key are done (drawn wide on the board). */
+export function readySpokes(room: Room): Set<number> {
+  const out = new Set<number>();
+  for (const o of room.players) if (unlocked(o)) out.add(o.spoke);
+  return out;
+}
+
 function occupants(room: Room, space: string, except?: string) {
   return room.players.filter((o) => active(o) && !o.repair && o.space === space && o.id !== except);
 }
@@ -236,7 +243,7 @@ function retrace(v: Mover, n: number, via?: string[]) {
 
 /** Cars and buses live on the outer ring (and their own open spoke). A piece pushed back onto a footpath carries on as a walker. */
 function settleTransport(room: Room, v: Player) {
-  if (v.transport !== 'H' && !vehicleSpace(v.space, v.spoke, unlocked(v))) {
+  if (v.transport !== 'H' && !vehicleSpace(v.space, v.spoke, unlocked(v), readySpokes(room))) {
     v.transport = 'H';
     log(room, `${v.name} ends up on a footpath, where only walkers can go, and carries on on foot.`);
   }
@@ -265,13 +272,17 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
   const cap = guide ? 3000 : MAX_PLANS;
   const S = room.S, need = halfRing(S), own = startSpace(p.spoke);
   const myPortals = openPortals(room, p);
-  const toCore = p.hasKey && p.lap ? stepsToCore(S, p, p.space, p.outer, p.lap) : 999; // the exact roll that gets this piece into the Core
-  // the Core needs the exact roll: a bigger roll gives no choice at all, the piece simply waits for its next turn
-  if (toCore < 999 && steps > toCore) {
-    return [{ path: [], dest: p.space, portals: [], steps: 0, outer: p.outer, lap: p.lap, stopShort: 'core' }];
-  }
+  const ready = readySpokes(room);
+  // the shortest way into the Core (a player holding the key counts the rest of the lap too)
+  const toCore = p.hasKey ? stepsToCore(room, p, p.space, p.outer, p.lap) : 999;
+  // the Core needs the exact roll. A roll bigger than the shortest way in leaves one choice: an exact road in through another open
+  // spoke if there is one, and otherwise the piece simply waits for its next turn
+  const coreOnly = toCore < 999 && steps > toCore;
+  const wait: Plan = { path: [], dest: p.space, portals: [], steps: 0, outer: p.outer, lap: p.lap, stopShort: 'core' };
+  const lb = (space: string, outer: number, lap: boolean) => stepsToCore(room, p, space, outer, lap);
   const out = new Map<string, Plan>();
   const record = (s: Sim, blocked: boolean) => {
+    if (coreOnly && s.space !== 'CORE') return;
     const key = s.path.join('>');
     if (!out.has(key)) out.set(key, { path: s.path, dest: s.space, portals: s.portals, blocked: blocked || undefined, steps: steps - s.left, outer: s.outer, lap: s.lap });
   };
@@ -281,7 +292,7 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
     let moved = false;
     // standing beside a portal with too few steps left to open it: the player may stop here and open it next turn
     const here = parse(s.space);
-    if (here.t === 'R' && here.n % 6 === 3 && s.half && s.path.length > 0) {
+    if (!coreOnly && here.t === 'R' && here.n % 6 === 3 && s.half && s.path.length > 0) {
       const jj = (here.n - 3) / 6;
       if (myPortals.includes(jj) && !s.visited.includes(jj) && s.left < PORTAL_COST[p.transport]) {
         const key = s.path.join('>');
@@ -295,18 +306,21 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
       if (myPortals.includes(j) && !s.visited.includes(j) && s.left >= PORTAL_COST[p.transport] && (!near || s.free || near(`P${j}`))) {
         moved = true;
         const after: Sim = { ...s, left: s.left - PORTAL_COST[p.transport], visited: [...s.visited, j], hasKey: s.hasKey || p.keyPortal === j, path: [...s.path, `P${j}`], portals: [...s.portals, j] };
+        if (!(coreOnly && lb(s.space, s.outer, s.lap) > after.left)) { // (with a roll bigger than the shortest way in, only portals that still leave time to get in)
         if (guide && !s.free && guide.endZone(`P${j}`)) after.free = true; // a line that ends at the portal: the game finishes the road from here
         go(after);
+        }
       }
     }
     const unl = s.lap && s.hasKey;
-    for (const e of neighbours(s.space, S, p.transport, p.spoke, unl)) {
+    for (const e of neighbours(s.space, S, p.transport, p.spoke, unl, ready)) {
       if (e.to === p.space || s.path.includes(e.to)) continue; // only ever forward: a route never doubles back over a space it has already used
       if (!allowed(p, e.to)) continue;
       if (near && !s.free && !near(e.to)) { moved = true; continue; } // off the drawn line: not a dead end, just not wanted
       // a car or bus that reaches a roadblock runs into it: the rest of the roll is lost and it slides back
       if (p.transport !== 'H' && !ignoresRoadblocks(p) && blockerAt(room, e.to)) {
         moved = true;
+        if (coreOnly) continue;
         // the road ahead is blocked: the mover may stop just before it (the rest of the roll is lost) ...
         const sk = s.path.join('>');
         if (!out.has(sk)) out.set(sk, { path: s.path, dest: s.space, portals: s.portals, steps: steps - s.left, outer: s.outer, lap: s.lap, stopShort: 'roadblock' });
@@ -324,14 +338,16 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
       // a car that meets a sturdy bus hits it once and stays right behind it: the rest of the roll is lost
       if (clash(room, p, e.to).dent) {
         moved = true;
+        if (coreOnly) continue;
         const key = [...s.path, e.to].join('>');
         if (!out.has(key)) out.set(key, { path: [...s.path, e.to], dest: s.space, portals: s.portals, steps: steps - s.left, outer: s.outer, lap: s.lap, stopShort: 'bus' });
         continue;
       }
-      // the Core needs an exact roll, and a bigger roll never gets this far (it waits, see above)
-      if (e.to === 'CORE' && (s.left !== 1 || steps !== toCore)) continue;
+      // the Core needs an exact roll: it is entered with the very last step
+      if (e.to === 'CORE' && s.left !== 1) continue;
       moved = true;
       const next = advance(s, e.to, !!e.ring, 1, need, p.spoke, S, own);
+      if (coreOnly && e.to !== 'CORE' && lb(next.space, next.outer, next.lap) > next.left) continue; // cannot be in the Core on time from there
       if (guide && !s.free && guide.endZone(e.to)) next.free = true;
       go(next);
     }
@@ -340,6 +356,7 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
   go({ space: p.space, left: steps, outer: p.outer, half: p.half, lap: p.lap, hasKey: p.hasKey, visited: p.visited.slice(), path: [], portals: [] });
   // the routes that use the whole roll going forward; a dead end that falls short is only kept when nothing else exists
   const all = [...out.values()];
+  if (coreOnly) return all.length ? all : [wait];
   const full = all.filter((pl) => !pl.blocked);
   return full.length ? full : all;
 }
@@ -591,10 +608,11 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
  */
 function waitIfTooBig(room: Room, p: Player): boolean {
   const t = room.turn;
-  if (!t || t.stage !== 'rolled' || !t.roll || !p.hasKey || !p.lap) return false;
-  const need = stepsToCore(room.S, p, p.space, p.outer, p.lap);
+  if (!t || t.stage !== 'rolled' || !t.roll || !p.hasKey) return false;
+  const need = stepsToCore(room, p, p.space, p.outer, p.lap);
   const steps = t.roll.steps + t.turbo;
   if (need >= 999 || steps <= need) return false;
+  if (plansFor(room, p, steps).some((pl) => pl.stopShort !== 'core')) return false; // an exact road in through another open spoke
   const text = `${p.name} rolled ${steps} but needs exactly ${need} to reach the Core`;
   t.tooBig = { need, steps };
   if (!t.tooBigSaid) {
@@ -793,7 +811,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       if (p.pending) return fail('Deal with the marsh or flood first.');
       if (!(['H', 'C', 'B'] as const).includes(action.transport)) return fail('Unknown transport.');
       if (action.transport === p.transport) return fail('You already travel that way.');
-      if (action.transport !== 'H' && !vehicleSpace(p.space, p.spoke, unlocked(p))) return fail('Cars and buses can only be on the outer ring or your own open spoke.');
+      if (action.transport !== 'H' && !vehicleSpace(p.space, p.spoke, unlocked(p), readySpokes(room))) return fail('Cars and buses can only be on the outer ring or an open spoke.');
       p.transport = action.transport;
       t.swapped = true;
       log(room, `${p.name} switches to ${action.transport === 'H' ? 'walking' : action.transport === 'C' ? 'a car' : 'a bus'}.`);
@@ -883,51 +901,73 @@ function tickAway(room: Room, now: number): boolean {
 
 // ---------------------------------------------------------------- views
 
-const distCache = new Map<string, Map<string, number>>();
+interface DistTable { idx: Map<string, number>; O: number; d: Int16Array }
+const distCache = new Map<string, DistTable>();
+const nodeCache = new Map<number, { nodes: string[]; idx: Map<string, number> }>();
 
-/** Steps to the Core from every state (space, outer-ring steps driven up to a semicircle, lap done), for one mover. Built once and cached. */
-function distTable(S: number, t: Player['transport'], spoke: number): Map<string, number> {
-  const ck = `${S}|${t}|${spoke}`;
-  const hit = distCache.get(ck);
+function nodesOf(S: number) {
+  const hit = nodeCache.get(S);
   if (hit) return hit;
-  const need = halfRing(S), own = startSpace(spoke), L = ringLen(S);
   const nodes: string[] = ['CORE'];
-  for (let n = 0; n < L; n++) nodes.push(`R${n}`);
+  for (let n = 0; n < ringLen(S); n++) nodes.push(`R${n}`);
   for (let i = 0; i < S; i++) {
     nodes.push(`A${i}`, `B${i}`, `C${i}`);
     for (let k = 0; k < 4; k++) nodes.push(`M${i}.${k}`);
     for (let k = 0; k < 3; k++) nodes.push(`I${i}.${k}`);
   }
-  const rev = new Map<string, string[]>();
-  for (const sp of nodes) {
-    for (let o = 0; o <= need; o++) {
-      for (const l of [false, true]) {
-        const from = `${sp}|${o}|${l ? 1 : 0}`;
-        for (const e of neighbours(sp, S, t, spoke, l)) {
-          const ring = isRing(sp) && isRing(e.to);
-          const o2 = ring ? Math.min(need, o + 1) : o;
-          const l2 = l || (e.to === own && o2 >= need);
-          const to = `${e.to}|${o2}|${l2 ? 1 : 0}`;
-          const arr = rev.get(to);
-          if (arr) arr.push(from); else rev.set(to, [from]);
-        }
-      }
-    }
-  }
-  const dist = new Map<string, number>();
-  let frontier: string[] = [];
-  for (let o = 0; o <= need; o++) for (const l of [0, 1]) { const k = `CORE|${o}|${l}`; dist.set(k, 0); frontier.push(k); }
-  for (let d = 1; frontier.length; d++) {
-    const next: string[] = [];
-    for (const k of frontier) for (const from of rev.get(k) ?? []) if (!dist.has(from)) { dist.set(from, d); next.push(from); }
-    frontier = next;
-  }
-  distCache.set(ck, dist);
-  return dist;
+  const out = { nodes, idx: new Map(nodes.map((id, i) => [id, i] as [string, number])) };
+  nodeCache.set(S, out);
+  return out;
 }
 
-function stepsToCore(S: number, p: Player, space: string, outer: number, lap: boolean): number {
-  return distTable(S, p.transport, p.spoke).get(`${space}|${Math.min(outer, halfRing(S))}|${lap ? 1 : 0}`) ?? 999;
+/**
+ * Steps to the Core from every state (space, outer-ring steps driven up to a semicircle, lap done), for one mover.
+ * `ready` are the other spokes that are open roads into the Core. Built once per combination and cached.
+ */
+function distTable(S: number, t: Player['transport'], spoke: number, ready: ReadonlySet<number>): DistTable {
+  const ck = `${S}|${t}|${spoke}|${[...ready].sort((a, b) => a - b).join(',')}`;
+  const hit = distCache.get(ck);
+  if (hit) return hit;
+  const need = halfRing(S), own = startSpace(spoke);
+  const { nodes, idx } = nodesOf(S);
+  const N = nodes.length, O = need + 1, states = N * O * 2;
+  const id = (n: number, o: number, l: number) => (n * O + o) * 2 + l;
+  // the edges of every space, for lap not done and lap done
+  const edges: { to: number; ring: boolean; own: boolean }[][] = [];
+  for (let n = 0; n < N; n++) for (const l of [false, true]) {
+    edges[n * 2 + (l ? 1 : 0)] = neighbours(nodes[n], S, t, spoke, l, ready).map((e) => ({ to: idx.get(e.to)!, ring: isRing(nodes[n]) && isRing(e.to), own: e.to === own }));
+  }
+  // the same graph, turned round: for each state, the states that lead into it
+  const head = new Int32Array(states).fill(-1);
+  const cap = states * 3 + 16;
+  const nxt = new Int32Array(cap), src = new Int32Array(cap);
+  let m = 0;
+  for (let n = 0; n < N; n++) for (let o = 0; o < O; o++) for (let l = 0; l < 2; l++) {
+    const from = id(n, o, l);
+    for (const e of edges[n * 2 + l]) {
+      const o2 = e.ring ? Math.min(need, o + 1) : o;
+      const l2 = l || (e.own && o2 >= need) ? 1 : 0;
+      const to = id(e.to, o2, l2);
+      if (m >= nxt.length) break;
+      src[m] = from; nxt[m] = head[to]; head[to] = m++;
+    }
+  }
+  const d = new Int16Array(states).fill(-1);
+  let frontier: number[] = [];
+  for (let o = 0; o < O; o++) for (let l = 0; l < 2; l++) { const k = id(0, o, l); d[k] = 0; frontier.push(k); }
+  for (let step = 1; frontier.length; step++) {
+    const next: number[] = [];
+    for (const k of frontier) for (let e = head[k]; e >= 0; e = nxt[e]) { const f = src[e]; if (d[f] < 0) { d[f] = step; next.push(f); } }
+    frontier = next;
+  }
+  const table = { idx, O, d };
+  if (distCache.size > 300) distCache.clear();
+  distCache.set(ck, table);
+  return table;
+}
+
+function stepsToCore(room: Room, p: Player, space: string, outer: number, lap: boolean): number {
+  return coreStepsAt(room, p, p.transport, space, outer, lap);
 }
 
 /** Steps from where this player stands to the Core if they travelled by `t` (the Core needs exactly this many). */
@@ -937,7 +977,11 @@ export function coreSteps(room: Room, p: Player, t: Transport): number {
 
 /** Steps to the Core from any space, for any transport and lap state (cars and buses cannot use footpaths, so those give 999). */
 export function coreStepsAt(room: Room, p: Player, t: Transport, space: string, outer: number, lap: boolean): number {
-  return distTable(room.S, t, p.spoke).get(`${space}|${Math.min(outer, halfRing(room.S))}|${lap ? 1 : 0}`) ?? 999;
+  const tb = distTable(room.S, t, p.spoke, readySpokes(room));
+  const n = tb.idx.get(space);
+  if (n == null) return 999;
+  const v = tb.d[(n * tb.O + Math.min(outer, halfRing(room.S))) * 2 + (lap ? 1 : 0)];
+  return v < 0 ? 999 : v;
 }
 
 const reachCache = new Map<string, Map<string, number>>();
@@ -990,7 +1034,7 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
     const d = pl.bump ? pl.bounceTo! : pl.dest;
     pl.top = false;
     pl.kind = d === 'CORE' || d[0] === 'C' ? 'core' : d[0] === 'R' ? 'outer' : d[0] === 'I' ? 'inner' : d[0] === 'M' ? 'footpath' : 'spoke';
-    let togo = stepsToCore(room.S, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap);
+    let togo = stepsToCore(room, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap);
     // while the key is hidden the way to the Core runs by a portal: a move that leaves you far from every unopened portal is not progress
     if (!p.hasKey && pl.portals.length === 0 && unvisitedList.length > 0) {
       const walk = reachFrom(room.S, p.transport, p.spoke, d), visit = p.transport === 'H' ? 2 : p.transport === 'C' ? 3 : 4;
@@ -998,7 +1042,7 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
       for (const j of unvisitedList) {
         const rs = `R${6 * j + 3}`, w = walk.get(rs);
         if (w == null) continue;
-        best = Math.min(best, w + visit + stepsToCore(room.S, p, rs, pl.outer ?? p.outer, pl.lap ?? p.lap));
+        best = Math.min(best, w + visit + stepsToCore(room, p, rs, pl.outer ?? p.outer, pl.lap ?? p.lap));
       }
       if (best < Infinity) togo = best;
     }
@@ -1060,7 +1104,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
   if (mine && t!.stage === 'start' && !t!.swapped && !me.pending) {
     for (const x of ['H', 'C', 'B'] as const) {
       if (x === me.transport) continue;
-      if (x === 'H' || vehicleSpace(me.space, me.spoke, unlocked(me))) canSwap.push(x);
+      if (x === 'H' || vehicleSpace(me.space, me.spoke, unlocked(me), readySpokes(room))) canSwap.push(x);
     }
   }
   return {

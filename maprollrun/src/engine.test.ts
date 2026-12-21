@@ -336,6 +336,52 @@ describe('portals and laps', () => {
     p.hasKey = false;
     expect(plansFor(room, p, exact).some((x) => x.dest === 'CORE')).toBe(false);
   });
+  it('a key holder one space short of home who rolls too much waits, instead of riding on past home', () => {
+    const { room } = game(3, 6);
+    const p = cur(room);
+    p.transport = 'C'; p.hasKey = true; p.lap = false; p.half = true; p.outer = 30;
+    p.space = `R${(6 * p.spoke + 47) % 48}`;
+    // 1 step to the start, then the 6 of the own spoke: 7 gets in
+    expect(plansFor(room, p, 7).some((x) => x.dest === 'CORE')).toBe(true);
+    for (const n of [8, 9, 11, 12]) {
+      const plans = plansFor(room, p, n);
+      expect(plans.length).toBe(1);
+      expect(plans[0].stopShort).toBe('core');
+      expect(plans[0].path).toEqual([]);
+    }
+    // a roll that is too small still rides on, or drives right in at the exact roll
+    expect(plansFor(room, p, 5).some((x) => x.dest !== 'CORE' && x.path.length === 5)).toBe(true);
+  });
+  it('another player\'s open spoke is an exact way into the Core for a roll that is too big for your own', () => {
+    const { room } = game(3, 6);
+    const p = cur(room);
+    const o = room.players.find((x) => x.id !== p.id)!;
+    p.transport = 'C'; p.hasKey = true; p.lap = false; p.half = true; p.outer = 30;
+    p.space = `R${(6 * p.spoke + 47) % 48}`;
+    // from one space short of home: 1 to the start, along the ring to the other spoke, then 6 down it
+    const via = 1 + ((6 * o.spoke - 6 * p.spoke + 48) % 48) + 6;
+    expect(via).toBeGreaterThan(7);
+    // while the other spoke is closed, that roll waits
+    expect(plansFor(room, p, via).every((x) => x.dest !== 'CORE')).toBe(true);
+    // once its owner has finished their lap and holds the key, it is an open road
+    o.lap = true; o.hasKey = true;
+    const plans = plansFor(room, p, via);
+    expect(plans.length).toBeGreaterThan(0);
+    expect(plans.every((x) => x.dest === 'CORE')).toBe(true);
+    expect(plans[0].path.some((x) => x === `C${o.spoke}`)).toBe(true);
+    // a roll that fits neither road still waits
+    expect(plansFor(room, p, via + 1).every((x) => x.stopShort === 'core')).toBe(true);
+  });
+  it('a walker needs the other spoke to be open to enter the Core by it', () => {
+    const { room } = game(3, 6);
+    const p = cur(room);
+    const o = room.players.find((x) => x.id !== p.id)!;
+    p.transport = 'H'; p.lap = true; p.hasKey = true; p.outer = 30; p.half = true;
+    p.space = `I${o.spoke}.0`;
+    expect(plansFor(room, p, 2).some((x) => x.dest === 'CORE')).toBe(false);
+    o.lap = true; o.hasKey = true;
+    expect(plansFor(room, p, 2).some((x) => x.dest === 'CORE')).toBe(true);
+  });
   it('the Core needs an exact roll: a bigger roll waits and a smaller one falls short', () => {
     const { room } = game(3, 6);
     const p = cur(room);
@@ -678,6 +724,28 @@ describe('cards', () => {
     expect(ev.from).toBe(startedOn); // the animation starts from here, so a piece never has to guess where it was
     expect(ev.turbo).toBe(false);
     expect(ev.path!.length).toBe(steps);
+  });
+  it('rolling more than the way in from one space short of home passes the turn, through the real roll', () => {
+    const { room } = game(3, 6);
+    const p = cur(room);
+    p.transport = 'C'; p.hasKey = true; p.lap = false; p.half = true; p.outer = 30; p.hand = [];
+    const start = `R${(6 * p.spoke + 47) % 48}`;
+    let big = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      p.space = start;
+      room.turn!.playerId = p.id; room.turn!.stage = 'start'; room.turn!.roll = null; room.turn!.turbo = 0; room.turn!.swapped = false; room.turn!.cardPlayed = false;
+      room.turn!.tooBig = null; room.turn!.tooBigSaid = false; room.turn!.held = undefined;
+      must(act(room, p.id, { type: 'roll' }, 0, seeded(seed)));
+      if (room.turn!.playerId !== p.id) {
+        // the chance was skipped: the message says why and the piece has not moved
+        big++;
+        expect(room.log.slice(-1)[0].text).toContain('needs exactly 7');
+        expect(p.space).toBe(start);
+      } else {
+        expect(room.turn!.roll!.steps).toBeLessThanOrEqual(7);
+      }
+    }
+    expect(big).toBeGreaterThan(0);
   });
   it('a roll too big for the Core leaves the piece where it is, but a card can still be played', () => {
     const { room, rng } = game(3, 6);

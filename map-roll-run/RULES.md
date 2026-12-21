@@ -24,10 +24,10 @@
 ## Lap and shortcuts
 - A lap ends back at your own start on the outer ring. At least 24 of the 48 outer-ring spaces (a semicircle) must have been driven on the outer ring. The rest may be shortcuts, in any mix of spokes, inner ring and footpath ring. Getting back to your own start counts however you arrive: along the outer ring, or out of your own spoke after a shortcut. From there your own spoke leads into the Core.
 - Shortcuts are for walkers only, from the very first move: any spoke, the inner ring or the footpath ring, clockwise only, then out by another spoke.
-- Walkers may use other players' spokes to dodge or cut across, but never to reach the Core. Only your own spoke goes in.
+- Walkers may use any spoke to dodge or cut across. A spoke leads **into the Core** only if it is a wide road: your own once your lap and key are done, or another player's once *their* lap and key are done. A thin spoke (its owner not finished) never goes in, and you need your own lap and key to go in by any spoke.
 - **Routes only go forward.** After a roll the game lists only routes that use the whole roll going forward: a route never doubles back over a space it has already used, never returns to where it started, and the short "walk down and straight back up" combinations are gone. In practice a roll offers two or three routes. The only shorter options kept are the single ones that matter: stopping just short of a roadblock, stopping beside a portal that the roll cannot pay for, and waiting when the roll is too big for the Core. Drawn routes follow the same rule.
 - **The way to the Core becomes a wide road.** Once a player has finished their lap and holds their key, their own spoke is drawn as a wide road like the outer ring (edged in their colour), and cars and buses may use it. Before that it is a narrow footpath.
-- Once you have finished your lap and have your access key, your own spoke becomes a wide road for every transport.
+- Once you have finished your lap and have your access key, your own spoke becomes a wide road for every transport. A wide spoke (yours or another player's) can be driven by a car or bus whose owner has also finished their lap and key.
 
 ## Access key
 - Each player has one access key, hidden in one of their portals. Their portals open once they have completed half a rotation, whatever transport they use. Which portal holds the key is shuffled at random, with no fixed order: in the best case the first portal visited has it, in the worst case a player searches every portal. Every key is in a different portal, so a portal holds at most one player's key.
@@ -129,3 +129,8 @@
 - **Leave** is a small round arrow at the top left of the board; the first tap turns it into "Leave?" and a second tap within 3 seconds leaves.
 - **Activity of the other players** (who rolled what, who played which card) is a single line in the panel under the board, where the roll is shown, never a pile of notices over the track. The full-screen alerts for things that happen to you stay.
 - **Player colours** (first eight seats, in order): crimson red, cobalt blue, emerald green, amber gold, plum violet, sky cyan, charcoal slate and warm ivory. Seats 9 to 12 repeat them. Your own piece's neon ring is cyan, or magenta if you are sky cyan.
+
+## Entering the Core with a roll that is too big (update)
+- The Core always needs an **exact** roll. This now counts from the moment you hold the key, even if your lap is not finished yet: a player one space short of home with the key needs 1 (to the start, which finishes the lap) plus the 6 of their spoke, so exactly 7. Riding on past home with a bigger roll is **not** offered.
+- With a roll bigger than the shortest way in there are two outcomes. If another **wide spoke** (any player whose lap and key are done) gives an exact road of exactly that many steps, that is the only choice and it goes straight into the Core. Otherwise the chance is **skipped** automatically with a message ("You rolled 11 but need exactly 7 to reach the Core"); a card can still be played first.
+- A roll smaller than the way in is an ordinary move, and Turbo 10 counts as part of the roll.

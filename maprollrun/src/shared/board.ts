@@ -97,17 +97,22 @@ export function portalsFor(spoke: number, S: number): number[] {
 
 export interface Edge { to: string; ring?: boolean; }
 
+/** No spoke but the mover's own is open (the default). */
+const NO_SPOKES: ReadonlySet<number> = new Set<number>();
+
 /**
  * Neighbours of a space for a mover.
  * `own` is the spoke the mover owns (its Core road), `unlocked` is true once their lap is done and they hold their key.
  * Cars and buses only use the outer ring and, once unlocked, their own spoke.
  */
-export function neighbours(id: string, S: number, t: Transport, own: number, unlocked: boolean): Edge[] {
+export function neighbours(id: string, S: number, t: Transport, own: number, unlocked: boolean, ready: ReadonlySet<number> = NO_SPOKES): Edge[] {
   const p = parse(id);
   const out: Edge[] = [];
   const walker = t === 'H';
-  const spokeOk = (i: number) => walker || (i === own && unlocked);
-  const coreOk = (i: number) => i === own && unlocked;
+  // once the mover's own lap and key are done, a spoke is an open road into the Core if it is theirs or if its owner's lap and key are done too
+  const open = (i: number) => unlocked && (i === own || ready.has(i));
+  const spokeOk = (i: number) => walker || open(i);
+  const coreOk = (i: number) => open(i);
   const L = ringLen(S);
   switch (p.t) {
     case 'R':
@@ -143,12 +148,13 @@ export function neighbours(id: string, S: number, t: Transport, own: number, unl
 }
 
 /** Can this transport stand on this space at all? Used for the free transport swap. */
-export function vehicleSpace(id: string, own: number, unlocked: boolean): boolean {
+export function vehicleSpace(id: string, own: number, unlocked: boolean, ready: ReadonlySet<number> = NO_SPOKES): boolean {
   if (isRing(id)) return true;
   if (!unlocked) return false;
   const p = parse(id);
-  if (p.t === 'A' || p.t === 'B' || p.t === 'C') return p.i === own;
-  if ((p.t === 'M' || p.t === 'I') && p.k === 0) return p.i === own;
+  const open = (i: number) => i === own || ready.has(i);
+  if (p.t === 'A' || p.t === 'B' || p.t === 'C') return open(p.i);
+  if ((p.t === 'M' || p.t === 'I') && p.k === 0) return open(p.i);
   return p.t === 'CORE';
 }
 

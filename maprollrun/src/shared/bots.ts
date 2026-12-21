@@ -121,7 +121,7 @@ export function botTurnStep(room: Room, p: Player, now: number, rng: Rng): boole
       const targets = view.targets[i] ?? [];
       const self = kind === 'turbo' || kind === 'shield' || kind === 'invincible';
       // Turbo that would carry a piece past the exact roll into the Core only wastes the turn
-      if (kind === 'turbo' && p.hasKey && p.lap && t.roll && t.roll.steps + t.turbo + 10 > coreSteps(room, p, p.transport)) continue;
+      if (kind === 'turbo' && p.hasKey && t.roll && t.roll.steps + t.turbo + 10 > coreSteps(room, p, p.transport)) continue;
       if (self ? kind === 'turbo' || rng() < 0.4 : targets.length > 0) {
         const target = self ? undefined : targets[Math.floor(rng() * targets.length)];
         if (go({ type: 'card', index: i, target })) return true; // the card is one step; the move comes next

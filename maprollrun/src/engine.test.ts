@@ -353,8 +353,6 @@ describe('access keys and portals', () => {
       checked++;
       const most = Math.max(...opening.map((x) => x.portals.length));
       expect(plans[0].portals.length).toBe(most);
-      const firstPlain = plans.findIndex((x) => x.portals.length === 0);
-      if (firstPlain >= 0) expect(plans.slice(firstPlain).some((x) => x.portals.length > 0 && !x.stopsAtPortal)).toBe(false);
       // a crash is only ever the last resort
       const firstBump = plans.findIndex((x) => x.bump);
       if (firstBump >= 0) expect(plans.slice(0, firstBump).every((x) => !x.bump)).toBe(true);
@@ -708,27 +706,38 @@ describe('cards', () => {
     b.space = startSpace(b.spoke);
     expect(viewFor(room, a.id, 0).targets[0]).not.toContain(b.id);
   });
-  it('marsh needs a target in the farmland and gives a walker a choice', () => {
+  it('marsh needs a target in the farmland, and whoever is in it simply skips their turn', () => {
     const { room, rng, a, b } = setup('marsh');
     expect(viewFor(room, a.id, 0).targets[0]).toEqual([]);
     b.space = 'M2.2';
     expect(viewFor(room, a.id, 0).targets[0]).toEqual([b.id]);
     must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
     expect(b.pending).toEqual({ kind: 'marsh', sector: 2 });
+    const before = room.eventN ?? 0;
     must(act(room, a.id, { type: 'move', path: plansFor(room, a, 2)[0].path }, 0, rng));
-    expect(room.turn!.playerId).toBe(b.id);
-    expect(act(room, b.id, { type: 'roll' }, 0, rng).ok).toBe(false);
-    must(act(room, b.id, { type: 'resolve', choice: 'go' }, 0, rng));
-    expect(b.footpathOnly).toBe(2);
-    expect(plansFor(room, b, 4).every((x) => !x.path.some((s) => s === 'A2' || s === 'B2'))).toBe(true);
+    // no roll, no choice: b's turn is skipped with a message for everyone
+    expect(room.turn!.playerId).not.toBe(b.id);
+    expect(b.pending).toBeNull();
+    expect(room.events!.some((e) => e.n > before && e.type === 'stuck' && e.to === b.id && e.card === 'marsh' && e.text.includes('marshy'))).toBe(true);
   });
-  it('a car in the marsh can only skip', () => {
+  it('a car in the marsh skips too', () => {
     const { room, rng, a, b } = setup('marsh');
     b.space = 'R6'; b.transport = 'C';
     b.pending = { kind: 'marsh', sector: 0 };
     must(act(room, a.id, { type: 'move', path: plansFor(room, a, 2)[0].path }, 0, rng));
     expect(room.turn!.playerId).not.toBe(b.id);
     expect(b.pending).toBeNull();
+  });
+  it('a flooded road skips the turn of whoever it is on, walker or not', () => {
+    for (const t of ['H', 'C'] as const) {
+      const { room, rng, a, b } = setup('flood');
+      b.space = 'C3'; b.transport = t;
+      b.pending = { kind: 'flood', sector: 0 };
+      const before = room.eventN ?? 0;
+      must(act(room, a.id, { type: 'move', path: plansFor(room, a, 2)[0].path }, 0, rng));
+      expect(room.turn!.playerId).not.toBe(b.id);
+      expect(room.events!.some((e) => e.n > before && e.type === 'stuck' && e.card === 'flood')).toBe(true);
+    }
   });
   it('shield wears off after two chances of other players', () => {
     const { room, rng, a } = setup('shield');
@@ -826,8 +835,8 @@ describe('actions', () => {
 });
 
 describe('route ranking', () => {
-  it('marks at most three likeliest routes, one per kind of road, best first', () => {
-    for (const steps of [2, 4, 5, 9, 14]) {
+  it('always puts exactly three likeliest routes first, even for a walker with a high roll and Turbo 10', () => {
+    for (const steps of [2, 4, 5, 9, 14, 16, 20]) {
       const { room } = game(4, 3);
       const p = cur(room);
       const plans = viewFor(room, p.id, 0); // not rolled yet: no plans
@@ -835,12 +844,38 @@ describe('route ranking', () => {
       room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [steps], base: steps, steps };
       const v = viewFor(room, p.id, 0);
       const top = v.plans.filter((x) => x.top);
-      expect(top.length).toBeGreaterThan(0);
-      expect(top.length).toBeLessThanOrEqual(3);
-      expect(new Set(top.map((x) => `${x.kind}|${x.portals.length > 0}`)).size).toBe(top.length);
-      for (let i = 1; i < v.plans.length; i++) expect(v.plans[i].rest!).toBeGreaterThanOrEqual(v.plans[i - 1].rest!);
+      expect(top.length).toBe(Math.min(3, v.plans.length));
+      expect(v.plans.slice(0, top.length).every((x) => x.top)).toBe(true); // the three come first
       expect(v.plans[0].top).toBe(true);
     }
+    // a walker with Turbo 10 from anywhere on the board: three routes, never none
+    const { room } = game(4, 3);
+    room.blockers = [];
+    const p = cur(room);
+    const spaces = ['R0', 'R7', 'R13', 'R30', 'R44', 'M2.1', 'I3.2', 'A4', 'B5'];
+    for (const space of spaces) for (const half of [false, true]) for (const steps of [11, 13, 16]) {
+      p.space = space; p.half = half; p.transport = 'H'; p.outer = half ? 24 : 0; p.lap = false;
+      room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [steps - 10], base: steps - 10, steps: steps - 10 }; room.turn!.turbo = 10;
+      const v = viewFor(room, p.id, 0);
+      expect(v.plans.filter((x) => x.top).length).toBe(Math.min(3, v.plans.length));
+      expect(v.plans.filter((x) => x.top).length).toBe(3);
+    }
+  });
+  it('on the outer ring, while the key is hidden, the first route opens a portal; the outer ring is next', () => {
+    const { room } = game(4, 3);
+    room.blockers = [];
+    const p = cur(room);
+    p.transport = 'H'; p.half = true; p.outer = 24; p.visited = []; p.hasKey = false;
+    p.space = `R${6 * portalsFor(p.spoke, 8)[0] + 1}`; // two steps before the first of this player's portals
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [6], base: 6, steps: 6 }; room.turn!.turbo = 0;
+    const v = viewFor(room, p.id, 0);
+    expect(v.plans[0].portals.length).toBeGreaterThan(0);
+    expect(v.plans[0].top).toBe(true);
+    expect(v.plans.slice(0, 3).some((x, i) => i > 0 && x.kind === 'outer' && x.portals.length === 0)).toBe(true);
+    // once the key is in hand the first route is the quickest way on, never a portal
+    p.hasKey = true;
+    const w = viewFor(room, p.id, 0);
+    expect(w.plans.filter((x) => x.top).every((x) => x.portals.length === 0)).toBe(true);
   });
   it('does not let the ranking depend on where the key is hidden', () => {
     const { room } = game(4, 3);

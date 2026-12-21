@@ -93,6 +93,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const current = view.players.find((p) => p.id === turn?.playerId);
   const [sel, setSel] = useState<number | null>(null);
   const [card, setCard] = useState<number | null>(null);
+  const [wideMan, setWideMan] = useState(false); // the player asked to see the whole board while a route is selected
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
@@ -137,6 +138,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const plansKey = view.plans.map((p) => p.path.join('>')).join('|');
   useEffect(() => { setSel(view.plans.length === 1 ? 0 : null); setCard(null); setAll(false); }, [plansKey, view.turn?.playerId, stage, view.turn?.cardPlayed]);
   useEffect(() => { setRoutesOpen(false); }, [view.turn?.playerId, stage]);
+  useEffect(() => { setWideMan(false); }, [sel, view.turn?.playerId, stage]); // picking another route zooms to it again
   useEffect(() => { if (mine) setMsg(''); }, [mine]);
   const readyCard = view.turn?.pendingCard?.card;
   useEffect(() => { if (readyCard) { sfx('tick', 0.8); buzz([25]); } }, [readyCard]);
@@ -211,12 +213,22 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const seat = view.players.findIndex((p) => p.id === view.youId);
   useEffect(() => { if (!leaving) return; const t = setTimeout(() => setLeaving(false), 3000); return () => clearTimeout(t); }, [leaving]);
   const hidden = view.plans.length - shown.length;
-  const pending = me.pending && me.transport === 'H' && mine && stage === 'start';
+  const chances = (n: number) => `${n} chance${n === 1 ? '' : 's'}`;
+  const effects: { key: string; icon: string; title: string; short: string; text: string; tone: 'bad' | 'good' }[] = [];
+  if (me.pending) effects.push({ key: 'pending', icon: me.pending === 'marsh' ? '🌾' : '🌊', title: me.pending === 'marsh' ? 'Marsh' : 'Flood', short: me.pending === 'marsh' ? 'Marsh' : 'Flood', text: me.pending === 'marsh' ? 'The land is marshy: you cannot move, so your next turn is skipped.' : 'The road to the Core is flooded: you cannot move, so your next turn is skipped.', tone: 'bad' });
+  if (me.repair) effects.push({ key: 'repair', icon: '🔧', title: 'In repair', short: 'Repair', text: 'You were hit: you miss your next chance, then you are back on the road.', tone: 'bad' });
+  else if (me.skip > 0) effects.push({ key: 'skip', icon: '⏭️', title: 'Skip', short: `Skip ${me.skip}`, text: `You miss your next ${chances(me.skip)}.`, tone: 'bad' });
+  if (me.rain) effects.push({ key: 'rain', icon: '🌧️', title: 'Rain Pain', short: 'Rain ½', text: 'Your next roll is halved, rounded up.', tone: 'bad' });
+  if (me.shield) effects.push({ key: 'shield', icon: me.shield === 'shield' ? '🛡️' : '✨', title: me.shield === 'shield' ? 'Shield' : 'Invincible', short: `${me.shield === 'shield' ? 'Shield' : 'Invincible'} ${me.shieldLeft}`, text: me.shield === 'shield' ? `No car or bus can hit you for ${chances(me.shieldLeft)} of the other players.` : `No hit and no power card can touch you for ${chances(me.shieldLeft)} of the other players.`, tone: 'good' });
+  const recent = view.log.slice(-3).reverse();
+  // while a card sheet is open the whole board is shown, so you can see where everyone stands before choosing a target
+  const wide = wideMan || card !== null;
+  const canZoom = mine && stage === 'rolled' && !drawMode && !turn?.tooBig && sel != null;
   const roll = turn?.roll;
   const steps = roll ? roll.steps + (turn?.turbo ?? 0) : 0;
 
   return (
-    <main className={`screen play ${mine && turn?.tooBig ? 'tb' : ''}`}>
+    <main className={`screen play ${mine && turn?.tooBig ? 'tb' : ''} ${mine && effects.length > 0 ? 'fxrow-on' : ''}`}>
       <div className={`stage ${shaking ? 'shake' : ''}`}>
 
       <section className={`cardbar ${view.you.hand.length > 5 ? 'scroll' : ''}`} data-testid="hand" aria-label="Your power cards">
@@ -245,6 +257,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         blockers={view.blockers}
         spent={view.spent}
         anims={fx.anims}
+        wide={wide}
         cardFx={fx.cardFx}
         visible={turn?.tooBig ? [] : drawMode ? (choosing ? view.traceOptions.map((_, i) => i) : [0]) : shown.map((x) => x.i)}
         sel={drawMode ? (choosing ? optSel : view.trace ? 0 : null) : sel}
@@ -258,6 +271,9 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         bursts={fx.bursts}
       />
       <button className={`boardleave ${leaving ? 'sure' : ''}`} aria-label="Leave game" data-testid="leave" onClick={() => { if (leaving) void act({ type: 'leave' }).then(onLeave); else setLeaving(true); }}>{leaving ? 'Leave?' : '← Leave'}</button>
+ {canZoom && (
+        <button className="snd boardzoom" aria-label={wideMan ? 'Zoom to the move' : 'Show the whole board'} aria-pressed={wideMan} data-testid="zoom-toggle" onClick={() => setWideMan((w) => !w)}>{wideMan ? '🔍' : '🗺️'}</button>
+      )}
       <button className="snd boardsnd" aria-label={snd ? 'Mute sound and vibration' : 'Turn on sound and vibration'} onClick={() => { setFeedback(!snd); setSnd(!snd); }}>{snd ? '🔊' : '🔇'}</button>
       </div>
       {drawMode && (
@@ -289,18 +305,13 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
       </div>
 
       <section className="card panel" data-testid="panel">
-        {mine && pending && (
-          <>
-            <h2>{me.pending === 'marsh' ? '🌾 Marsh!' : '🌊 Flood!'}</h2>
-            <p>{me.pending === 'marsh' ? 'Your sector is marshland. Skip a chance, or roll and use the footpath.' : 'The road to the Core is flooded. Skip a chance, or roll and stay out of the Core this turn.'}</p>
-            <div className="row">
-              <button className="btn" disabled={busy} onClick={() => run({ type: 'resolve', choice: 'skip' })}>Skip a chance</button>
-              <button className="btn go" disabled={busy} onClick={() => run({ type: 'resolve', choice: 'go' })}>Roll and go on</button>
-            </div>
-          </>
+        {/* on your own turn there is no room for the full list: what is applied on you shrinks to one row of badges */}
+        {mine && effects.length > 0 && (
+          <div className="fxrow" data-testid="onyou-row" aria-label="What is applied on you">
+            {effects.map((e) => <span key={e.key} className={`fxchip ${e.tone}`} title={e.text}><span aria-hidden>{e.icon}</span>{e.short}</span>)}
+          </div>
         )}
-
-        {mine && !pending && stage === 'start' && (
+        {mine && stage === 'start' && (
           <>
             <div className="turnrow">
               <div className="tpick" role="group" aria-label="How do you travel this turn?">
@@ -383,6 +394,24 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         )}
         {msg && <p role="alert" className="error">{msg}</p>}
       </section>
+
+      {/* what the others have done to you, always in view; and, while you wait, what just happened */}
+ {!mine && effects.length > 0 && (
+        <section className="onyou" data-testid="onyou" aria-label="What is applied on you">
+          <h3>On you</h3>
+          <ul>
+            {effects.map((e) => (
+              <li key={e.key} className={e.tone}><span className="ei" aria-hidden>{e.icon}</span><span><b>{e.title}</b><small>{e.text}</small></span></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!mine && recent.length > 0 && (
+        <section className="recent" data-testid="recent" aria-label="What just happened">
+          <h3>Just happened</h3>
+          <ul>{recent.map((l) => <li key={l.n}>{l.text}</li>)}</ul>
+        </section>
+      )}
 
       {card != null && view.you.hand[card] && (() => {
         const k = view.you.hand[card];

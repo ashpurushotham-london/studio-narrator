@@ -347,3 +347,29 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 /* the roll was too big for the Core: the panel needs a little more room, so the board gives a little up */
 .play.tb .stage .board { max-height: calc(100svh - 312px); }
 @media (max-height: 740px) { .play.tb .stage .board { max-height: calc(100svh - 296px); } }
+
+/* the board's zoom button sits under the sound button */
+.boardzoom { position: absolute; top: 54px; right: 10px; z-index: 3; width: 38px; height: 38px; border-radius: 50%; background: rgba(23,48,63,.82); font-size: 1.1rem; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+/* what is applied on you, and what just happened, under the panel */
+.onyou, .recent { margin: 8px 0 0; padding: 10px 12px; border-radius: 16px; background: #16293a; border: 2px solid #24485e; }
+.onyou h3, .recent h3 { margin: 0 0 6px; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.onyou ul, .recent ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.onyou ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.onyou li:only-child, .onyou li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.onyou li { display: flex; gap: 8px; align-items: center; padding: 7px 9px; border-radius: 12px; font-size: .9rem; }
+.onyou li .ei { font-size: 1.35rem; line-height: 1; }
+.onyou li b { display: block; font-weight: 900; }
+.onyou li small { display: block; color: inherit; opacity: .9; font-weight: 700; font-size: .76rem; line-height: 1.25; }
+.onyou li.bad { background: #4a2430; color: #ffd9de; border: 2px solid #8a3347; }
+.onyou li.good { background: #1d3f55; color: #d9f1ff; border: 2px solid #3a7fa6; }
+.recent li { font-size: .88rem; font-weight: 700; color: var(--ink); opacity: .9; padding: 4px 0; border-top: 1px solid #24485e; }
+.recent li:first-child { border-top: 0; }
+
+/* on your own turn: one row of small badges for what is applied on you */
+.fxrow { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 2px; }
+.fxchip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 99px; font-size: .75rem; font-weight: 900; border: 2px solid; line-height: 1.2; }
+.fxchip.bad { background: #4a2430; color: #ffd9de; border-color: #8a3347; }
+.fxchip.good { background: #1d3f55; color: #d9f1ff; border-color: #3a7fa6; }
+.play.fxrow-on .stage .board { max-height: calc(100svh - 322px); }
+.play.fxrow-on.tb .stage .board { max-height: calc(100svh - 346px); }
+@media (max-height: 740px) { .play.fxrow-on .stage .board { max-height: calc(100svh - 306px); } .play.fxrow-on.tb .stage .board { max-height: calc(100svh - 330px); } }

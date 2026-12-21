@@ -214,7 +214,21 @@ export function useGameEvents(view: View | null) {
           toast({ icon: '🎲', text: `${faces}  ${e.text}`, tone: 'info' }, 4600);
         }
       } else if (e.type === 'toobig') {
-        toast({ icon: '🚪', text: `${e.text}. ${e.by === me ? 'You stay where you are.' : 'They stay where they are.'}`, tone: 'info' }, 4200);
+        // you are told in the first person; everyone else reads the name
+        const line = e.by === me && e.need != null ? `You rolled ${e.steps} but need exactly ${e.need} to reach the Core. You stay where you are.` : `${e.text}. They stay where they are.`;
+        toast({ icon: '🚪', text: line, tone: 'info' }, 4200);
+      } else if (e.type === 'stuck') {
+        const marsh = e.card === 'marsh';
+        if (e.by === me) {
+          notify({
+            icon: marsh ? '🌾' : '🌊', title: marsh ? 'Marshland! You skip this turn' : 'Flooded road! You skip this turn',
+            sub: marsh ? 'You cannot move while the land is marshy, so this turn is skipped.' : 'You cannot move while the road to the Core is flooded, so this turn is skipped.',
+          });
+          sfx(marsh ? 'card-marsh' : 'card-flood', 1); buzz([0, 120, 60, 120]);
+        } else {
+          toast({ icon: marsh ? '🌾' : '🌊', text: `${name(e.by)} cannot move: ${marsh ? 'the land is marshy' : 'the road is flooded'}. Turn skipped.`, tone: 'info' });
+          sfx('tick', 0.3);
+        }
       } else if (e.type === 'move' && e.transport) {
         sfx(`move-${e.transport}`, e.by === me ? 0.9 : 0.3, e.steps ?? 4);
       } else if (e.type === 'finish') {

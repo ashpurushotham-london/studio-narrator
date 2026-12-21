@@ -76,13 +76,14 @@ export interface Held {
 
 export interface GameEvent {
   n: number;
-  type: 'hit' | 'bump' | 'card' | 'portal' | 'roll' | 'move' | 'finish' | 'toobig';
+  type: 'hit' | 'bump' | 'card' | 'portal' | 'roll' | 'move' | 'finish' | 'toobig' | 'stuck';
   by: string; // player id who did it
   to?: string; // player id it happened to
   card?: CardKind;
   at?: string; // space where it happened
   effect?: 'ok' | 'blocked' | 'lost';
   dice?: number[]; // roll
+  need?: number; // toobig: the exact roll the Core needs
   steps?: number; // move: spaces travelled
   transport?: Transport; // move: how they travelled
   portal?: number; // portal opened
@@ -161,6 +162,7 @@ export interface PublicPlayer {
   skip: number;
   repair: boolean;
   shield: 'shield' | 'invincible' | null;
+  shieldLeft: number; // chances of other players it still covers
   rain: boolean;
   pending: 'marsh' | 'flood' | null;
   finishedRank: number | null;

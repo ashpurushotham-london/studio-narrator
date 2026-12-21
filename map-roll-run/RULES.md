@@ -50,8 +50,8 @@
   - The spaces jumped count as outer-ring spaces driven (for the 24-space lap rule): the player who moves forward gains them, the player sent back loses them (never below zero). The shorter way round decides who moves forward; a tie goes to the caster. Passing the halfway mark this way opens portals as usual.
   - Bots will not play it while they can open a portal this turn, and only on someone 6 to 24 spaces ahead.
 - Skip 1 / Skip 2: the victim skips one or two chances. (They replace the old Traffic Miss cards; there is no Miss card and no traffic picture any more. A piece that will skip a chance shows a ⏭️ tag.)
-- Marsh Attack: played on a player in the farmland. Only that sector turns to marsh. A car or bus skips a chance. A walker may skip a chance or roll and move along the footpath, joining the inner or outer ring by another spoke.
-- Flood Attack: the same, for a player between the inner ring and the Core.
+- Marsh Attack: played on a player in the farmland. Only that sector turns to marsh. Whoever is in it, walker, car or bus, cannot move: their next turn is skipped automatically, with a message for everybody ("cannot move: the land is marshy"). There is no roll and no choice.
+- Flood Attack: the same, for a player between the inner ring and the Core: their next turn is skipped automatically.
 
 ## Drawing a route
 - After rolling, a player may draw the route they want on the board with a finger or the mouse, starting on their own piece, instead of picking from the list of routes.
@@ -110,3 +110,9 @@
 - **Homes** are the home icon itself, on the start space, as big as the old home disc: your own home is the round badge with a white house (home-icon), everyone else's is the plain house (home), each painted in its owner's colour. A start space nobody uses is a plain white disc. A home's name sits right against its icon, on the inside of the track: your own is "HOME" in capitals, the others are lower-case.
 - **Pieces** are a solid disc in the player's own colour, with the walker, car or bus painted in a light pastel of it. Your own piece has a slightly bigger neon ring. The player's name floats on a pill beside the piece (above it on the top half of the board, below it on the bottom half) and travels with it.
 - **Under the board** the dice sit in the middle. A **Routes** icon on their left opens the route list (folded away until asked), and the **pencil** icon on their right draws a route. Tapping a ▶ on the board previews and moves without opening the list.
+
+## Routes, zoom and status (update)
+- **Exactly three likeliest routes** are always offered first, whatever the roll (a walker with a high roll and Turbo 10 included): while the key is hidden the route that opens a portal comes first (the one opening the most); then the outer ring when it is there (a plain ride, not another portal route, when a portal route already leads); then whatever leaves the fewest turns, one of each sort of road first. Once the key is found the first is the way into the Core if there is one. Everything else sits behind "more routes".
+- **Zoom.** Selecting a route zooms the board to it. A **map button** under the sound button shows the whole board again (🔍 zooms back to the move); picking another route zooms to it again. While a card sheet is open the whole board is shown, so you can see where everybody stands before choosing a target. The camera that follows a moving piece is not touched.
+- **What is applied on you.** On your own turn, one row of small badges (Marsh, Flood, Repair, Skip n, Rain ½, Shield n, Invincible n). While you wait, an "On you" panel with the full wording, and under it the last three things that happened.
+- **Rolled too much for the Core:** you are told in the first person ("You rolled 5 but need exactly 4 to reach the Core"); everyone else reads the name.

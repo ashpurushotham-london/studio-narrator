@@ -448,8 +448,12 @@ function beginTurn(room: Room, from: number) {
       from = idx;
       continue;
     }
-    if (p.pending && p.transport !== 'H') {
-      log(room, `${p.name} is stuck in the ${p.pending.kind === 'marsh' ? 'marsh' : 'flood'} and skips a chance.`);
+    if (p.pending) {
+      // nobody can move through marshland or a flooded road: the turn is skipped, and everyone is told why
+      const marsh = p.pending.kind === 'marsh';
+      const text = `${p.name} cannot move: ${marsh ? 'the land is marshy' : 'the road to the Core is flooded'}, so they skip this turn`;
+      log(room, `${text}.`);
+      emit(room, { type: 'stuck', by: p.id, to: p.id, card: marsh ? 'marsh' : 'flood', text });
       p.pending = null;
       tickShields(room, p.id);
       from = idx;
@@ -577,7 +581,7 @@ function waitIfTooBig(room: Room, p: Player): boolean {
   if (!t.tooBigSaid) {
     t.tooBigSaid = true;
     log(room, `${text}, and stays where they are.`);
-    emit(room, { type: 'toobig', by: p.id, steps, text });
+    emit(room, { type: 'toobig', by: p.id, steps, need, text });
   }
   // the piece cannot move, but a card can still be played: the turn stays open for it unless there is nothing to play
   if (t.cardPlayed || canPlayAnyCard(room, p)) return true;
@@ -779,16 +783,10 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
     case 'resolve': {
       if (t.stage !== 'start' || !p.pending) return fail('Nothing to decide.');
       const pend = p.pending;
-      if (action.choice === 'skip') {
-        p.pending = null;
-        log(room, `${p.name} waits out the ${pend.kind === 'marsh' ? 'marsh' : 'flood'} and skips a chance.`);
-        endTurn(room);
-        return OK;
-      }
-      if (p.transport !== 'H') return fail('Only walkers can take the footpath.');
+      // marshland and a flooded road stop everybody: the turn is skipped (normally before it even starts)
       p.pending = null;
-      if (pend.kind === 'marsh') p.footpathOnly = pend.sector; else p.noCore = true;
-      log(room, `${p.name} picks their way along the footpath.`);
+      log(room, `${p.name} waits out the ${pend.kind === 'marsh' ? 'marsh' : 'flood'} and skips a chance.`);
+      endTurn(room);
       return OK;
     }
     case 'roll': {
@@ -992,30 +990,27 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
   const sorted = plans.slice().sort(order);
   // once the key is in hand, other portals are not worth the steps: they stay in "more routes" only
   const cands = p.hasKey && sorted.some((pl) => pl.portals.length === 0) ? sorted.filter((pl) => pl.portals.length === 0) : sorted;
-  const seen = new Set<string>();
-  let n = 0;
-  for (const pl of cands) {
-    const k = `${pl.kind}|${pl.portals.length > 0}`;
-    if (seen.has(k) || n >= 3) continue;
-    seen.add(k);
-    pl.top = true;
-    n += 1;
-  }
-  // Until the key is found, never hide a portal: every portal a move can open, or stop beside to open next turn, is offered,
-  // and so is the move that opens the most portals.
+  // Exactly three routes are the likeliest ones, always: the way that opens a portal (until the key is found), then the outer ring when
+  // it is there, then whatever leaves the fewest turns (one of each sort of road first). Running into a roadblock is never among them
+  // unless it is the only thing a roll can do.
+  const usable = cands.filter((pl) => !pl.bump);
+  const pool = usable.length ? usable : cands;
+  const fewest = (a: Plan, b: Plan) => (a.rest! - b.rest!) || (KIND_ORDER[a.kind!] - KIND_ORDER[b.kind!]);
+  const picked: Plan[] = [];
+  const take = (pl: Plan | undefined) => { if (pl && !picked.includes(pl) && picked.length < 3) { pl.top = true; picked.push(pl); } };
   if (!p.hasKey) {
-    const best = (list: Plan[]) => list.slice().sort((a, b) => (a.bump ? 1 : 0) - (b.bump ? 1 : 0) || a.rest! - b.rest!)[0];
-    for (const j of myPortals) {
-      if (p.visited.includes(j)) continue;
-      const opens = best(sorted.filter((pl) => pl.portals.includes(j)).filter((pl, _, all) => pl.portals.length === Math.min(...all.map((x) => x.portals.length))));
-      if (opens) opens.top = true;
-      const beside = sorted.find((pl) => pl.stopsAtPortal === j);
-      if (beside) beside.top = true;
-    }
-    const most = Math.max(0, ...sorted.map((pl) => pl.portals.length));
-    if (most > 0) best(sorted.filter((pl) => pl.portals.length === most))!.top = true;
+    const most = Math.max(0, ...pool.map((pl) => pl.portals.length));
+    if (most > 0) take(pool.filter((pl) => pl.portals.length === most).sort(fewest)[0]);
+    else take(pool.filter((pl) => pl.stopsAtPortal != null).sort(fewest)[0]);
+  } else {
+    take(pool.filter((pl) => pl.dest === 'CORE').sort(fewest)[0]);
   }
-  return sorted;
+  const outers = pool.filter((pl) => pl.kind === 'outer' && !picked.includes(pl));
+  take((outers.some((pl) => pl.portals.length === 0) && picked.some((x) => x.portals.length > 0) ? outers.filter((pl) => pl.portals.length === 0) : outers).sort(fewest)[0]);
+  for (const pl of pool.slice().sort(fewest)) if (!picked.some((x) => x.kind === pl.kind)) take(pl);
+  for (const pl of pool.slice().sort(fewest)) take(pl);
+  // the three come first, in that order; the rest stay behind "more routes"
+  return [...picked, ...sorted.filter((pl) => !picked.includes(pl))];
 }
 
 export function viewFor(room: Room, playerId: string, now: number): View {
@@ -1024,7 +1019,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
   const mine = !!t && t.playerId === playerId && room.phase === 'playing';
   const players: PublicPlayer[] = room.players.map((o) => ({
     id: o.id, name: o.name, color: o.color, spoke: o.spoke, transport: o.transport, space: o.space, hasKey: o.hasKey, lap: o.lap,
-    half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, shield: o.shield?.kind ?? null, rain: o.rain, pending: o.pending?.kind ?? null,
+    half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, shield: o.shield?.kind ?? null, shieldLeft: o.shield?.left ?? 0, rain: o.rain, pending: o.pending?.kind ?? null,
     finishedRank: o.finishedRank, away: !o.bot && now - o.lastSeen > AWAY_MS, bot: !!o.bot,
     ...(t?.held?.looks[o.id] ?? {}), // a card played this turn has not landed on the board yet
   }));

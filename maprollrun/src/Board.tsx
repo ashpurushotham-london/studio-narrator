@@ -27,6 +27,8 @@ interface Props {
   anims?: MoveAnim[];
   /** cards that just landed, for their effects on the board */
   cardFx?: CardFx[];
+  /** show the whole board instead of zooming in on the chosen move (the camera that follows a moving piece is not affected) */
+  wide?: boolean;
   /** while true a finger or mouse can draw a route on the board */
   drawing?: boolean;
   /** how the drawn line was judged: allowed (green), not allowed (red), or not yet (yellow) */
@@ -76,7 +78,7 @@ function useViewBox(target: number[]) {
   return vb;
 }
 
-export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], anims = [], cardFx = [], drawing = false, verdict = null, onStroke, onLive, ghost = [] }: Props) {
+export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], anims = [], cardFx = [], wide = false, drawing = false, verdict = null, onStroke, onLive, ghost = [] }: Props) {
   const N = ringLen(S);
   const you = players.find((p) => p.id === youId);
   const ownSpoke = you?.spoke ?? 0;
@@ -144,9 +146,9 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
 
   // zoom to the chosen move
   const target = useMemo(() => {
-    if (!selected || !you) return BASE;
+    if (!selected || !you || wide) return BASE;
     return fit([coords(you.space, S), ...selected.path.map((id) => pos(id, S))]);
-  }, [selected, you, S]);
+  }, [selected, you, S, wide]);
   // while a piece drives, the camera follows the stretch it covers
   const [follow, setFollow] = useState<{ pts: { x: number; y: number }[]; until: number } | null>(null);
   const followed = useRef(new Set<number>());

@@ -42,7 +42,7 @@ async function loadSamples() {
 }
 
 // the supplied bus horn and dice are recorded quietly, so they get a lift
-const SAMPLE_GAIN: Record<string, number> = { 'move-C': 1, 'move-B': 2.6, dice: 1.3 };
+const SAMPLE_GAIN: Record<string, number> = { 'move-C': 2.2, 'move-B': 2.6, dice: 1.3 };
 
 /** `dur` plays only the first part of the recording, fading out at the end, so a short move gets a short sound. */
 function playSample(name: string, vol: number, dur?: number): boolean {

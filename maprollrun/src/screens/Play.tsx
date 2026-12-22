@@ -226,12 +226,11 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   const chances = (n: number) => `${n} chance${n === 1 ? '' : 's'}`;
   const effects: { key: string; icon: string; title: string; short: string; text: string; tone: 'bad' | 'good' }[] = [];
   if (me.pending) effects.push({ key: 'pending', icon: me.pending === 'marsh' ? '🌾' : '🌊', title: me.pending === 'marsh' ? 'Marsh' : 'Flood', short: me.pending === 'marsh' ? 'Marsh' : 'Flood', text: me.pending === 'marsh' ? 'The land is marshy: you cannot move, so your next turn is skipped.' : 'The road to the Core is flooded: you cannot move, so your next turn is skipped.', tone: 'bad' });
-  if (me.repair) effects.push({ key: 'repair', icon: '🔧', title: 'In repair', short: 'Repair', text: 'You were hit: you miss your next chance, then you are back on the road.', tone: 'bad' });
-  else if (me.skip > 0) effects.push({ key: 'skip', icon: '⏭️', title: 'Skip', short: `Skip ${me.skip}`, text: `You miss your next ${chances(me.skip)}.`, tone: 'bad' });
+  if (me.repair) effects.push({ key: 'repair', icon: '🔧', title: 'In repair', short: 'Repair', text: 'You were hit: you are off the road for repairs, miss your next chance, and are back at the start of the turn after that.', tone: 'bad' });
+  else if (me.skip > 0) effects.push({ key: 'skip', icon: '⏭️', title: 'Skip', short: me.skip > 1 ? `Skip ×${me.skip}` : 'Skip', text: `You miss your next ${chances(me.skip)}.`, tone: 'bad' });
   if (me.dented) effects.push({ key: 'dent', icon: '💢', title: 'Bus dented', short: 'Dented', text: 'A car hit your bus once. One more car hit sends it to repair.', tone: 'bad' });
-  if (me.fresh) effects.push({ key: 'fresh', icon: '🔧', title: 'Just repaired', short: 'Safe', text: 'You cannot be hit until you move at least one space.', tone: 'good' });
   if (me.rain) effects.push({ key: 'rain', icon: '🌧️', title: 'Rain Pain', short: 'Rain ½', text: 'Your next roll is halved, rounded up.', tone: 'bad' });
-  if (me.shield) effects.push({ key: 'shield', icon: me.shield === 'shield' ? '🛡️' : '✨', title: me.shield === 'shield' ? 'Shield' : 'Invincible', short: `${me.shield === 'shield' ? 'Shield' : 'Invincible'} ${me.shieldLeft}`, text: me.shield === 'shield' ? `No car or bus can hit you for ${chances(me.shieldLeft)} of the other players.` : `No hit and no power card can touch you for ${chances(me.shieldLeft)} of the other players.`, tone: 'good' });
+  if (me.shield) effects.push({ key: 'shield', icon: me.shield === 'shield' ? '🛡️' : '✨', title: me.shield === 'shield' ? 'Shield' : 'Invincible', short: me.shield === 'shield' ? 'Shield' : 'Invincible', text: me.shield === 'shield' ? 'No car or bus can hit you until your next turn.' : 'No hit and no power card can touch you until your next turn.', tone: 'good' });
   // who plays next, up to and including me: the player on the move first, then the others in turn order
   const order: PublicPlayer[] = [];
   if (!mine && turn) {

@@ -53,7 +53,7 @@ const byId = (room: Room, id: string) => room.players.find((p) => p.id === id);
 function makePlayer(id: string, token: string, name: string, color: number, now: number): Player {
   return {
     id, token, name, color, spoke: 0, transport: 'H', space: 'R0', trail: [], outer: 0, half: false, lap: false, keyPortal: 0,
-    hasKey: false, visited: [], hand: [], skip: 0, repair: false, dmg: 0, fresh: false, rain: false, shield: null, pending: null, footpathOnly: null,
+    hasKey: false, visited: [], hand: [], skip: 0, repair: false, dmg: 0, rain: false, shield: null, pending: null, footpathOnly: null,
     noCore: false, finishedRank: null, out: false, lastSeen: now,
   };
 }
@@ -176,7 +176,7 @@ function tickBlockers(room: Room, now: number, rng: Rng): boolean {
 function clash(room: Room, p: Player, space: string): { hit: Player[]; dent: Player | null } {
   const none = { hit: [] as Player[], dent: null as Player | null };
   if (p.transport === 'H' || isSafe(room, space)) return none;
-  const here = occupants(room, space, p.id).filter((o) => !o.shield && !o.fresh);
+  const here = occupants(room, space, p.id).filter((o) => !o.shield);
   if (!here.length) return none;
   if (p.transport === 'B') return { hit: here, dent: null };
   const sturdy = here.find((o) => o.transport === 'B' && !o.dmg);
@@ -210,7 +210,7 @@ export function openPortals(room: Room, p: Player): number[] {
 }
 
 /** Invincible drives straight through roadblocks. */
-const ignoresRoadblocks = (p: Player) => p.shield != null; // Shield 2 and Invincible both drive straight through
+const ignoresRoadblocks = (p: Player) => p.shield != null; // Shield and Invincible both drive straight through
 
 /** Give every player a different portal for their key, each inside their own window, in a random way. */
 function assignKeys(windows: number[][], rng: Rng): number[] {
@@ -440,7 +440,7 @@ export function startGame(room: Room, rng: Rng, now: number): ActResult {
     const spoke = spokes[i];
     Object.assign(p, {
       spoke, transport: 'H' as Transport, space: startSpace(spoke), trail: [], outer: 0, half: false, lap: false,
-      keyPortal: keys[i], hasKey: false, visited: [], hand: [], skip: 0, repair: false, dmg: 0, fresh: false,
+      keyPortal: keys[i], hasKey: false, visited: [], hand: [], skip: 0, repair: false, dmg: 0,
       rain: false, shield: null, pending: null, footpathOnly: null, noCore: false, finishedRank: null,
     });
   });
@@ -468,11 +468,11 @@ function beginTurn(room: Room, from: number) {
     for (let k = 1; k <= n; k++) { const c = mod(from + k, n); if (active(room.players[c])) { idx = c; break; } }
     if (idx < 0) { endGame(room); return; }
     const p = room.players[idx];
+    // a Shield or Invincible lasts until its owner's own next turn comes round, whether they play it or lose it
+    if (p.shield) { log(room, `${p.name}'s ${p.shield.kind === 'shield' ? 'Shield' : 'Invincible'} wears off.`); p.shield = null; }
     if (p.skip > 0) {
       p.skip -= 1;
-      if (p.skip === 0 && p.repair) { p.repair = false; p.fresh = true; } // back on the road, and safe until it moves
       log(room, `${p.name} loses this chance.`);
-      tickShields(room, p.id);
       from = idx;
       continue;
     }
@@ -483,22 +483,16 @@ function beginTurn(room: Room, from: number) {
       log(room, `${text}.`);
       emit(room, { type: 'stuck', by: p.id, to: p.id, card: marsh ? 'marsh' : 'flood', text });
       p.pending = null;
-      tickShields(room, p.id);
       from = idx;
       continue;
     }
+    // a piece hit earlier stays off the road through its lost chance and is back on it at the start of this, its next real turn,
+    // so it moves before anyone else can touch it
+    if (p.repair) { p.repair = false; log(room, `${p.name} is repaired and back on the road.`); }
     room.turn = { playerId: p.id, stage: 'start', swapped: false, cardPlayed: false, roll: null, turbo: 0 };
     return;
   }
   endGame(room);
-}
-
-function tickShields(room: Room, whoPlayed: string) {
-  for (const o of room.players) {
-    if (o.id === whoPlayed || !o.shield) continue;
-    o.shield.left -= 1;
-    if (o.shield.left <= 0) { log(room, `${o.name}'s ${o.shield.kind === 'shield' ? 'Shield' : 'Invincible'} wears off.`); o.shield = null; }
-  }
 }
 
 /** A card played before a move lands when the player moves, so both pieces are actioned together: send what it held back. */
@@ -523,7 +517,6 @@ function endTurn(room: Room) {
   const p = room.players[cur];
   p.footpathOnly = null;
   p.noCore = false;
-  tickShields(room, p.id);
   if (room.phase !== 'playing') return;
   beginTurn(room, cur);
 }
@@ -581,7 +574,6 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
     const first = clash(room, p, item);
     if (first.dent) { dentBus(room, first.dent, p); break; } // the car stays behind the bus
     pushTrail(p);
-    p.fresh = false; // a repaired piece is safe only until it moves
     const ring = isRing(from) && isRing(item);
     if (ring) p.outer += 1;
     p.space = item;
@@ -691,11 +683,10 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
   if (changes) held.looks[changes.id] = lookOf(changes);
   switch (kind) {
     case 'turbo': t.turbo += 10; say(`${label}: +10 steps!`); break;
-    case 'shield': p.shield = { kind: 'shield', left: 2 }; say(`${label}: safe from cars and buses for 2 chances.`); break;
-    case 'invincible': p.shield = { kind: 'invincible', left: 2 }; say(`${label}: untouchable for 2 chances.`); break;
+    case 'shield': p.shield = { kind: 'shield' }; say(`${label}: safe from cars and buses until their next turn.`); break;
+    case 'invincible': p.shield = { kind: 'invincible' }; say(`${label}: untouchable until their next turn.`); break;
     case 'rain': target!.rain = true; say(`${label} on ${target!.name}: their next roll is halved.`); break;
-    case 'skip1': target!.skip += 1; say(`${label} on ${target!.name}: they skip a chance.`); break;
-    case 'skip2': target!.skip += 2; say(`${label} on ${target!.name}: they skip two chances.`); break;
+    case 'skip': target!.skip += 1; say(`${label} on ${target!.name}: they skip a chance.`); break;
     case 'reverse': {
       const v = target!;
       via = [];
@@ -1086,6 +1077,16 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
   const fewest = (a: Plan, b: Plan) => (a.rest! - b.rest!) || (KIND_ORDER[a.kind!] - KIND_ORDER[b.kind!]);
   const picked: Plan[] = [];
   const take = (pl: Plan | undefined) => { if (pl && !picked.includes(pl) && picked.length < 3) { pl.top = true; picked.push(pl); } };
+  // Key still hidden and a portal can be opened with this roll: that is the one route offered by default, the one that opens the most
+  // portals (with Turbo 10, often several in one go). Every other road waits behind the routes button, or can be drawn.
+  if (!p.hasKey) {
+    const most = Math.max(0, ...pool.map((pl) => pl.portals.length));
+    if (most > 0) {
+      pool.filter((pl) => pl.portals.length === most).sort(fewest)[0].top = true;
+      const lead = pool.find((pl) => pl.top)!;
+      return [lead, ...sorted.filter((pl) => pl !== lead)];
+    }
+  }
   if (!p.hasKey) {
     const most = Math.max(0, ...pool.map((pl) => pl.portals.length));
     if (most > 0) take(pool.filter((pl) => pl.portals.length === most).sort(fewest)[0]);
@@ -1119,7 +1120,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
   const mine = !!t && t.playerId === playerId && room.phase === 'playing';
   const players: PublicPlayer[] = room.players.map((o) => ({
     id: o.id, name: o.name, color: o.color, spoke: o.spoke, transport: o.transport, space: o.space, hasKey: o.hasKey, lap: o.lap,
-    half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, dented: o.dmg > 0, fresh: o.fresh, shield: o.shield?.kind ?? null, shieldLeft: o.shield?.left ?? 0, rain: o.rain, pending: o.pending?.kind ?? null,
+    half: o.half, cards: o.hand.length, skip: o.skip, repair: o.repair, dented: o.dmg > 0, shield: o.shield?.kind ?? null, rain: o.rain, pending: o.pending?.kind ?? null,
     finishedRank: o.finishedRank, out: !!o.out, away: !o.bot && now - o.lastSeen > AWAY_MS, bot: !!o.bot,
     ...(t?.held?.looks[o.id] ?? {}), // a card played this turn has not landed on the board yet
   }));

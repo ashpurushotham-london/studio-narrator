@@ -120,7 +120,6 @@ export type Sfx =
   | 'card-turbo' | 'card-reverse' | 'card-shield' | 'card-invincible' | 'card-rain' | 'card-skip' | 'card-marsh' | 'card-flood';
 
 export const cardSfx = (kind: string): Sfx => {
-  if (kind === 'skip1' || kind === 'skip2') return 'card-skip';
   return `card-${kind}` as Sfx;
 };
 

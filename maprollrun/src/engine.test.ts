@@ -126,8 +126,14 @@ describe('movement', () => {
   });
 });
 
-/** a piece that was sent to repair: still waiting for its lost chance, or already back and safe */
-const hurt = (o: Player) => (o.repair && o.skip === 1) || (o.fresh && o.skip === 0 && !o.repair);
+/** a piece that was sent to repair: off the road (its lost chance comes with its next turn) */
+const hurt = (o: Player) => o.repair;
+/** the player on the move rolls and takes the first road offered */
+const playTurn = (room: Room, rng: Rng) => {
+  const c = room.players.find((x) => x.id === room.turn!.playerId)!;
+  if (room.turn!.stage === 'start') must(act(room, c.id, { type: 'roll' }, 0, rng));
+  must(act(room, c.id, { type: 'move', path: plansFor(room, c, room.turn!.roll!.steps)[0].path }, 0, rng));
+};
 
 describe('hits', () => {
   it('a car hits a car and keeps its whole roll', () => {
@@ -199,29 +205,33 @@ describe('hits', () => {
     expect(a.space).toBe('R16');
     for (const o of [b, c, d]) expect(hurt(o)).toBe(true);
   });
-  it('a piece back from repair is safe until it moves a space', () => {
+  it('a hit piece stays off the road through its lost chance and is back at the start of its next turn', () => {
     const { room, rng } = game(4, 3);
     const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
     a.transport = 'C'; b.transport = 'C'; a.space = 'R10'; b.space = 'R13';
-    b.fresh = true;
     room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3, 3], base: 6, steps: 6 };
-    const plan = plansFor(room, a, 6)[0];
-    expect(viewFor(room, a.id, 0).plans[0].hits).toBeUndefined();
-    must(act(room, a.id, { type: 'move', path: plan.path }, 0, rng));
+    must(act(room, a.id, { type: 'move', path: plansFor(room, a, 6)[0].path }, 0, rng));
+    expect(b.repair).toBe(true);
+    // it stays off the road for the whole round, including the turn it loses ...
+    let guard = 0;
+    while (room.turn!.playerId !== b.id && guard++ < 10) {
+      expect(b.repair).toBe(true);
+      playTurn(room, rng);
+    }
+    // ... and is back on the road when its own next turn begins, ready to move before anyone can touch it
+    expect(room.turn!.playerId).toBe(b.id);
     expect(b.repair).toBe(false);
-    // it loses its protection as soon as it moves
-    room.turn = { playerId: b.id, stage: 'rolled', swapped: false, cardPlayed: false, roll: { dice: [1, 1], base: 2, steps: 2 }, turbo: 0 };
-    must(act(room, b.id, { type: 'move', path: plansFor(room, b, 2)[0].path }, 0, rng));
-    expect(b.fresh).toBe(false);
+    expect(b.skip).toBe(0);
+    expect(room.log.filter((l) => l.text === `${b.name} loses this chance.`).length).toBe(1);
   });
-  it('a hit piece comes back safe after its one lost chance', () => {
+  it('a hit costs exactly one chance', () => {
     const { room, rng } = game(3, 5);
     const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
     a.transport = 'C'; b.transport = 'C'; a.space = 'R10'; b.space = 'R13';
     room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3, 3], base: 6, steps: 6 };
     must(act(room, a.id, { type: 'move', path: plansFor(room, a, 6)[0].path }, 0, rng));
-    // it lost exactly one chance: either still waiting, or already back on the road and safe until it moves
-    expect((b.repair && b.skip === 1) || (b.fresh && b.skip === 0 && !b.repair)).toBe(true);
+    expect(b.repair).toBe(true);
+    expect(b.skip + (room.turn!.playerId === b.id ? 1 : 0)).toBeLessThanOrEqual(1);
   });
   it('never hits anyone on a start space', () => {
     const { room } = game(4, 3);
@@ -243,11 +253,11 @@ describe('hits', () => {
     const { room, rng } = game(4, 3);
     const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
     a.transport = 'C'; b.transport = 'C'; a.space = 'R10'; b.space = 'R11';
-    b.shield = { kind: 'shield', left: 2 };
+    b.shield = { kind: 'shield' };
     expect(plansFor(room, a, 3).length).toBe(1);
     expect(plansFor(room, a, 3)[0].dest).toBe('R13');
-    b.shield = { kind: 'invincible', left: 2 };
-    a.hand = ['skip1']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
+    b.shield = { kind: 'invincible' };
+    a.hand = ['skip']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
     must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
     expect(b.skip).toBe(0);
   });
@@ -422,6 +432,34 @@ describe('portals and laps', () => {
     must(act(r2, q.id, { type: 'card', index: 0 }, 0, g2));
     expect(r2.turn!.tooBig).toBeTruthy();
     expect(r2.turn!.tooBig!.steps).toBe(16);
+  });
+  it('with the key hidden and a portal in reach, the route opening the most portals is the only one offered by default', () => {
+    const { room } = game(4, 3);
+    room.blockers = [];
+    const p = cur(room);
+    let multi = 0, single = 0;
+    for (const transport of ['C', 'B', 'H'] as const) for (const at of [0, 6, 12, 18, 24, 30, 36, 42]) for (const steps of [4, 7, 12, 17, 22]) {
+      p.transport = transport; p.space = `R${at}`; p.half = true; p.outer = 24; p.lap = false; p.hasKey = false; p.visited = [];
+      room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [steps], base: steps, steps }; room.turn!.turbo = 0;
+      const v = viewFor(room, p.id, 0);
+      const most = Math.max(0, ...v.plans.map((x) => x.portals.length));
+      if (most === 0) continue;
+      const top = v.plans.filter((x) => x.top);
+      expect(top.length).toBe(1);
+      expect(top[0].portals.length).toBe(most);
+      expect(v.plans[0]).toBe(top[0]);
+      // everything else is still there, behind the routes button
+      expect(v.plans.length).toBeGreaterThan(1);
+      if (most > 1) multi++; else single++;
+    }
+    expect(single).toBeGreaterThan(0);
+    expect(multi).toBeGreaterThan(0); // a long roll can open several portals in one go
+    // once the key is found nothing pushes portal visits: the usual three likeliest routes come back
+    p.hasKey = true; p.lap = false; p.outer = 0;
+    p.transport = 'H'; p.space = 'R0'; room.turn!.roll = { dice: [13], base: 13, steps: 13 };
+    const after = viewFor(room, p.id, 0);
+    expect(after.plans.length).toBeGreaterThan(3);
+    expect(after.plans.filter((x) => x.top).length).toBe(3);
   });
   it('a walker at the start sees a real shortcut among its three likeliest routes, next to the outer ring', () => {
     const { room } = game(6, 3);
@@ -610,7 +648,7 @@ describe('pushed back onto a footpath', () => {
   it('a player on their start space cannot be targeted by Miss 1 or Rain Pain', () => {
     const { room } = game(3, 4);
     const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
-    a.hand = ['skip1', 'rain']; b.space = `R${6 * b.spoke}`;
+    a.hand = ['skip', 'rain']; b.space = `R${6 * b.spoke}`;
     room.players.filter((x) => x.id !== a.id && x.id !== b.id).forEach((x) => { x.space = `R${6 * x.spoke}`; });
     room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3], base: 3, steps: 3 };
     expect(viewFor(room, a.id, 0).targets[0]).toEqual([]);
@@ -935,7 +973,7 @@ describe('cards', () => {
     expect(room.log.some((l: any) => String(l.text ?? l).includes(`hits ${o.name}`))).toBe(true);
   });
   it('nobody on a start space can be attacked', () => {
-    const { room, a, b } = setup('skip1');
+    const { room, a, b } = setup('skip');
     b.space = startSpace(b.spoke);
     expect(viewFor(room, a.id, 0).targets[0]).not.toContain(b.id);
   });
@@ -972,18 +1010,34 @@ describe('cards', () => {
       expect(room.events!.some((e) => e.n > before && e.type === 'stuck' && e.card === 'flood')).toBe(true);
     }
   });
-  it('shield wears off after two chances of other players', () => {
-    const { room, rng, a } = setup('shield');
-    must(act(room, a.id, { type: 'card', index: 0 }, 0, rng));
-    expect(a.shield?.left).toBe(2);
-    must(act(room, a.id, { type: 'move', path: plansFor(room, a, 2)[0].path }, 0, rng));
-    expect(a.shield?.left).toBe(2); // own turn does not count
-    for (let i = 0; i < 2; i++) {
-      const c = cur(room);
-      must(act(room, c.id, { type: 'roll' }, 0, rng));
-      must(act(room, c.id, { type: 'move', path: plansFor(room, c, room.turn!.roll!.steps)[0].path }, 0, rng));
+  it('shield lasts until its owner\'s own next turn, however many players there are', () => {
+    for (const n of [2, 3, 6]) {
+      const { room, rng } = game(n, 4);
+      const a = cur(room);
+      a.hand = ['shield']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1, 1], base: 2, steps: 2 };
+      must(act(room, a.id, { type: 'card', index: 0 }, 0, rng));
+      expect(a.shield?.kind).toBe('shield');
+      must(act(room, a.id, { type: 'move', path: plansFor(room, a, 2)[0].path }, 0, rng));
+      // it covers every other player's turn exactly once
+      for (let i = 0; i < n - 1; i++) {
+        expect(room.turn!.playerId).not.toBe(a.id);
+        expect(a.shield).not.toBeNull();
+        playTurn(room, rng);
+      }
+      expect(room.turn!.playerId).toBe(a.id);
+      expect(a.shield).toBeNull();
     }
+  });
+  it('a shield also ends when its owner loses the turn it was waiting for', () => {
+    const { room, rng } = game(3, 4);
+    const a = cur(room);
+    a.hand = ['invincible']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1, 1], base: 2, steps: 2 };
+    must(act(room, a.id, { type: 'card', index: 0 }, 0, rng));
+    must(act(room, a.id, { type: 'move', path: plansFor(room, a, 2)[0].path }, 0, rng));
+    a.skip = 1;
+    for (let i = 0; i < 2; i++) playTurn(room, rng);
     expect(a.shield).toBeNull();
+    expect(a.skip).toBe(0);
   });
 });
 
@@ -1077,8 +1131,11 @@ describe('route ranking', () => {
       room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [steps], base: steps, steps };
       const v = viewFor(room, p.id, 0);
       const top = v.plans.filter((x) => x.top);
-      expect(top.length).toBe(Math.min(3, v.plans.length));
-      expect(v.plans.slice(0, top.length).every((x) => x.top)).toBe(true); // the three come first
+      // with the key hidden and a portal within reach, one route is the likeliest: the one opening the most portals
+      const open = v.plans.some((x) => x.portals.length > 0) && !p.hasKey;
+      expect(top.length).toBe(open ? 1 : Math.min(3, v.plans.length));
+      if (open) expect(top[0].portals.length).toBe(Math.max(...v.plans.map((x) => x.portals.length)));
+      expect(v.plans.slice(0, top.length).every((x) => x.top)).toBe(true); // the likeliest come first
       expect(v.plans[0].top).toBe(true);
     }
     // a walker with Turbo 10 from anywhere on the board: three routes, never none
@@ -1090,8 +1147,8 @@ describe('route ranking', () => {
       p.space = space; p.half = half; p.transport = 'H'; p.outer = half ? 24 : 0; p.lap = false;
       room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [steps - 10], base: steps - 10, steps: steps - 10 }; room.turn!.turbo = 10;
       const v = viewFor(room, p.id, 0);
-      expect(v.plans.filter((x) => x.top).length).toBe(Math.min(3, v.plans.length));
-      expect(v.plans.filter((x) => x.top).length).toBe(3);
+      const opens = v.plans.some((x) => x.portals.length > 0);
+      expect(v.plans.filter((x) => x.top).length).toBe(opens ? 1 : 3);
     }
   });
   it('on the outer ring, while the key is hidden, the first route opens a portal; the outer ring is next', () => {
@@ -1208,12 +1265,12 @@ describe('events for the other players', () => {
     const { room, rng } = game(4, 8);
     const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
     b.space = 'R5';
-    a.hand = ['skip1']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
-    b.shield = { kind: 'invincible', left: 2 };
+    a.hand = ['skip']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [1], base: 1, steps: 1 };
+    b.shield = { kind: 'invincible' };
     must(act(room, a.id, { type: 'card', index: 0, target: b.id }, 0, rng));
     expect(room.events!.some((e) => e.type === 'card')).toBe(false);
     must(act(room, a.id, { type: 'move', path: plansFor(room, a, 1)[0].path }, 0, rng));
-    expect(room.events!.find((e) => e.type === 'card')).toMatchObject({ type: 'card', card: 'skip1', by: a.id, to: b.id, effect: 'blocked' });
+    expect(room.events!.find((e) => e.type === 'card')).toMatchObject({ type: 'card', card: 'skip', by: a.id, to: b.id, effect: 'blocked' });
   });
 });
 
@@ -1269,12 +1326,12 @@ describe('cards land when the player moves', () => {
     expect(h.room.events!.some((e) => e.type === 'card' && e.card === 'turbo')).toBe(true);
   });
   it('a card is still announced if the turn ends without a move', () => {
-    const g = setup('skip1');
+    const g = setup('skip');
     must(act(g.room, g.a.id, { type: 'card', index: 0, target: g.b.id }, 0, g.rng));
     expect(g.room.events!.some((e) => e.type === 'card')).toBe(false);
     touch(g.room, g.b.id, 10 * 60_000); // somebody else is still around
     tick(g.room, 10 * 60_000, g.rng); // the player who played the card went quiet and is skipped
-    expect(g.room.events!.some((e) => e.type === 'card' && e.card === 'skip1')).toBe(true);
+    expect(g.room.events!.some((e) => e.type === 'card' && e.card === 'skip')).toBe(true);
     expect(viewFor(g.room, g.b.id, 0).turn!.playerId).not.toBe(g.b.id); // and the victim does lose their chance
   });
 });
@@ -1328,10 +1385,11 @@ describe('homes are safe', () => {
     expect(b.skip).toBe(0);
   });
   it('the Skip cards replace the Miss cards', () => {
-    expect(Object.keys(CARDS)).toEqual(expect.arrayContaining(['skip1', 'skip2']));
-    expect(Object.keys(CARDS).some((k) => k.startsWith('miss'))).toBe(false);
-    expect(CARDS.skip1.name).toBe('Skip 1');
-    expect(CARDS.skip2.name).toBe('Skip 2');
+    expect(Object.keys(CARDS)).toContain('skip');
+    expect(Object.keys(CARDS).some((k) => k.startsWith('miss') || k === 'skip1' || k === 'skip2')).toBe(false);
+    expect(CARDS.skip.name).toBe('Skip');
+    expect(CARDS.shield.name).toBe('Shield');
+    expect(Object.values(CARDS).reduce((n, c) => n + c.count, 0)).toBe(40);
   });
 });
 
@@ -1403,7 +1461,7 @@ describe('roadblocks', () => {
     p.space = 'R7'; p.outer = 7; p.transport = 'C';
     place(room, 'R9');
     expect(plansFor(room, p, 4).some((x) => x.bump)).toBe(true);
-    p.shield = { kind: 'invincible', left: 2 };
+    p.shield = { kind: 'invincible' };
     const plans = plansFor(room, p, 4);
     expect(plans.some((x) => x.bump || x.stopShort)).toBe(false);
     const through = plans.find((x) => x.dest === 'R11')!;
@@ -1415,12 +1473,12 @@ describe('roadblocks', () => {
     expect(room.events!.some((e) => e.type === 'bump')).toBe(false);
   });
 
-  it('Shield 2 drives through a roadblock too, and a roll event tells everyone what was rolled', () => {
+  it('Shield drives through a roadblock too, and a roll event tells everyone what was rolled', () => {
     const { room } = game(3, 5, 'first', true);
     const p = cur(room);
     p.space = 'R7'; p.outer = 7; p.transport = 'C';
     place(room, 'R9');
-    p.shield = { kind: 'shield', left: 2 };
+    p.shield = { kind: 'shield' };
     const plans = plansFor(room, p, 4);
     expect(plans.some((x) => x.bump || x.stopShort)).toBe(false);
     expect(plans.some((x) => x.dest === 'R11')).toBe(true);

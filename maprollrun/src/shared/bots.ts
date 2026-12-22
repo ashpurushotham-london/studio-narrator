@@ -31,7 +31,7 @@ function wantedTransport(room: Room, p: Player, can: Transport[]): Transport {
     const ranked = can.map((t) => ({ t, c: chance(t, coreSteps(room, p, t)) })).sort((a, b) => b.c - a.c);
     if (ranked[0] && ranked[0].c > 0) return ranked[0].t;
   }
-  if (p.shield) return pick('C') ?? p.transport; // Shield 2 and Invincible both drive through roadblocks
+  if (p.shield) return pick('C') ?? p.transport; // Shield and Invincible both drive through roadblocks
   // A car is twice as fast as a walker, so drive up to a roadblock and only walk when it is too close to get past by driving
   // (a vehicle can only stop in front of it). Once past it the very next turn goes back to a car.
   if (roadblockAhead(room, p, ROADBLOCK_TOO_CLOSE)) return pick('H') ?? p.transport;
@@ -45,7 +45,7 @@ const SPEED = { H: 3.5, C: 7, B: 4.5 } as const;
 /** Is an opponent car or bus a short way behind this space on the ring, ready to hit whoever stops here? */
 function threatened(room: Room, p: Player, space: string): boolean {
   const at = ringIndex(space);
-  if (at < 0 || p.shield || p.fresh) return false;
+  if (at < 0 || p.shield) return false;
   if (at % 6 === 0) return false; // every start space is safe from hits
   const N = ringLen(room.S);
   return room.players.some((o) => {

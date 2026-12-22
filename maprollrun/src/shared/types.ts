@@ -32,9 +32,8 @@ export interface Player {
   skip: number;
   repair: boolean;
   dmg: number; // a bus that has taken one car hit: the next one sends it to repair
-  fresh: boolean; // back from repair and safe until it moves a space
   rain: boolean;
-  shield: { kind: 'shield' | 'invincible'; left: number } | null;
+  shield: { kind: 'shield' | 'invincible' } | null; // lasts until the owner's own next turn
   pending: Pending | null;
   footpathOnly: number | null; // this turn the walker avoids the sector marsh
   noCore: boolean; // this turn the Core is flooded
@@ -165,9 +164,7 @@ export interface PublicPlayer {
   skip: number;
   repair: boolean;
   dented: boolean; // a bus with one car hit on it
-  fresh: boolean; // back from repair, safe until it moves
   shield: 'shield' | 'invincible' | null;
-  shieldLeft: number; // chances of other players it still covers
   rain: boolean;
   pending: 'marsh' | 'flood' | null;
   finishedRank: number | null;

@@ -17,8 +17,8 @@
   - A **car** hits a walker or a car and goes on: the hit piece goes straight off the track for repair and the car keeps its whole roll. If several pieces are in its way, every one of them is hit and the car still completes its roll.
   - A **bus** is tougher: a car must hit it **twice**, on two separate chances. After the first hit the bus stays where it is, now dented (💢), and the car stays right behind it. The second hit sends the bus off for repair and the car drives on. A bus that is not dented yet is also called "sturdy".
   - A **bus** hits anything (walker, car or another bus) in **one** hit, sends it off for repair and drives on with its whole roll.
-  - **Repair** costs exactly one chance, for walker, car and bus alike. The piece then comes back to the track on the same space (sharing it with whoever moved in) and **cannot be hit again until it has moved at least one space**. Damage on a bus disappears when it is repaired.
-  - Start spaces (homes), pieces under Shield 2 or Invincible, and nothing on a portal spur can be hit. A walker is never hit by a vehicle it walks past, only by one that moves into or through its space.
+  - **Repair** costs exactly one chance, for walker, car and bus alike. The piece stays **off the track for a full round**: through the chance it loses, and it comes back on the same space (sharing it with whoever moved in) **at the start of its owner's next real turn**, so it moves before anyone can touch it. That makes the old "safe until it moves" rule unnecessary: it no longer exists. Damage on a bus disappears when it is repaired.
+  - Start spaces (homes), pieces under Shield or Invincible, and nothing on a portal spur can be hit. A walker is never hit by a vehicle it walks past, only by one that moves into or through its space.
   - Every step of the move costs 1, hits included.
 
 ## Lap and shortcuts
@@ -40,7 +40,7 @@
 
 ## Setup, turn order and cards
 - Each player starts with five cards dealt from a shuffled deck of power cards.
-- Placeholder deck of 40 until the final size is decided: Turbo 10 x9, Reverse 10 x4, Shield 2 x5, Invincible x2, Rain Pain x5, Skip 1 x4, Skip 2 x2, Marsh Attack x5, Flood Attack x4.
+- Placeholder deck of 40 until the final size is decided: Turbo 10 x9, Reverse 10 x4, Shield x5, Invincible x2, Rain Pain x5, Skip x6, Marsh Attack x5, Flood Attack x4.
 - At the start of your own turn you may change transport, once, for free, before you roll.
 - Every start space on the wheel is a home and a safe space for everyone: nobody standing there can be hit or attacked. This holds for all 8 (or 12) homes, including the ones nobody sits at in a small game.
 - Card sheets say so when nobody can be targeted because everyone else is standing on a start space.
@@ -49,12 +49,12 @@
 - Roll first and look at the number. Decide whether to play a card (one per turn) and on whom. Then move. If you have moved, you cannot play a card that turn.
 - Turbo 10: add 10 to the roll. Portal visits and marsh still apply.
 - Reverse 10: move your roll. A chosen opponent retraces their own steps back over the 10 spaces they most recently travelled. Cars and buses live only on the outer ring (and their own open spoke), so a vehicle pushed back onto a footpath carries on as a walker. The same applies after a roadblock slide-back.
-- Shield 2: for the next 2 chances of the other players, you cannot be hit by a car or bus, and you drive through roadblocks.
-- Invincible: for the next 2 chances of the other players, you are safe from hits and power cards.
+- Shield: until your own next turn, you cannot be hit by a car or bus, and you drive through roadblocks.
+- Invincible: until your own next turn, you are safe from hits and power cards.
 - Rain Pain: for one turn the victim moves half the roll, rounded up.
   - The spaces jumped count as outer-ring spaces driven (for the 24-space lap rule): the player who moves forward gains them, the player sent back loses them (never below zero). The shorter way round decides who moves forward; a tie goes to the caster. Passing the halfway mark this way opens portals as usual.
   - Bots will not play it while they can open a portal this turn, and only on someone 6 to 24 spaces ahead.
-- Skip 1 / Skip 2: the victim skips one or two chances. (They replace the old Traffic Miss cards; there is no Miss card and no traffic picture any more. A piece that will skip a chance shows a ⏭️ tag.)
+- Skip: the victim skips their next chance (there is one Skip card, no Skip 2). (They replace the old Traffic Miss cards; there is no Miss card and no traffic picture any more. A piece that will skip a chance shows a ⏭️ tag.)
 - Marsh Attack: played on a player in the farmland. Only that sector turns to marsh. Whoever is in it, walker, car or bus, cannot move: their next turn is skipped automatically, with a message for everybody ("cannot move: the land is marshy"). There is no roll and no choice.
 - Flood Attack: the same, for a player between the inner ring and the Core: their next turn is skipped automatically.
 
@@ -79,7 +79,7 @@
 - Neutral roadblock vehicles sit on ordinary outer-ring spaces (never on a start space or a portal space): 2 on the 48-space board, 3 on the 72-space board.
 - A roadblock stays about a minute, then turns left, drives off the board and turns up somewhere else. No timer is shown. Nothing moves while a player is choosing their move.
 - A car or bus that reaches a roadblock runs into it: the rest of the roll is lost, it slides back 3 spaces along the way it came, and the roadblock drives off. It is not damaged and loses no chance.
-- Shield 2 and Invincible both drive straight through roadblocks while they last (the next 2 chances of other players).
+- Shield and Invincible both drive straight through roadblocks while they last (until their owner's next turn).
 - A car or bus is never forced to crash: it may always stop just short of a roadblock and keep its place. The routes list shows crashing last.
 - Walkers walk straight past roadblocks. Switching to a walker is the way to get past one.
 - Placeholder numbers (to tune): count, one minute, 3 spaces back.
@@ -104,7 +104,7 @@
 - **Homes.** Your own home is marked with the round badge icon (`home-icon.svg`, a house on a disc) painted in your colour, with HOME in capitals beside it. Every other player's home is marked with the plain house icon (`home.svg`) painted in that player's colour, with their name in lower case. Every start space in use is also a **solid disc in its player's colour** with a white edge, and a **chequered finish line** on the road just before it (the lap is complete when you are back at your own start). Your own home is the bigger disc and is labelled **HOME** in capitals; other players' homes carry their name in lower case. All labels are white with a dark outline so they read on any ground. A start space nobody uses is a plain white disc with no label and no finish line.
 - **Pieces.** A piece is a light pastel disc of its player's colour with a solid line round it in the full colour, carrying a picture of its transport (the runner man, a car or a bus) painted in the player's colour, on the board and on the transport buttons. The bus is the biggest, the walker the smallest. Your own piece has a slightly larger, thicker, solid neon-cyan line, so you can always find it. A piece faces the way it is travelling; on the up and down stretches it faces right on the right half of the board and left on the left half. Players will later be able to choose the colour of their home and transport; that is not built yet.
 - **Whose turn it is** is shown by a bouncing arrow in that player's colour above their piece (not a ring, which would look like a Shield).
-- **Cards** are portrait Uno-style cards in the row above the board: a coloured card with a tilted white oval holding the icon, the value top left and the name along the bottom (Turbo 10, Reverse 10, Shield 2, Invincible 2, Rain Pain ½, Skip 1 or 2, Marsh and Flood "!"). The row scrolls sideways, with the next card peeking out when there are more than five.
+- **Cards** are portrait Uno-style cards in the row above the board: a coloured card with a tilted white oval holding the icon, the value top left and the name along the bottom (Turbo 10, Reverse 10, Shield, Invincible, Rain Pain ½, Skip, Marsh and Flood "!"). The row scrolls sideways, with the next card peeking out when there are more than five.
 - **The panel under the board** is deliberately small. At the start of a turn it shows three transport buttons and a Roll button. The transport you used last turn is already selected, so you can roll straight away or tap another one first; a walker away from the outer ring stays a walker. After a roll it shows the dice, a "Draw route" button and the routes; "Move here" appears only once a route is selected. There is no status row, no hint text and no list of racers.
 - **Cards before the roll.** A card can only be played after you roll, so until then (and on other players' turns) the cards look slightly switched off. Tapping one still opens it: a prominent message says "Roll the dice to play this card" (or to wait for your turn), and what the card does is shown quietly underneath. After the roll the cards behave as before.
 - A card played before a move lands when the player moves, so the card and the piece act at the same moment on every phone. The rules count it straight away (Turbo changes the roll you pick routes for, Shield and Invincible let you drive through roadblocks), but nobody sees it on the board, in the log or in the events until the move: the victim keeps their old look and position until then. The player who played it sees "ready" and what it is waiting to do. If the turn ends without a move, the card lands then. 
@@ -119,7 +119,7 @@
 ## Routes, zoom and status (update)
 - **Exactly three likeliest routes** are always offered first, whatever the roll (a walker with a high roll and Turbo 10 included): while the key is hidden the route that opens a portal comes first (the one opening the most); then the outer ring when it is there (a plain ride, not another portal route, when a portal route already leads); then whatever leaves the fewest turns, one of each sort of road first. Once the key is found the first is the way into the Core if there is one. Everything else sits behind "more routes".
 - **Zoom.** Selecting a route zooms the board to it. A **zoom button** under the sound button (a magnifier icon: minus shows the whole board, plus zooms back to the move); picking another route zooms to it again. While a card sheet is open the whole board is shown, so you can see where everybody stands before choosing a target. The camera that follows a moving piece is not touched.
-- **What is applied on you.** On your own turn, one row of small badges (Marsh, Flood, Repair, Skip n, Rain ½, Shield n, Invincible n). While you wait, an "On you" panel with the full wording, and under it the **turn order**: who is playing now and the players after them, up to and including you (someone who will miss their turn is dimmed). There is no event log on the page.
+- **What is applied on you.** On your own turn, one row of small badges (Marsh, Flood, Repair, Skip, Rain ½, Shield, Invincible). While you wait, an "On you" panel with the full wording, and under it the **turn order**: who is playing now and the players after them, up to and including you (someone who will miss their turn is dimmed). There is no event log on the page.
 - **Rolled too much for the Core:** you are told in the first person ("You rolled 5 but need exactly 4 to reach the Core"); everyone else reads the name.
 - **Roll too big, card ready:** the dice, the roll text and the card chip are replaced by the card itself (with the target's name beside it) and one button, "Apply <card> here". Without a card chosen, the dice, the message, a disabled "Apply card" and "Pass" show as before.
 
@@ -148,4 +148,10 @@
 - A Turbo 10 card played after a roll that was too big for the Core counts at once: if the new total fits an exact road into the Core (for example round the inner ring and in by another open spoke), the routes are offered again. Only if it still fits no exact road does the chance stay skipped.
 - **A walker's three likeliest routes** are: the move that leaves the fewest steps, a real shortcut (the inner ring first, then the footpath ring; of two equal ones, the one that uses the least outer ring), and the outer ring, which is always among them. Cars and buses can only use the outer ring, where the first choice is still the route that opens the most portals.
 - While the key is hidden, how far a move leaves you is judged by the way to the nearest unopened portal and then into the Core, counting the outer-ring spaces driven on the way. An early shortcut is therefore no longer judged as if no outer ring had been driven.
+
+## Simplified card lengths, repair timing, and portal-first routes (update)
+- **Shield and Invincible** last **until the start of their owner's own next turn** (a turn the owner loses to Skip, repair, Marsh or Flood still ends them). That covers every other player exactly once, whatever the number of players, and nothing else shortens it. They are called just Shield and Invincible.
+- **Skip** replaces Skip 1 and Skip 2: one card, the victim misses their next chance. The 40-card deck keeps its size (6 Skips).
+- **Repair** is the same for everyone: a hit piece goes off the track, loses one chance, and returns at the start of its owner's next real turn.
+- **Portal-first routes.** While the key is still hidden and the player is past the half ring, a roll that can open at least one portal shows **one** route by default: the one that opens the most portals (with Turbo 10 often several in one go). Every other road waits behind the routes button, or can be drawn. Once the key is found, portals are no longer pushed: the usual three likeliest routes come back and visiting more is the player's choice.
 

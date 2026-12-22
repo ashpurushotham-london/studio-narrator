@@ -461,6 +461,20 @@ describe('portals and laps', () => {
     expect(after.plans.length).toBeGreaterThan(3);
     expect(after.plans.filter((x) => x.top).length).toBe(3);
   });
+  it('Marsh Attack works on a walker on the footpath ring and on the farmland spokes, but not on the ring or the inner roads', () => {
+    const { room } = game(4, 3);
+    const a = cur(room), b = room.players.find((x) => x.id !== a.id)!;
+    a.hand = ['marsh']; room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3], base: 3, steps: 3 };
+    const targets = () => viewFor(room, a.id, 0).targets[0] ?? [];
+    for (const space of ['M2.1', 'M2.3', 'M3.0', 'A4', 'B5']) {
+      b.transport = 'H'; b.space = space;
+      expect(targets(), space).toContain(b.id);
+    }
+    for (const space of ['R13', 'I3.1', 'C2', 'CORE']) {
+      b.space = space;
+      expect(targets(), space).not.toContain(b.id);
+    }
+  });
   it('a walker at the start sees a real shortcut among its three likeliest routes, next to the outer ring', () => {
     const { room } = game(6, 3);
     const p = cur(room);

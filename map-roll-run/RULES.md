@@ -40,7 +40,7 @@
 
 ## Setup, turn order and cards
 - Each player starts with five cards dealt from a shuffled deck of power cards.
-- Placeholder deck of 40 until the final size is decided: Turbo 10 x9, Reverse 10 x4, Shield x5, Invincible x2, Rain Pain x5, Skip x6, Marsh Attack x5, Flood Attack x4.
+- Placeholder deck of 40 until the final size is decided: Turbo 10 x10, Reverse 10 x6, Shield x5, Invincible x4, Rain Pain x6, Skip x5, Marsh Attack x2, Flood Attack x2.
 - At the start of your own turn you may change transport, once, for free, before you roll.
 - Every start space on the wheel is a home and a safe space for everyone: nobody standing there can be hit or attacked. This holds for all 8 (or 12) homes, including the ones nobody sits at in a small game.
 - Card sheets say so when nobody can be targeted because everyone else is standing on a start space.
@@ -158,4 +158,8 @@
 ## Rebrand and start page (update)
 - The game is now called **Dice & Drift**. The web address stays `/maprollrun/` so existing links and rooms keep working. The browser title, the share sheet title and the theme colour use the new name.
 - The start page is a poster-style screen: sunset sky, the chrome DICE & DRIFT logo with a neon edge, the wheel seen from the horizon (oval track, fields, the lake and castle, glowing portals), floating dice and three power cards, then a glass panel with the name field, a four-box room code that fills as you type, and a big JOIN THE RACE button. "I have a host code" switches the panel to creating a room. A `?room=1234` link pre-fills the code.
+
+## Deck rebalanced (update)
+- Marsh and Flood were 9 of 40 cards but can only be played on players in the farmland or on the last road to the Core, so most players held dead cards. The 40-card deck is now Turbo 10 x10, Reverse 10 x6, Shield x5, Invincible x4, Rain Pain x6, Skip x5, Marsh Attack x2, Flood Attack x2 (4 of 40 are Marsh or Flood).
+- Marsh Attack works on any player on the farmland: the spokes between the outer ring and the inner ring and the whole footpath ring, so a walker on the footpath is a valid target. It does not work on the outer ring, the inner ring or the last road to the Core.
 

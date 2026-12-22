@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { createRoom, joinRoom, saveSession, type Session } from '../net';
+import { Die, Logo, Scene } from '../HomeArt';
+import { UnoCard } from '../UnoCard';
+import { TransportIcon } from '../TransportIcon';
 
 export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (s: Session) => void }) {
   const [name, setName] = useState(() => localStorage.getItem('maprollrun.name') ?? '');
   const [code, setCode] = useState(initialCode);
-  const [mode, setMode] = useState<'menu' | 'join' | 'host'>(initialCode ? 'join' : 'menu');
+  const [mode, setMode] = useState<'join' | 'host'>('join');
   const [hostCode, setHostCode] = useState(() => localStorage.getItem('maprollrun.hostcode') ?? '');
+  const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -27,47 +31,69 @@ export function Home({ initialCode, onEnter }: { initialCode: string; onEnter: (
   };
 
   return (
-    <main className="screen home">
-      <div className="logo" aria-label="Map, Roll and Run">
-        <span>MAP</span><span>ROLL</span><span>&amp; RUN</span>
-        <p className="sub">Race around the wheel. Find your access key. Reach the Core.</p>
-        <p className="icons" aria-hidden>🚶 🚗 🚌</p>
+    <main className="dd">
+      <div className="dd-sun" aria-hidden />
+      <header className="dd-head">
+        <h1 className="dd-h1"><Logo /></h1>
+        <p className="dd-tag">Roll to race. Play to win.<br />Drift to the Core castle.</p>
+        <p className="dd-pill">2–12 players · one phone each</p>
+      </header>
+
+      <div className="dd-stage" aria-hidden>
+        <Scene />
+        <Die n={5} className="d1" />
+        <Die n={6} className="d2" />
+        <div className="dd-cards">
+          <span className="k1"><UnoCard kind="flood" /></span>
+          <span className="k2"><UnoCard kind="rain" /></span>
+          <span className="k3"><UnoCard kind="turbo" /></span>
+        </div>
       </div>
-      <div className="card">
-        <label>
-          <span className="lbl">Your name</span>
+
+      <section className="dd-panel">
+        <label className="dd-field">
+          <span className="dd-lbl">Your name</span>
           <input value={name} onChange={(e) => setName(e.target.value.slice(0, 14))} placeholder="e.g. Alex" maxLength={14} autoComplete="off" data-testid="name" />
         </label>
-        {mode === 'join' && (
+        {mode === 'join' ? (
           <>
-            <label>
-              <span className="lbl">4-digit room code</span>
-              <input className="code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" pattern="[0-9]*" placeholder="1234" autoComplete="off" data-testid="code" />
+            <div className="dd-field">
+              <span className="dd-lbl">Room code</span>
+              <div className="otp">
+                {[0, 1, 2, 3].map((i) => (
+                  <span key={i} className={`otp-box${code[i] ? ' on' : ''}${focused && i === Math.min(code.length, 3) ? ' cur' : ''}`}>{code[i] ?? ''}</span>
+                ))}
+                <input
+                  className="otp-in" value={code} aria-label="4-digit room code" data-testid="code"
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+                  inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" placeholder="1234"
+                  onKeyDown={(e) => { if (e.key === 'Enter') void go('join'); }}
+                />
+              </div>
+            </div>
+            <button className="dd-go" disabled={busy} onClick={() => go('join')} data-testid="join"><span aria-hidden>🏁</span> Join the race</button>
+            <button className="dd-link" onClick={() => { setMode('host'); setError(''); }} data-testid="to-host">🔑 I have a host code</button>
+          </>
+        ) : (
+          <>
+            <label className="dd-field">
+              <span className="dd-lbl">Host code</span>
+              <input type="password" value={hostCode} onChange={(e) => setHostCode(e.target.value)} autoComplete="off" placeholder="Secret host code" data-testid="host-code" />
             </label>
-            <button className="btn go" disabled={busy} onClick={() => go('join')} data-testid="join">Join the game</button>
-            <button className="btn ghost" onClick={() => { setMode('menu'); setError(''); }}>Back</button>
+            <p className="dd-note">Only people with a host code can start a game. Friends join with the room code you share.</p>
+            <button className="dd-go" disabled={busy} onClick={() => go('create')} data-testid="create"><span aria-hidden>🚦</span> Create my room</button>
+            <button className="dd-link" onClick={() => { setMode('join'); setError(''); }}>← Back to joining</button>
           </>
         )}
-        {mode === 'host' && (
-          <>
-            <label>
-              <span className="lbl">Host code</span>
-              <input className="code" type="password" value={hostCode} onChange={(e) => setHostCode(e.target.value)} autoComplete="off" placeholder="Secret host code" data-testid="host-code" />
-            </label>
-            <p className="hint">Only people with a host code can start a game. Friends join with the room code you share.</p>
-            <button className="btn go" disabled={busy} onClick={() => go('create')} data-testid="create">Create my room</button>
-            <button className="btn ghost" onClick={() => { setMode('menu'); setError(''); }}>Back</button>
-          </>
-        )}
-        {mode === 'menu' && (
-          <>
-            <button className="btn go" onClick={() => { setMode('join'); setError(''); }} data-testid="to-join">Join with a room code</button>
-            <button className="btn ghost" onClick={() => { setMode('host'); setError(''); }} data-testid="to-host">🔑 I have a host code</button>
-          </>
-        )}
-        {error && <p role="alert" className="error">{error}</p>}
-      </div>
-      <p className="hint center">2 to 12 players. One phone each.</p>
+        {error && <p role="alert" className="dd-error">{error}</p>}
+        <p className="dd-ride" aria-hidden>
+          <TransportIcon t="H" seat={0} tint="#ff7a45" size={30} />
+          <TransportIcon t="C" seat={0} tint="#35d3ff" size={36} />
+          <TransportIcon t="B" seat={0} tint="#ffcf4d" size={40} />
+          <small>Walker · Car · Bus</small>
+        </p>
+      </section>
     </main>
   );
 }

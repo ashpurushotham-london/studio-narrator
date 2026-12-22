@@ -29,7 +29,7 @@ export function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const [code] = useState(() => new URLSearchParams(location.search).get('room')?.replace(/\D/g, '').slice(0, 4) ?? '');
   useEffect(() => {
-    document.title = 'Map, Roll & Run';
+    document.title = 'Dice & Drift';
     window.addEventListener('pointerdown', unlockAudio);
     return () => window.removeEventListener('pointerdown', unlockAudio);
   }, []);

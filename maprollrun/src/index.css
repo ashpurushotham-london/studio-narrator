@@ -35,14 +35,55 @@ input.code { text-align: center; font-size: 2rem; letter-spacing: .35em; }
 .chip.ok { background: var(--ok); color: #04261a; }
 .chip.warn { background: var(--warn); color: #fff; }
 
-/* home */
-.home { padding-top: 24px; }
-.logo { text-align: center; }
-.logo span { display: block; font-size: 3.6rem; font-weight: 1000; line-height: .95; letter-spacing: -.02em; color: var(--go); text-shadow: 0 4px 0 #8a5a00; }
-.logo span:nth-child(2) { color: #7fd1ff; text-shadow: 0 4px 0 #1c5f8a; }
-.logo span:nth-child(3) { color: #ff6b8b; text-shadow: 0 4px 0 #8a1f3a; }
-.logo .sub { margin: 14px 0 4px; font-weight: 800; color: var(--ink); }
-.logo .icons { font-size: 2rem; margin: 0; }
+/* home: the Dice & Drift start page */
+.dd { --neon: #35d3ff; position: relative; min-height: 100vh; min-height: 100svh; max-width: 520px; margin: 0 auto; padding: 18px 16px 28px; overflow: hidden; display: flex; flex-direction: column; align-items: center;
+  background: linear-gradient(180deg, #0c1c44 0%, #1d4a86 24%, #e58a4a 41%, #f6c27a 45%, #5f9d4a 46%, #3b7a3a 62%, #21402a 82%, #16241d 100%); }
+.dd::after { content: ''; position: absolute; inset: auto 0 0 0; height: 38%; background: repeating-linear-gradient(115deg, transparent 0 46px, rgba(255,255,255,.035) 46px 48px); pointer-events: none; }
+.dd-sun { position: absolute; left: -90px; top: 150px; width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, rgba(255,240,190,.95) 0%, rgba(255,190,100,.55) 28%, rgba(255,140,60,0) 68%); pointer-events: none; }
+.dd-cloud { position: absolute; height: 22px; border-radius: 99px; background: rgba(255,214,170,.35); filter: blur(5px); pointer-events: none; }
+.dd-cloud.c1 { width: 150px; left: 52%; top: 118px; } .dd-cloud.c2 { width: 110px; left: 8%; top: 282px; }
+.dd-head { position: relative; z-index: 2; text-align: center; width: 100%; }
+.dd-h1 { margin: 0; line-height: 0; }
+.dd-logo { width: min(94%, 430px); height: auto; filter: drop-shadow(0 8px 14px rgba(0,0,30,.5)); overflow: visible; }
+.dd-tag { margin: 2px 0 10px; font-weight: 900; font-size: .8rem; letter-spacing: .09em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 0 rgba(10,20,48,.8), 0 0 10px rgba(10,20,48,.6); line-height: 1.5; }
+.dd-pill { display: inline-block; margin: 0; padding: 6px 16px; border-radius: 99px; font-weight: 900; font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: #fff; background: linear-gradient(180deg, rgba(20,60,130,.92), rgba(10,28,70,.92)); border: 2px solid var(--neon); box-shadow: 0 0 14px rgba(53,211,255,.55), inset 0 0 8px rgba(53,211,255,.25); }
+.dd-stage { position: relative; z-index: 1; width: calc(100% + 32px); margin: 0 -16px 10px; }
+.dd-scene { display: block; width: 100%; height: auto; -webkit-mask-image: linear-gradient(#000 92%, transparent); mask-image: linear-gradient(#000 92%, transparent); }
+.dd-die { position: absolute; width: 56px; height: 56px; filter: drop-shadow(0 6px 6px rgba(0,0,40,.4)); animation: dd-bob 4.2s ease-in-out infinite; }
+.dd-die.d1 { left: 4%; bottom: 10px; transform: rotate(-16deg); } .dd-die.d2 { left: 22%; bottom: 36px; width: 46px; height: 46px; transform: rotate(14deg); animation-delay: -1.8s; }
+.dd-cards { position: absolute; right: 3%; bottom: 8px; width: 46%; height: 86px; }
+.dd-cards span { position: absolute; bottom: 0; width: 58px; filter: drop-shadow(0 6px 6px rgba(0,0,40,.4)); }
+.dd-cards .k1 { right: 92px; transform: rotate(-14deg); } .dd-cards .k2 { right: 48px; transform: rotate(-3deg); bottom: 8px; } .dd-cards .k3 { right: 0; transform: rotate(11deg); bottom: 2px; }
+@keyframes dd-bob { 50% { translate: 0 -7px; } }
+.dd-portal path:first-child { animation: dd-glow 2.4s ease-in-out infinite; } .dd-ray { animation: dd-glow 3.2s ease-in-out infinite; } .dd-win { animation: dd-glow 2.8s ease-in-out infinite; }
+@keyframes dd-glow { 50% { opacity: .35; } }
+.dd-panel { position: relative; z-index: 3; width: 100%; display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 14px; border-radius: 22px; background: linear-gradient(180deg, rgba(14,30,66,.9), rgba(8,18,44,.94)); border: 2px solid rgba(110,200,255,.6); box-shadow: 0 0 0 4px rgba(8,18,44,.45), 0 0 26px rgba(53,211,255,.35), 0 18px 30px rgba(0,0,20,.5); backdrop-filter: blur(6px); }
+.dd-field { display: block; margin: 0; }
+.dd-lbl { display: block; font-weight: 900; font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: #8fd6ff; margin-bottom: 5px; }
+.dd-panel input:not(.otp-in) { margin: 0; background: rgba(255,255,255,.07); border: 2px solid rgba(140,205,255,.4); color: #fff; font-size: 1.1rem; padding: 12px 14px; border-radius: 14px; }
+.dd-panel input:not(.otp-in)::placeholder { color: rgba(200,225,255,.4); }
+.dd-panel input:not(.otp-in):focus { border-color: var(--neon); box-shadow: 0 0 0 3px rgba(53,211,255,.25), 0 0 14px rgba(53,211,255,.45); }
+.otp { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.otp-box { height: 62px; display: grid; place-items: center; border-radius: 15px; font-size: 2rem; font-weight: 1000; font-style: italic; color: #fff; background: linear-gradient(180deg, #14295a, #0b1838); border: 2px solid rgba(140,205,255,.38); box-shadow: inset 0 2px 8px rgba(0,0,0,.35); }
+.otp-box.on { border-color: var(--neon); text-shadow: 0 0 10px var(--neon); box-shadow: inset 0 2px 8px rgba(0,0,0,.35), 0 0 12px rgba(53,211,255,.4); }
+.otp-box.cur { border-color: var(--go); box-shadow: inset 0 2px 8px rgba(0,0,0,.35), 0 0 16px rgba(255,183,3,.6); }
+.otp-box.cur:empty::after { content: ''; width: 3px; height: 32px; background: var(--go); border-radius: 2px; animation: dd-blink 1s steps(2) infinite; }
+@keyframes dd-blink { 50% { opacity: 0; } }
+.otp-in { position: absolute !important; inset: 0; width: 100% !important; height: 100%; margin: 0 !important; padding: 0 !important; opacity: 0; border: 0 !important; font-size: 16px !important; background: transparent !important; }
+.dd-go { appearance: none; border: 0; cursor: pointer; width: 100%; padding: 15px 16px; border-radius: 16px; font: inherit; font-weight: 1000; font-style: italic; font-size: 1.28rem; letter-spacing: .06em; text-transform: uppercase; color: #231400; background: linear-gradient(180deg, #ffe27a 0%, #ffb703 46%, #ff7a18 100%); box-shadow: 0 5px 0 #a8480a, 0 10px 22px rgba(255,122,24,.45), inset 0 2px 0 rgba(255,255,255,.55); position: relative; overflow: hidden; }
+.dd-go::after { content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-18deg); animation: dd-shine 3.4s ease-in-out infinite; }
+@keyframes dd-shine { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+.dd-go:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #a8480a, 0 6px 14px rgba(255,122,24,.4), inset 0 2px 0 rgba(255,255,255,.55); }
+.dd-go:disabled { opacity: .55; cursor: default; }
+.dd-go span { margin-right: 6px; font-style: normal; }
+.dd-link { appearance: none; background: none; border: 0; font: inherit; font-weight: 800; font-size: .92rem; color: #9fd8ff; cursor: pointer; padding: 4px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(159,216,255,.4); }
+.dd-note { margin: 0; color: #a9c4dc; font-size: .86rem; }
+.dd-error { margin: 0; background: rgba(255,107,94,.2); color: #ffc2bb; border: 1px solid rgba(255,107,94,.5); border-radius: 12px; padding: 8px 12px; font-weight: 800; }
+.dd-ride { margin: 0; display: flex; align-items: center; justify-content: center; gap: 10px; padding-top: 6px; border-top: 1px solid rgba(140,205,255,.2); }
+.dd-ride small { font-weight: 900; font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; color: #8fd6ff; margin-left: 6px; }
+@media (max-height: 920px) { .dd { padding-top: 10px; } .dd-logo { width: min(84%, 372px); } }
+@media (max-height: 760px) { .dd-logo { width: min(74%, 330px); } .otp-box { height: 54px; } }
+@media (prefers-reduced-motion: reduce) { .dd-die, .dd-portal path, .dd-ray, .dd-win, .dd-go::after, .otp-box.cur:empty::after { animation: none; } }
 
 /* lobby */
 .bigcode { font-size: 4.2rem; font-weight: 1000; letter-spacing: .15em; margin: 0; color: var(--go); line-height: 1; }

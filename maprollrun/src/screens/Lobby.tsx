@@ -14,7 +14,7 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
 
   const share = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: 'Map, Roll & Run', text: `Join my game! Code ${view.code}`, url });
+      if (navigator.share) await navigator.share({ title: 'Dice & Drift', text: `Join my game! Code ${view.code}`, url });
       else { await navigator.clipboard.writeText(url); setMsg('Link copied!'); }
     } catch { /* cancelled */ }
   };

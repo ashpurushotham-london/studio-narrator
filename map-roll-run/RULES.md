@@ -1,4 +1,4 @@
-# Map, Roll & Run: locked track and rules (from the track lab)
+# Dice & Drift (formerly Map, Roll & Run): locked track and rules (from the track lab)
 
 ## Board
 - 2 to 12 players, 8 recommended. Up to 8 players: outer ring of 48 spaces, 8 spokes. 9 to 12 players: 72 spaces, 12 spokes.
@@ -154,4 +154,8 @@
 - **Skip** replaces Skip 1 and Skip 2: one card, the victim misses their next chance. The 40-card deck keeps its size (6 Skips).
 - **Repair** is the same for everyone: a hit piece goes off the track, loses one chance, and returns at the start of its owner's next real turn.
 - **Portal-first routes.** While the key is still hidden and the player is past the half ring, a roll that can open at least one portal shows **one** route by default: the one that opens the most portals (with Turbo 10 often several in one go). Every other road waits behind the routes button, or can be drawn. Once the key is found, portals are no longer pushed: the usual three likeliest routes come back and visiting more is the player's choice.
+
+## Rebrand and start page (update)
+- The game is now called **Dice & Drift**. The web address stays `/maprollrun/` so existing links and rooms keep working. The browser title, the share sheet title and the theme colour use the new name.
+- The start page is a poster-style screen: sunset sky, the chrome DICE & DRIFT logo with a neon edge, the wheel seen from the horizon (oval track, fields, the lake and castle, glowing portals), floating dice and three power cards, then a glass panel with the name field, a four-box room code that fills as you type, and a big JOIN THE RACE button. "I have a host code" switches the panel to creating a room. A `?room=1234` link pre-fills the code.
 

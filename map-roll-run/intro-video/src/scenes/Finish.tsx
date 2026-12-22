@@ -1,3 +1,4 @@
+import { DiceDriftLogo } from "../DiceDriftLogo";
 import React from "react";
 import { AbsoluteFill, Img, interpolate, Sequence, staticFile, useCurrentFrame, Easing } from "remotion";
 import { Audio } from "@remotion/media";
@@ -102,9 +103,8 @@ export const Finish: React.FC = () => {
       {f >= 335 && (
         <AbsoluteFill style={{ fontFamily: FONT, alignItems: "center", textAlign: "center" }}>
           <div style={{ position: "absolute", top: 300, left: 0, right: 0, opacity: cardIn(0), scale: String(0.8 + 0.2 * cardIn(0)) }}>
-            <div style={{ fontWeight: 700, fontSize: 190, lineHeight: 0.95, color: "#fff", WebkitTextStroke: "8px #17303f", paintOrder: "stroke fill", textShadow: "0 12px 0 rgba(0,0,0,.35)" }}>Map, Roll</div>
-            <div style={{ fontWeight: 700, fontSize: 190, lineHeight: 0.95, color: C.gold, WebkitTextStroke: "8px #17303f", paintOrder: "stroke fill", textShadow: "0 12px 0 rgba(0,0,0,.35)" }}>&amp; Run</div>
-            <div style={{ marginTop: 26, display: "inline-block", background: "#fff", color: C.ink, fontWeight: 700, fontSize: 60, padding: "8px 40px", borderRadius: 999, opacity: cardIn(8) }}>Transport Edition</div>
+            <DiceDriftLogo width={980} />
+            <div style={{ marginTop: 40, display: "inline-block", background: "#fff", color: C.ink, fontWeight: 700, fontSize: 60, padding: "8px 40px", borderRadius: 999, opacity: cardIn(8) }}>Roll to race. Play to win.</div>
           </div>
           <div style={{ position: "absolute", top: 1010, left: 0, right: 0, display: "flex", justifyContent: "center", gap: 36 }}>
             {[

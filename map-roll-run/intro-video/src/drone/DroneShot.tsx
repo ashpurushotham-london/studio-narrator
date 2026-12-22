@@ -235,7 +235,7 @@ export const DroneShot: React.FC = () => {
         {bursts.map((b, i) => <Burst3 key={i} {...b} />)}
       </ThreeCanvas>
 
-      <Caption tag="A RACE TO THE CORE" title="Map, Roll & Run" sub="Six homes. One castle." from={14} to={220} y={captionY} />
+      <Caption tag="A RACE TO THE CORE" title="Dice & Drift" logo={640} sub="Six homes. One castle." from={14} to={220} y={captionY} />
       <Caption tag="PICK YOUR RIDE" title="Walk, drive or ride" sub="Every home has all three" from={252} to={GO - 8} y={captionY} />
       <Caption title="Run, drive, race!" sub="Clockwise round the track" from={GO + 34} to={DRONE_FRAMES - 8} y={captionY} />
       <Pop text="GO!" t={(T - GO) / 30} y={420} />
@@ -245,7 +245,7 @@ export const DroneShot: React.FC = () => {
       <Sequence from={GO} durationInFrames={60}><Audio src={staticFile("sfx/car-start.mp3")} volume={0.8} /></Sequence>
       <Sequence from={GO + 14} durationInFrames={60}><Audio src={staticFile("sfx/bus-horn.mp3")} volume={0.5} /></Sequence>
       <Sequence from={GO} durationInFrames={DRONE_FRAMES - GO}><Audio src={staticFile("sfx/engine.mp3")} volume={0.35} loop /></Sequence>
-      <Sequence from={GO} durationInFrames={DRONE_FRAMES - GO}><Audio src={staticFile("sfx/run-steps.wav")} volume={0.45} /></Sequence>
+      <Sequence from={GO} durationInFrames={DRONE_FRAMES - GO}><Audio src={staticFile("sfx/man-running.mp3")} volume={0.8} loop /></Sequence>
       {[GO - 18].map((b, i) => <Sequence key={i} from={b} durationInFrames={20}><Audio src={staticFile("sfx/pop.wav")} volume={0.6} /></Sequence>)}
     </AbsoluteFill>
   );

@@ -55,7 +55,7 @@ export const Maps: React.FC = () => {
         )}
       </Stage>
       <Caption title="Read your map" sub="Every player plans their own route" tag="PLAN" from={6} to={MAPS_FRAMES - 8} y={130} />
-      <Sequence from={0} durationInFrames={BEAT}><Audio src={staticFile("sfx/run-steps.wav")} volume={0.45} /></Sequence>
+      <Sequence from={0} durationInFrames={BEAT}><Audio src={staticFile("sfx/man-running.mp3")} volume={0.8} loop /></Sequence>
       <Sequence from={BEAT} durationInFrames={MAPS_FRAMES - BEAT}><Audio src={staticFile("sfx/engine.mp3")} volume={0.3} loop /></Sequence>
       {[0, 1, 2].map((b) => (
         <React.Fragment key={b}>

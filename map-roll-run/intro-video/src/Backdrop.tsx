@@ -128,7 +128,7 @@ export const Backdrop: React.FC<{ camX: number }> = ({ camX }) => {
             {Array.from({ length: 6 }, (_, i) => (
               <g key={i}>
                 <rect x={i * 180 + 6} y={1036} width={168} height={52} rx={8} fill={["#e5484d", "#3b82f6", "#f5a524", "#22c55e", "#a855f7", "#14b8a6"][i]} />
-                <text x={i * 180 + 90} y={1074} textAnchor="middle" fontFamily="Fredoka, sans-serif" fontWeight={700} fontSize={32} fill="#fff">{["MAP", "ROLL", "RUN", "CORE", "KEY", "RACE"][i]}</text>
+                <text x={i * 180 + 90} y={1074} textAnchor="middle" fontFamily="Fredoka, sans-serif" fontWeight={700} fontSize={32} fill="#fff">{["DICE", "DRIFT", "ROLL", "CORE", "KEY", "RACE"][i]}</text>
               </g>
             ))}
           </g>

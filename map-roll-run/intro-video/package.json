@@ -32,7 +32,7 @@
   "scripts": {
     "dev": "remotion studio",
     "build": "remotion bundle",
-    "render": "remotion render MapRollRunIntro out/map-roll-run-intro.mp4",
+    "render": "remotion render MapRollRunIntro out/dice-and-drift-intro.mp4",
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc"
   },

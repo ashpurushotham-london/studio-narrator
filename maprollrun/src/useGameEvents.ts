@@ -223,6 +223,8 @@ export function useGameEvents(view: View | null) {
           sfx('dice', 0.3);
           // what was rolled is shown with the dice in the panel under the board, so there is no toast for it
         }
+      } else if (e.type === 'pick') {
+        if (e.by !== me) toast({ icon: '🎲', text: e.text, tone: 'info' }, 2200);
       } else if (e.type === 'toobig') {
         // you are told in the first person; everyone else reads the name
         const line = e.by === me && e.need != null ? `You rolled ${e.steps} but need exactly ${e.need} to reach the Core. You stay where you are.` : `${e.text}. They stay where they are.`;

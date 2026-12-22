@@ -4,6 +4,7 @@ import { CardFly } from '../CardFly';
 import { color, T_NAME } from '../palette';
 import { TransportIcon } from '../TransportIcon';
 import { UnoCard } from '../UnoCard';
+import { Die } from '../HomeArt';
 import { CARDS, type CardKind } from '../shared/cards';
 import { PORTAL_COST, coords, isStartSpace, portalCoords } from '../shared/board';
 import { bestPrefix, type Pt } from '../shared/trace';
@@ -12,7 +13,6 @@ import type { useGameEvents } from '../useGameEvents';
 import type { Plan, Action, View, PublicPlayer } from '../shared/types';
 
 // pip positions on a 3x3 grid, numbered 0..8 left to right, top to bottom
-const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 /** A fork in the road: the icon for the list of routes. */
 // magnifier: with a plus it zooms back to the move, without one it shows the whole board (a small map frame inside)
 const ZoomIcon = ({ plus = false }: { plus?: boolean }) => (
@@ -26,12 +26,6 @@ const RoutesIcon = () => (
   <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
     <path d="M16 28V17" /><path d="M16 17C16 11 9 11 9 5" /><path d="M16 17C16 11 23 11 23 5" /><path d="M5.5 8.5L9 5l3.5 3.5" /><path d="M19.5 8.5L23 5l3.5 3.5" />
   </svg>
-);
-
-const Die = ({ n }: { n: number }) => (
-  <span className="die" aria-label={`die showing ${n}`}>
-    {Array.from({ length: 9 }, (_, i) => <i key={i} className={PIPS[n]?.includes(i) ? 'pip' : ''} />)}
-  </span>
 );
 
 const ROAD: Record<string, string> = { outer: 'the outer ring', inner: 'the inner ring', footpath: 'the footpath ring', spoke: 'a spoke', core: 'the Core road' };
@@ -369,8 +363,17 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
                   <RoutesIcon />
                 </button>
               ) : <span />}
-              <div className="dice" data-testid="dice">
-                {roll.dice.map((d, i) => <Die key={i} n={d} />)}
+              <div className={`dice${view.dieChoice ? ' pick' : ''}`} data-testid="dice">
+                {view.dieChoice ? roll.dice.map((d, i) => {
+                  const dc = view.dieChoice!, which = d === dc.high ? 'high' : 'low', on = dc.pick === which, ok = which === 'high' ? dc.highOk : dc.lowOk;
+                  return (
+                    <button key={i} className={`pickdie${on ? ' on' : ''}`} role="radio" aria-checked={on} disabled={busy || !ok || !!turn!.tooBig}
+                      onClick={() => { if (!on) void run({ type: 'pick', which }); }} data-testid={`die-${which}`} aria-label={`${which === 'high' ? 'Higher' : 'Lower'} die, ${d}`}>
+                      <Die n={d} plain />
+                      <small>{on ? '✓ Using' : which === 'high' ? 'Higher' : 'Lower'}</small>
+                    </button>
+                  );
+                }) : roll.dice.map((d, i) => <Die key={i} n={d} plain />)}
                 <span className="sum">= {roll.base}{roll.steps !== roll.base ? ` → ${roll.steps}` : ''}{turn!.turbo ? ` +${turn!.turbo}` : ''}</span>
               </div>
               {!turn!.tooBig ? (
@@ -426,7 +429,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
             {current && roll && stage === 'rolled' && (
               <div className="theirroll" data-testid="their-roll">
                 <span>{current.name} rolled</span>
-                <div className="dice">{roll.dice.map((d, i) => <Die key={i} n={d} />)}</div>
+                <div className="dice">{roll.dice.map((d, i) => <Die key={i} n={d} plain className={current.transport === 'B' && roll.dice[0] !== roll.dice[1] && d !== roll.base ? 'unused' : ''} />)}</div>
                 <b>= {roll.steps + (turn?.turbo ?? 0)}</b>
                 {roll.steps !== roll.base && <small>halved by Rain Pain</small>}
                 {(turn?.turbo ?? 0) > 0 && <small>+{turn!.turbo} Turbo</small>}

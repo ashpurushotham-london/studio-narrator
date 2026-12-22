@@ -602,13 +602,22 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
  * The Core needs the exact roll. When the whole roll (Turbo included) is more than the Core needs, the piece stays where it is and
  * the turn passes on, with a short message for everyone. A roll that is too small can still be fixed with Turbo.
  */
+/** How many steps the Core needs when this many steps would be more than that and no exact road in exists; null when the steps are playable. */
+function overshootNeed(room: Room, p: Player, steps: number): number | null {
+  if (!p.hasKey) return null;
+  const need = stepsToCore(room, p, p.space, p.outer, p.lap || p.outer >= halfRing(room.S));
+  if (need >= 999 || steps <= need) return null;
+  if (plansFor(room, p, steps).some((pl) => pl.stopShort !== 'core')) return null; // an exact road in through another open spoke
+  return need;
+}
+
 function waitIfTooBig(room: Room, p: Player): boolean {
   const t = room.turn;
   if (!t || t.stage !== 'rolled' || !t.roll || !p.hasKey) return false;
-  const need = stepsToCore(room, p, p.space, p.outer, p.lap || p.outer >= halfRing(room.S));
   const steps = t.roll.steps + t.turbo;
+  const need = overshootNeed(room, p, steps);
   // not too big (any more): a Turbo card can turn a roll that was too big into one that fits an exact road, so the flag must go
-  if (need >= 999 || steps <= need || plansFor(room, p, steps).some((pl) => pl.stopShort !== 'core')) { t.tooBig = null; return false; }
+  if (need == null) { t.tooBig = null; return false; }
   const text = `${p.name} rolled ${steps} but needs exactly ${need} to reach the Core`;
   t.tooBig = { need, steps };
   if (!t.tooBigSaid) {
@@ -827,13 +836,34 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       settleTransport(room, p); // never roll for a vehicle that is standing where only walkers can go
       const d = () => 1 + Math.floor(rng() * 6);
       const dice = p.transport === 'H' ? [d()] : [d(), d()];
-      const base = p.transport === 'C' ? dice[0] + dice[1] : Math.max(...dice);
-      let steps = base;
-      if (p.rain) { steps = Math.ceil(base / 2); p.rain = false; }
-      t.roll = { dice, base, steps };
+      const halved = p.rain;
+      const adj = (b: number) => (halved ? Math.ceil(b / 2) : b);
+      // a bus takes one of its two dice: the higher by default, and the player can switch to the lower one
+      let pick: 'high' | 'low' = 'high';
+      const choice = p.transport === 'B' && dice[0] !== dice[1];
+      // if the higher die would be more than the Core needs and the lower one is not, the lower one is the one worth taking
+      if (choice && overshootNeed(room, p, adj(Math.max(...dice))) != null && overshootNeed(room, p, adj(Math.min(...dice))) == null) pick = 'low';
+      const base = p.transport === 'C' ? dice[0] + dice[1] : pick === 'low' ? Math.min(...dice) : Math.max(...dice);
+      const steps = adj(base);
+      if (halved) p.rain = false;
+      t.roll = { dice, base, steps, halved, ...(p.transport === 'B' ? { pick } : {}) };
       t.stage = 'rolled';
       emit(room, { type: 'roll', by: p.id, dice, steps, text: `${p.name} rolled ${base}${steps !== base ? `, halved to ${steps} by Rain Pain` : ''}` });
-      log(room, `${p.name} rolls ${dice.join(' + ')}${p.transport === 'B' ? ` and takes ${base}` : p.transport === 'C' ? ` = ${base}` : ''}${steps !== base ? `, halved to ${steps} by Rain Pain` : ''}.`);
+      log(room, `${p.name} rolls ${dice.join(' + ')}${p.transport === 'B' ? ` and takes ${base}${pick === 'low' ? ' (the lower die, so as not to overshoot the Core)' : ''}` : p.transport === 'C' ? ` = ${base}` : ''}${steps !== base ? `, halved to ${steps} by Rain Pain` : ''}.`);
+      waitIfTooBig(room, p);
+      return OK;
+    }
+    case 'pick': {
+      if (t.stage !== 'rolled' || !t.roll) return fail('Roll first.');
+      if (p.transport !== 'B' || t.roll.dice.length < 2 || t.roll.dice[0] === t.roll.dice[1]) return fail('There is no die to choose.');
+      const base = action.which === 'low' ? Math.min(...t.roll.dice) : Math.max(...t.roll.dice);
+      if (base === t.roll.base) return OK;
+      const steps = t.roll.halved ? Math.ceil(base / 2) : base;
+      // a die that would overshoot the Core cannot be picked when the other one does not (that would only throw the turn away)
+      if (overshootNeed(room, p, steps + t.turbo) != null && overshootNeed(room, p, t.roll.steps + t.turbo) == null) return fail('That die is more than the Core needs.');
+      t.roll = { ...t.roll, base, steps, pick: action.which };
+      emit(room, { type: 'pick', by: p.id, steps, text: `${p.name} takes the ${action.which === 'low' ? 'lower' : 'higher'} die: ${base}` });
+      log(room, `${p.name} takes the ${action.which === 'low' ? 'lower' : 'higher'} die (${base}).`);
       waitIfTooBig(room, p);
       return OK;
     }
@@ -1126,6 +1156,12 @@ export function viewFor(room: Room, playerId: string, now: number): View {
   }));
   let plans: Plan[] = [];
   if (mine && t!.stage === 'rolled' && t!.roll) plans = markHits(room, me, rankPlans(room, me, plansFor(room, me, t!.roll.steps + t!.turbo)));
+  let dieChoice: View['dieChoice'] = null;
+  if (mine && t!.stage === 'rolled' && t!.roll && me.transport === 'B' && t!.roll.dice.length === 2 && t!.roll.dice[0] !== t!.roll.dice[1]) {
+    const hi = Math.max(...t!.roll.dice), lo = Math.min(...t!.roll.dice);
+    const at = (b: number) => (t!.roll!.halved ? Math.ceil(b / 2) : b) + t!.turbo;
+    dieChoice = { pick: t!.roll.pick ?? 'high', high: hi, low: lo, highOk: overshootNeed(room, me, at(hi)) == null, lowOk: overshootNeed(room, me, at(lo)) == null };
+  }
   const targets: Record<number, string[]> = {};
   if (mine && t!.stage === 'rolled' && !t!.cardPlayed) me.hand.forEach((k, i) => { targets[i] = cardTargets(room, me, k); });
   // the turn as others may see it: a card still held back is not given away (and Turbo is not counted in until it lands)
@@ -1148,7 +1184,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
-    turn: turnView, trace: mine && t?.stage === 'rolled' ? (t.traced ? markHits(room, me, [{ ...t.traced }])[0] : null) : null, traceOptions: mine && t?.stage === 'rolled' ? markHits(room, me, (t.tracedOptions ?? []).map((x) => ({ ...x }))) : [], traceInfo: mine && t?.stage === 'rolled' ? t.tracedInfo ?? null : null, plans, targets, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
+    turn: turnView, trace: mine && t?.stage === 'rolled' ? (t.traced ? markHits(room, me, [{ ...t.traced }])[0] : null) : null, traceOptions: mine && t?.stage === 'rolled' ? markHits(room, me, (t.tracedOptions ?? []).map((x) => ({ ...x }))) : [], traceInfo: mine && t?.stage === 'rolled' ? t.tracedInfo ?? null : null, plans, targets, dieChoice, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
     spent: Object.entries(room.spent ?? {}).map(([portal, by]) => ({ portal: Number(portal), by })),
     // what a player opened is private: others learn only that a card was drawn, and which portal if (and only if) a key was found there
     events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined, portal: e.found ? e.portal : undefined } : e)),

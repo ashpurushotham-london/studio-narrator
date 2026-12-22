@@ -49,7 +49,7 @@ export interface Turn {
   stage: Stage;
   swapped: boolean;
   cardPlayed: boolean;
-  roll: { dice: number[]; base: number; steps: number } | null;
+  roll: { dice: number[]; base: number; steps: number; halved?: boolean; pick?: 'high' | 'low' } | null; // a bus rolls two dice and takes one of them (pick)
   turbo: number;
   /** the whole roll is more than the Core needs: the piece stays put, but a card can still be played */
   tooBig?: { need: number; steps: number } | null;
@@ -77,7 +77,7 @@ export interface Held {
 
 export interface GameEvent {
   n: number;
-  type: 'hit' | 'dent' | 'bump' | 'card' | 'portal' | 'roll' | 'move' | 'finish' | 'toobig' | 'stuck' | 'pass';
+  type: 'hit' | 'dent' | 'bump' | 'card' | 'portal' | 'roll' | 'pick' | 'move' | 'finish' | 'toobig' | 'stuck' | 'pass';
   by: string; // player id who did it
   to?: string; // player id it happened to
   card?: CardKind;
@@ -142,6 +142,7 @@ export type Action =
   | { type: 'swap'; transport: Transport }
   | { type: 'resolve'; choice: 'skip' | 'go' }
   | { type: 'roll' }
+  | { type: 'pick'; which: 'high' | 'low' }
   | { type: 'card'; index: number; target?: string }
   | { type: 'move'; path: string[] }
   | { type: 'trace'; points: [number, number][] }
@@ -202,6 +203,8 @@ export interface View {
   /** how many of the rolled steps the line covered */
   traceInfo: { drawn: number; total: number } | null;
   targets: Record<number, string[]>; // card index -> players it can be played on
+  /** a bus's two different dice: which one is used, and whether each could be played (not more than the Core needs) */
+  dieChoice: { pick: 'high' | 'low'; high: number; low: number; highOk: boolean; lowOk: boolean } | null;
   canSwap: Transport[];
   deckCount: number;
   finished: string[];

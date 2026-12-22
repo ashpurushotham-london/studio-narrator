@@ -49,20 +49,20 @@ export function Logo() {
 }
 
 /** A die with a few pips, tumbling on the page. */
-export function Die({ n, className = '' }: { n: 1 | 2 | 3 | 4 | 5 | 6; className?: string }) {
+export function Die({ n, className = '', plain = false }: { n: number; className?: string; plain?: boolean }) {
   const id = useId().replace(/:/g, '');
   const P: Record<number, [number, number][]> = {
     1: [[32, 32]], 2: [[20, 20], [44, 44]], 3: [[20, 20], [32, 32], [44, 44]], 4: [[20, 20], [44, 20], [20, 44], [44, 44]],
     5: [[20, 20], [44, 20], [32, 32], [20, 44], [44, 44]], 6: [[20, 18], [44, 18], [20, 32], [44, 32], [20, 46], [44, 46]],
   };
   return (
-    <svg className={`dd-die ${className}`} viewBox="0 0 64 64" aria-hidden>
+    <svg className={`${plain ? 'die-svg' : 'dd-die'} ${className}`} viewBox="0 0 64 64" role="img" aria-label={`die showing ${n}`}>
       <defs>
         <linearGradient id={`d${id}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffffff" /><stop offset="1" stopColor="#cfd6e4" /></linearGradient>
       </defs>
       <rect x="3" y="3" width="58" height="58" rx="14" fill={`url(#d${id})`} stroke="#8d99b4" strokeWidth="2" />
       <rect x="3" y="3" width="58" height="29" rx="14" fill="#fff" opacity=".45" />
-      {P[n].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="5.4" fill={n % 2 ? '#e23b3b' : '#2b7bff'} stroke="#0a1430" strokeOpacity=".25" strokeWidth="1" />)}
+      {(P[n] ?? []).map(([x, y], i) => <circle key={i} cx={x} cy={y} r="5.4" fill={n % 2 ? '#e23b3b' : '#2b7bff'} stroke="#0a1430" strokeOpacity=".25" strokeWidth="1" />)}
     </svg>
   );
 }
@@ -153,6 +153,31 @@ export function Scene() {
       {portal(318, 192, '#ffcf4d', 3)}
       {/* racers on the track */}
       {[[200, '#ff4d6d'], [248, '#2f7bff'], [20, '#ffb703'], [318, '#2fc77a'], [120, '#c77dff']].map(([d, c], i) => car(d as number, c as string, i))}
+    </svg>
+  );
+}
+
+/** One line of the same chrome-and-neon lettering as the logo, for headlines on other pages. */
+export function ChromeText({ text, gold = false, className = '' }: { text: string; gold?: boolean; className?: string }) {
+  const id = useId().replace(/:/g, '');
+  const size = 60, w = Math.round(text.length * size * 0.66) + 36, h = 92;
+  const fill = `url(#f${id})`;
+  const common = { x: 18, y: 66, fontSize: size, textLength: w - 36, lengthAdjust: 'spacingAndGlyphs' as const, strokeLinejoin: 'round' as const };
+  return (
+    <svg className={`dd-chrome ${className}`} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={text}>
+      <defs>
+        <linearGradient id={`f${id}`} x1="0" y1="0" x2="0" y2="1">
+          {gold
+            ? [['0', '#fffbe0'], ['.42', '#ffd95a'], ['.5', '#b87a00'], ['.56', '#ffe58a'], ['1', '#ff9d1c']].map(([o, c]) => <stop key={o} offset={o} stopColor={c} />)
+            : [['0', '#ffffff'], ['.42', '#d9e4f2'], ['.5', '#7e92ac'], ['.56', '#e8f0fa'], ['1', '#9fb1c9']].map(([o, c]) => <stop key={o} offset={o} stopColor={c} />)}
+        </linearGradient>
+        <filter id={`g${id}`} x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="3" /></filter>
+      </defs>
+      <g fontFamily="'Arial Black','Avenir Next Heavy','Helvetica Neue',Impact,sans-serif" fontWeight="900" fontStyle="italic" transform={`skewX(-9) translate(${h * 0.16} 0)`}>
+        <text {...common} fill="#0a1430" stroke="#0a1430" strokeWidth="14" transform="translate(0 4)">{text}</text>
+        <text {...common} fill="none" stroke={gold ? '#ffb703' : '#35d3ff'} strokeWidth="7" filter={`url(#g${id})`}>{text}</text>
+        <text {...common} fill={fill} stroke="#0a1430" strokeWidth="2.4">{text}</text>
+      </g>
     </svg>
   );
 }

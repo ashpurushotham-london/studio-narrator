@@ -163,3 +163,9 @@
 - Marsh and Flood were 9 of 40 cards but can only be played on players in the farmland or on the last road to the Core, so most players held dead cards. The 40-card deck is now Turbo 10 x10, Reverse 10 x6, Shield x5, Invincible x4, Rain Pain x6, Skip x5, Marsh Attack x2, Flood Attack x2 (4 of 40 are Marsh or Flood).
 - Marsh Attack works on any player on the farmland: the spokes between the outer ring and the inner ring and the whole footpath ring, so a walker on the footpath is a valid target. It does not work on the outer ring, the inner ring or the last road to the Core.
 
+## Bus dice choice and the results page (update)
+- **A bus rolls two dice and uses one of them.** The higher die is chosen for you; tap the other die (marked "Lower") to use that one instead, as often as you like before you move or pass. Rain Pain halves whichever die you use, and Turbo 10 adds on top of it. Choosing a die clears any route you had drawn.
+- **Overshooting the Core:** if you hold the key and the higher die would be more than the Core needs while the lower one is not, the lower die is chosen for you (the log says why), and a die that would overshoot cannot be picked when the other one does not. Only when both dice overshoot is the chance skipped.
+- Cars still add both dice, and walkers roll one die, so only a bus has a choice. Two equal dice offer no choice. Other players see "X takes the lower die: 3" and the dice they rolled with the unused one dimmed.
+- **Results page:** golden-hour sky with sunburst rays and a chequered flag strip, the small Dice & Drift logo, a chrome headline (YOU WON!, 2ND PLACE or RACE OVER), a winner card with the winner's colour and piece, a metallic gold, silver and bronze podium with each player's coloured piece, anyone still racing when it ended, and a PLAY AGAIN button for the host.
+

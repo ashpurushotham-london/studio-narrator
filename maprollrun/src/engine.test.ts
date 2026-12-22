@@ -475,6 +475,68 @@ describe('portals and laps', () => {
       expect(targets(), space).not.toContain(b.id);
     }
   });
+  it('a bus takes the higher die by default and can switch to the lower one', () => {
+    const dice = (...v: number[]) => { let i = 0; return () => (v[i++] - 1 + 0.01) / 6; };
+    const { room } = game(4, 3);
+    const p = cur(room);
+    p.transport = 'B'; p.space = 'R6'; p.hand = [];
+    must(act(room, p.id, { type: 'roll' }, 0, dice(5, 2)));
+    expect(room.turn!.roll).toMatchObject({ dice: [5, 2], base: 5, steps: 5, pick: 'high' });
+    expect(viewFor(room, p.id, 0).dieChoice).toEqual({ pick: 'high', high: 5, low: 2, highOk: true, lowOk: true });
+    // switching to the lower die changes the roll and the routes, and a drawn route is forgotten
+    const before = viewFor(room, p.id, 0).plans.map((x) => x.dest).join();
+    room.turn!.tracedInfo = { drawn: 3, total: 5 };
+    must(act(room, p.id, { type: 'pick', which: 'low' }, 0, dice()));
+    expect(room.turn!.roll).toMatchObject({ base: 2, steps: 2, pick: 'low' });
+    expect(room.turn!.tracedInfo).toBeFalsy();
+    expect(viewFor(room, p.id, 0).plans.map((x) => x.dest).join()).not.toBe(before);
+    expect(room.events!.some((e) => e.type === 'pick' && e.by === p.id)).toBe(true);
+    must(act(room, p.id, { type: 'pick', which: 'high' }, 0, dice()));
+    expect(room.turn!.roll!.steps).toBe(5);
+    // Turbo adds on top of whichever die is used
+    p.hand = ['turbo'];
+    must(act(room, p.id, { type: 'card', index: 0 }, 0, dice()));
+    must(act(room, p.id, { type: 'pick', which: 'low' }, 0, dice()));
+    expect(room.turn!.roll!.steps + room.turn!.turbo).toBe(12);
+  });
+  it('Rain Pain halves whichever die the bus picks, and only a bus with two different dice has a choice', () => {
+    const dice = (...v: number[]) => { let i = 0; return () => (v[i++] - 1 + 0.01) / 6; };
+    const { room } = game(4, 3);
+    const p = cur(room);
+    p.transport = 'B'; p.space = 'R6'; p.rain = true;
+    must(act(room, p.id, { type: 'roll' }, 0, dice(6, 3)));
+    expect(room.turn!.roll).toMatchObject({ base: 6, steps: 3 });
+    must(act(room, p.id, { type: 'pick', which: 'low' }, 0, dice()));
+    expect(room.turn!.roll).toMatchObject({ base: 3, steps: 2 });
+    // two equal dice: nothing to choose; a car and a walker never choose
+    const g = game(4, 5);
+    const q = cur(g.room);
+    q.transport = 'B'; q.space = 'R6';
+    must(act(g.room, q.id, { type: 'roll' }, 0, dice(4, 4)));
+    expect(viewFor(g.room, q.id, 0).dieChoice).toBeNull();
+    expect(act(g.room, q.id, { type: 'pick', which: 'low' }, 0, dice()).ok).toBe(false);
+    const h = game(4, 6);
+    const w = cur(h.room);
+    w.transport = 'C'; w.space = 'R6';
+    must(act(h.room, w.id, { type: 'roll' }, 0, dice(2, 5)));
+    expect(h.room.turn!.roll!.base).toBe(7);
+    expect(viewFor(h.room, w.id, 0).dieChoice).toBeNull();
+    expect(act(h.room, w.id, { type: 'pick', which: 'low' }, 0, dice()).ok).toBe(false);
+  });
+  it('a bus one space from the Core takes the lower die when the higher one would overshoot, and cannot pick the one that does', () => {
+    const dice = (...v: number[]) => { let i = 0; return () => (v[i++] - 1 + 0.01) / 6; };
+    const { room } = game(4, 3);
+    const p = cur(room);
+    for (const o of room.players) { o.hasKey = false; o.lap = false; }
+    p.hasKey = true; p.lap = true; p.outer = 30; p.transport = 'B'; p.space = `C${p.spoke}`; p.hand = [];
+    must(act(room, p.id, { type: 'roll' }, 0, dice(5, 1)));
+    expect(room.turn!.roll).toMatchObject({ base: 1, pick: 'low' });
+    expect(room.turn!.tooBig).toBeFalsy();
+    const dc = viewFor(room, p.id, 0).dieChoice!;
+    expect(dc).toMatchObject({ pick: 'low', highOk: false, lowOk: true });
+    expect(act(room, p.id, { type: 'pick', which: 'high' }, 0, dice()).ok).toBe(false);
+    expect(room.turn!.roll!.base).toBe(1);
+  });
   it('a walker at the start sees a real shortcut among its three likeliest routes, next to the outer ring', () => {
     const { room } = game(6, 3);
     const p = cur(room);

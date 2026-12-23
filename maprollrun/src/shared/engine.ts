@@ -304,13 +304,17 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
     const pr = parse(s.space);
     if (pr.t === 'R' && pr.n % 6 === 3 && s.half) {
       const j = (pr.n - 3) / 6;
-      if (myPortals.includes(j) && !s.visited.includes(j) && s.left >= PORTAL_COST[p.transport] && (!near || s.free || near(`P${j}`))) {
-        moved = true;
+      // a car or bus has no choice: every access key portal its road passes is opened (a walker may choose to walk on by)
+      const forced = p.transport !== 'H';
+      if (myPortals.includes(j) && !s.visited.includes(j) && s.left >= PORTAL_COST[p.transport] && (forced || !near || s.free || near(`P${j}`))) {
         const after: Sim = { ...s, left: s.left - PORTAL_COST[p.transport], visited: [...s.visited, j], hasKey: s.hasKey || p.keyPortal === j, path: [...s.path, `P${j}`], portals: [...s.portals, j] };
-        if (!(coreOnly && lb(s.space, s.outer, s.lap) > after.left)) { // (with a roll bigger than the shortest way in, only portals that still leave time to get in)
-        if (guide && !s.free && guide.endZone(`P${j}`)) after.free = true; // a line that ends at the portal: the game finishes the road from here
-        go(after);
-        }
+        const fits = !(coreOnly && lb(s.space, s.outer, s.lap) > after.left); // (with a roll bigger than the shortest way in, only portals that still leave time to get in)
+        if (fits) {
+          moved = true;
+          if (guide && !s.free && guide.endZone(`P${j}`)) after.free = true; // a line that ends at the portal: the game finishes the road from here
+          go(after);
+          if (forced) return;
+        } else moved = true;
       }
     }
     const unl = s.lap && s.hasKey;
@@ -611,6 +615,16 @@ function overshootNeed(room: Room, p: Player, steps: number): number | null {
   return need;
 }
 
+/** A Turbo that would carry the roll past the exact way into the Core only wastes the card and the move: say so instead of playing it. */
+function turboWasted(room: Room, p: Player): string | null {
+  const t = room.turn;
+  if (!t || t.stage !== 'rolled' || !t.roll || !p.hasKey) return null;
+  const steps = t.roll.steps + t.turbo + 10;
+  const need = overshootNeed(room, p, steps);
+  if (need == null) return null;
+  return `Turbo would make this ${steps}, but the Core needs exactly ${need} (no other open road fits either), so the move and the card would both be wasted. Keep it for later.`;
+}
+
 function waitIfTooBig(room: Room, p: Player): boolean {
   const t = room.turn;
   if (!t || t.stage !== 'rolled' || !t.roll || !p.hasKey) return false;
@@ -670,6 +684,8 @@ function playCard(room: Room, p: Player, index: number, targetId: string | undef
     if (!targetId || !cardTargets(room, p, kind).includes(targetId)) return fail('Pick a valid player for this card.');
     target = byId(room, targetId)!;
   }
+  const waste = kind === 'turbo' ? turboWasted(room, p) : null;
+  if (waste) return fail(waste);
   p.hand.splice(index, 1);
   room.discard.push(kind);
   t.cardPlayed = true;
@@ -1084,8 +1100,10 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
     pl.kind = d === 'CORE' || d[0] === 'C' ? 'core' : d[0] === 'R' ? 'outer' : d[0] === 'I' ? 'inner' : d[0] === 'M' ? 'footpath' : 'spoke';
     let togo = stepsToCore(room, p, d, pl.outer ?? p.outer, pl.lap ?? p.lap);
     // while the key is hidden the way to the Core runs by a portal: a move that leaves you far from every unopened portal is not progress
-    if (!p.hasKey && pl.portals.length === 0 && unvisitedList.length > 0) {
-      const best = viaPortalCost(room, p, d, pl.outer ?? p.outer, unvisitedList);
+    // (a move that opens a portal is judged by the portals it leaves: the nearest of those, not the Core, is what comes next)
+    const left = unvisitedList.filter((j) => !pl.portals.includes(j));
+    if (!p.hasKey && left.length > 0) {
+      const best = viaPortalCost(room, p, d, pl.outer ?? p.outer, left);
       if (best < Infinity) togo = best;
     }
     // keys: each portal still unopened is expected extra work; a visit also pays a card. Never uses where the key really is.
@@ -1117,24 +1135,28 @@ function rankPlans(room: Room, p: Player, plans: Plan[]): Plan[] {
       return [lead, ...sorted.filter((pl) => pl !== lead)];
     }
   }
+  if (p.transport === 'H') {
+    // A walker is shown only the moves that leave it closest to its goal (the nearest access key portal while the key is hidden, the Core
+    // once it is in hand): every route that leaves the fewest steps to go, one route for each place it ends up, and at most three of those.
+    // Every other road is still behind the routes button, and any line can still be drawn.
+    const ringUse = (pl: Plan) => pl.path.filter((x) => x[0] === 'R').length;
+    const best = Math.min(...pool.map((pl) => pl.rest!));
+    const byDest = new Map<string, Plan>();
+    for (const pl of pool.filter((x) => x.rest === best)) {
+      const d = pl.bump ? pl.bounceTo! : pl.dest;
+      const have = byDest.get(d);
+      if (!have || ringUse(pl) < ringUse(have) || (ringUse(pl) === ringUse(have) && KIND_ORDER[pl.kind!] < KIND_ORDER[have.kind!])) byDest.set(d, pl);
+    }
+    for (const pl of [...byDest.values()].sort((x, y) => (KIND_ORDER[x.kind!] - KIND_ORDER[y.kind!]) || (ringUse(x) - ringUse(y)))) take(pl);
+    if (picked.length === 0) take(pool.slice().sort(fewest)[0]);
+    return [...picked, ...sorted.filter((pl) => !picked.includes(pl))];
+  }
   if (!p.hasKey) {
     const most = Math.max(0, ...pool.map((pl) => pl.portals.length));
     if (most > 0) take(pool.filter((pl) => pl.portals.length === most).sort(fewest)[0]);
     else take(pool.filter((pl) => pl.stopsAtPortal != null).sort(fewest)[0]);
   } else {
     take(pool.filter((pl) => pl.dest === 'CORE').sort(fewest)[0]);
-  }
-  if (p.transport === 'H') {
-    // a walker's likeliest moves: the one that leaves the fewest steps, then a real shortcut (the inner ring, then the footpath ring),
-    // with the outer ring always among them so a walker can also pass vehicles on the road
-    const ringUse = (pl: Plan) => pl.path.filter((x) => x[0] === 'R').length;
-    // of two shortcuts that leave the same distance, the one that stays on the shortcut (less ring) is the real shortcut
-    const bestOf = (kind: Plan['kind']) => pool.filter((pl) => pl.kind === kind && !picked.includes(pl)).sort((x, y) => (x.rest! - y.rest!) || (ringUse(x) - ringUse(y)) || (KIND_ORDER[x.kind!] - KIND_ORDER[y.kind!]))[0];
-    take(pool.slice().sort(fewest)[0]);
-    take(bestOf('inner'));
-    if (!picked.some((x) => x.kind === 'outer')) take(bestOf('outer'));
-    take(bestOf('footpath'));
-    take(bestOf('spoke'));
   }
   const outers = pool.filter((pl) => pl.kind === 'outer' && !picked.includes(pl));
   take((outers.some((pl) => pl.portals.length === 0) && picked.some((x) => x.portals.length > 0) ? outers.filter((pl) => pl.portals.length === 0) : outers).sort(fewest)[0]);
@@ -1162,6 +1184,8 @@ export function viewFor(room: Room, playerId: string, now: number): View {
     const at = (b: number) => (t!.roll!.halved ? Math.ceil(b / 2) : b) + t!.turbo;
     dieChoice = { pick: t!.roll.pick ?? 'high', high: hi, low: lo, highOk: overshootNeed(room, me, at(hi)) == null, lowOk: overshootNeed(room, me, at(lo)) == null };
   }
+  const cardWarn: Record<number, string> = {};
+  if (mine && t!.stage === 'rolled' && !t!.cardPlayed) me.hand.forEach((k, i) => { if (k === 'turbo') { const w = turboWasted(room, me); if (w) cardWarn[i] = w; } });
   const targets: Record<number, string[]> = {};
   if (mine && t!.stage === 'rolled' && !t!.cardPlayed) me.hand.forEach((k, i) => { targets[i] = cardTargets(room, me, k); });
   // the turn as others may see it: a card still held back is not given away (and Turbo is not counted in until it lands)
@@ -1184,7 +1208,7 @@ export function viewFor(room: Room, playerId: string, now: number): View {
       hand: me.hand, spoke: me.spoke, portals: room.phase === 'lobby' ? [] : portalsFor(me.spoke, room.S), visited: me.visited,
       keyFound: me.hasKey, unlocked: unlocked(me), outerNeeded: halfRing(room.S), outer: me.outer,
     },
-    turn: turnView, trace: mine && t?.stage === 'rolled' ? (t.traced ? markHits(room, me, [{ ...t.traced }])[0] : null) : null, traceOptions: mine && t?.stage === 'rolled' ? markHits(room, me, (t.tracedOptions ?? []).map((x) => ({ ...x }))) : [], traceInfo: mine && t?.stage === 'rolled' ? t.tracedInfo ?? null : null, plans, targets, dieChoice, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
+    cardWarn, turn: turnView, trace: mine && t?.stage === 'rolled' ? (t.traced ? markHits(room, me, [{ ...t.traced }])[0] : null) : null, traceOptions: mine && t?.stage === 'rolled' ? markHits(room, me, (t.tracedOptions ?? []).map((x) => ({ ...x }))) : [], traceInfo: mine && t?.stage === 'rolled' ? t.tracedInfo ?? null : null, plans, targets, dieChoice, canSwap, deckCount: room.deck.length, finished: room.finished, log: room.log.slice(-25), blockers: (room.blockers ?? []).map((b) => ({ id: b.id, space: b.space, gen: b.gen, leaving: b.leaving != null })),
     spent: Object.entries(room.spent ?? {}).map(([portal, by]) => ({ portal: Number(portal), by })),
     // what a player opened is private: others learn only that a card was drawn, and which portal if (and only if) a key was found there
     events: (room.events ?? []).slice(-25).map((e) => (e.type === 'portal' && e.by !== playerId ? { ...e, card: undefined, portal: e.found ? e.portal : undefined } : e)),

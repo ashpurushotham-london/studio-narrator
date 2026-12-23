@@ -168,6 +168,9 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
     else setSel(i);
   };
 
+  /** Tapping a play button on the board moves there at once: every route is already drawn. */
+  const go = (i: number) => { if (!busy) void run({ type: 'move', path: view.plans[i].path }); };
+
   // The game already orders the routes: while your key is hidden the ones opening portals come first (most portals at the very top),
   // after the key the road to the Core comes first, and running into a roadblock always comes last.
   const shown = view.plans.map((p, i) => ({ p, i })).filter((x) => all || !!x.p.top);
@@ -249,7 +252,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
 
       <section className={`cardbar ${view.you.hand.length > 5 ? 'scroll' : ''}`} data-testid="hand" aria-label="Your power cards">
         {view.you.hand.map((k, i) => {
-          const playable = mine && stage === 'rolled' && !turn!.cardPlayed && (view.targets[i] ?? []).length > 0;
+          const playable = mine && stage === 'rolled' && !turn!.cardPlayed && (view.targets[i] ?? []).length > 0 && !view.cardWarn?.[i];
           const locked = !(mine && stage === 'rolled' && !turn!.cardPlayed); // a card can only be played after you roll
           return (
             <button key={i} className={`ucardbtn ${playable ? 'ready' : ''} ${locked ? 'locked' : ''} ${card === i ? 'open' : ''} ${newFrom != null && i >= newFrom ? 'new' : ''}`} onClick={() => setCard(card === i ? null : i)} aria-label={CARDS[k].name}>
@@ -278,6 +281,7 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
         visible={turn?.tooBig ? [] : drawMode ? (choosing ? view.traceOptions.map((_, i) => i) : [0]) : shown.map((x) => x.i)}
         sel={drawMode ? (choosing ? optSel : view.trace ? 0 : null) : sel}
         onPick={drawMode ? (choosing ? pickOption : undefined) : pick}
+        onGo={drawMode || turn?.tooBig ? undefined : go}
         drawing={drawMode && mine && stage === 'rolled' && !going && !choosing}
         ghost={drawMode && !going && !choosing ? live : []}
         onLive={onLive}
@@ -472,9 +476,9 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
       {card != null && view.you.hand[card] && (() => {
         const k = view.you.hand[card];
         const t = view.targets[card] ?? [];
-        const playable = mine && stage === 'rolled' && !turn!.cardPlayed && t.length > 0;
+        const playable = mine && stage === 'rolled' && !turn!.cardPlayed && t.length > 0 && !view.cardWarn?.[card];
         // before the roll (or off turn) the card cannot be played: say so loudly, and keep what the card does quiet
-        const lockedWhy = !mine ? '⏳ Wait for your turn. You can play a card after you roll.' : stage !== 'rolled' ? '🎲 Roll the dice to play this card' : turn!.cardPlayed ? 'You already played a card this turn.' : null;
+        const lockedWhy = !mine ? '⏳ Wait for your turn. You can play a card after you roll.' : stage !== 'rolled' ? '🎲 Roll the dice to play this card' : turn!.cardPlayed ? 'You already played a card this turn.' : view.cardWarn?.[card!] ?? null;
         const why = lockedWhy ?? noTargetReason(view, k);
         return (
           <div className="sheet-wrap" onClick={() => setCard(null)}>

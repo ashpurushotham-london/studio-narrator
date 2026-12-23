@@ -18,6 +18,8 @@ interface Props {
   visible?: number[]; // indices of plans to draw
   sel?: number | null;
   onPick?: (planIndex: number) => void;
+  /** tapping a play button that leads to one route moves there at once, and every route is drawn from the start */
+  onGo?: (planIndex: number) => void;
   blockers?: BlockerView[];
   turnId?: string | null;
   bursts?: Burst[];
@@ -81,7 +83,7 @@ function useViewBox(target: number[]) {
   return vb;
 }
 
-export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, turnId, bursts = [], blockers = [], spent = [], anims = [], cardFx = [], wide = false, drawing = false, verdict = null, onStroke, onLive, ghost = [], zoomAt = null, onZoomAt }: Props) {
+export function Board({ S, players, youId, portals, visited, plans = [], visible, sel = null, onPick, onGo, turnId, bursts = [], blockers = [], spent = [], anims = [], cardFx = [], wide = false, drawing = false, verdict = null, onStroke, onLive, ghost = [], zoomAt = null, onZoomAt }: Props) {
   const N = ringLen(S);
   const you = players.find((p) => p.id === youId);
   const ownSpoke = you?.spoke ?? 0;
@@ -272,7 +274,7 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         const seen = visited.includes(j);
         const by = spent.find((x) => x.portal === j)?.by;
         const finder = by ? players.find((p) => p.id === by) : undefined;
-        const fi = finder ? players.indexOf(finder) : -1;
+        const fc = finder ? color(finder.color) : '';
         const label = finder ? (finder.id === youId ? 'You' : finder.name.length > 7 ? finder.name.slice(0, 6) + '…' : finder.name) : '';
         const w = label.length * 11 + 22;
         const dy = c.y - CENTER.y;
@@ -282,12 +284,12 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         return (
           <g key={j} opacity={open || finder ? 1 : 0.5} data-testid={finder ? `spent-${j}` : undefined}>
             <line x1={r.x} y1={r.y} x2={c.x} y2={c.y} stroke="#8a6d1d" strokeWidth="7" strokeLinecap="round" />
-            {finder && <circle cx={c.x} cy={c.y} r="36" fill="none" stroke={color(fi)} strokeWidth="3.5" opacity=".55" className="pulse" />}
-            <circle cx={c.x} cy={c.y} r="26" fill={finder ? color(fi) : seen ? '#dcdcdc' : open ? '#ffd23f' : '#f3e7b0'} stroke={finder ? '#fff' : '#6b5310'} strokeWidth="4" filter="url(#shadow)" />
+            {finder && <circle cx={c.x} cy={c.y} r="36" fill="none" stroke={fc} strokeWidth="3.5" opacity=".55" className="pulse" />}
+            <circle cx={c.x} cy={c.y} r="26" fill={finder ? fc : seen ? '#dcdcdc' : open ? '#ffd23f' : '#f3e7b0'} stroke={finder ? '#fff' : '#6b5310'} strokeWidth="4" filter="url(#shadow)" />
             <text x={c.x} y={c.y + 10} textAnchor="middle" fontSize="27">{finder ? '🔑' : seen ? '✖' : '🗝️'}</text>
             {finder && (
               <g>
-                <rect x={tx - w / 2} y={ty - 14} width={w} height="28" rx="14" fill={color(fi)} stroke="#fff" strokeWidth="2.5" />
+                <rect x={tx - w / 2} y={ty - 14} width={w} height="28" rx="14" fill={fc} stroke="#fff" strokeWidth="2.5" />
                 <text x={tx} y={ty + 6} textAnchor="middle" fontSize="17" fontWeight="900" fill="#fff">{label}</text>
               </g>
             )}
@@ -363,6 +365,13 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         </g>
       )}
 
+      {/* every route on offer is drawn from the start, so a tap on its play button needs no preview */}
+      {onGo && !drawing && you && [...destGroups.values()].flat().filter((i) => i !== sel).map((i) => (
+        <polyline key={`route-${i}`} pointerEvents="none"
+          points={[coords(you.space, S), ...plans[i].path.map((id) => pos(id, S))].map((c) => `${c.x},${c.y}`).join(' ')}
+          fill="none" stroke="#22d3ee" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.95" strokeDasharray="1 15" />
+      ))}
+
       {/* selected route */}
       {selected && (
         <polyline
@@ -410,10 +419,22 @@ export function Board({ S, players, youId, portals, visited, plans = [], visible
         const c = pos(dest, S);
         const isSel = sel != null && idxs.includes(sel);
         return (
-          <g key={dest} onClick={() => onPick?.(isSel && idxs.length > 1 ? idxs[(idxs.indexOf(sel!) + 1) % idxs.length] : idxs[0])} style={{ cursor: 'pointer' }} data-testid={`dest-${dest}`}>
+          <g key={dest} onClick={() => (onGo && idxs.length === 1 ? onGo(idxs[0]) : onPick?.(isSel && idxs.length > 1 ? idxs[(idxs.indexOf(sel!) + 1) % idxs.length] : idxs[0]))} style={{ cursor: 'pointer' }} data-testid={`dest-${dest}`}>
             <circle cx={c.x} cy={c.y} r="36" fill="transparent" />
             <circle cx={c.x} cy={c.y} r="31" fill={isSel ? '#ff3d81' : '#ffffff'} fillOpacity={isSel ? 0.97 : 0.9} stroke="#ff3d81" strokeWidth="5" className={isSel ? '' : 'pulse'} filter="url(#shadow)" />
             <text x={c.x} y={c.y + 9} textAnchor="middle" fontSize="25" fontWeight="900" fill={isSel ? '#fff' : '#ff3d81'}>{idxs.length > 1 ? idxs.length + '×' : plans[idxs[0]].bump ? '💥' : plans[idxs[0]].stopShort === 'bus' ? '💢' : plans[idxs[0]].stopShort ? '✋' : '▶'}</text>
+            {onGo && !drawing && (() => {
+              const txt = idxs.length === 1 ? 'Move here' : 'Pick a route';
+              const w = txt.length * 12.5 + 24;
+              const lx = Math.max(w / 2 + 3, Math.min(BOARD_W - w / 2 - 3, c.x));
+              const ly = c.y < 95 ? c.y + 58 : c.y - 56;
+              return (
+                <g pointerEvents="none" data-testid="move-label">
+                  <rect x={lx - w / 2} y={ly - 15} width={w} height="30" rx="15" fill="#ffd23f" stroke="#fff" strokeWidth="3" filter="url(#shadow)" />
+                  <text x={lx} y={ly + 7} textAnchor="middle" fontSize="19" fontWeight="900" fill="#4a3300">{txt}</text>
+                </g>
+              );
+            })()}
           </g>
         );
       })}

@@ -429,9 +429,35 @@ describe('portals and laps', () => {
     q.transport = 'H'; q.space = `I${q.spoke}.0`; q.hand = ['turbo'];
     r2.turn!.stage = 'rolled'; r2.turn!.roll = { dice: [6], base: 6, steps: 6 };
     r2.turn!.tooBig = { need: 2, steps: 6 }; r2.turn!.tooBigSaid = true;
-    must(act(r2, q.id, { type: 'card', index: 0 }, 0, g2));
+    // the Turbo is refused and kept: it would only make 16, and nothing fits that
+    expect(viewFor(r2, q.id, 0).cardWarn[0]).toBeTruthy();
+    expect(act(r2, q.id, { type: 'card', index: 0 }, 0, g2).ok).toBe(false);
+    expect(q.hand).toEqual(['turbo']);
+    expect(r2.turn!.turbo).toBe(0);
     expect(r2.turn!.tooBig).toBeTruthy();
-    expect(r2.turn!.tooBig!.steps).toBe(16);
+  });
+  it('a Turbo that cannot make an exact road into the Core is refused and kept, and one that can is played', () => {
+    const { room, rng } = game(4, 3);
+    const p = cur(room);
+    const via = (steps: number) => plansFor(room, p, steps).some((x) => x.dest === 'CORE');
+    for (const o of room.players) { o.hasKey = true; o.lap = true; o.half = true; o.outer = 30; }
+    // one space short of home, in a car, with the other homes 12 spaces apart: 7 gets in by the own spoke, 1 + 12 + 6 = 19 by the next one
+    p.transport = 'C'; p.space = `R${(6 * p.spoke + 47) % 48}`; p.hand = ['turbo'];
+    expect(via(7)).toBe(true);
+    expect(via(19)).toBe(true);
+    expect(via(18)).toBe(false);
+    // a roll of 8 is too big, and a Turbo making it 18 fits nothing: the card stays in the hand
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [4, 4], base: 8, steps: 8 }; room.turn!.turbo = 0; room.turn!.tooBig = { need: 7, steps: 8 }; room.turn!.tooBigSaid = true;
+    expect(viewFor(room, p.id, 0).cardWarn[0]).toContain('exactly 7');
+    expect(act(room, p.id, { type: 'card', index: 0 }, 0, rng).ok).toBe(false);
+    expect(p.hand).toEqual(['turbo']);
+    expect(room.turn!.turbo).toBe(0);
+    // a roll of 9 with Turbo is 19, an exact road in through the next spoke: the card is played and the road is offered
+    room.turn!.roll = { dice: [4, 5], base: 9, steps: 9 }; room.turn!.tooBig = { need: 7, steps: 9 };
+    expect(viewFor(room, p.id, 0).cardWarn[0]).toBeUndefined();
+    must(act(room, p.id, { type: 'card', index: 0 }, 0, rng));
+    expect(room.turn!.tooBig).toBeFalsy();
+    expect(viewFor(room, p.id, 0).plans.some((x) => x.dest === 'CORE')).toBe(true);
   });
   it('with the key hidden and a portal in reach, the route opening the most portals is the only one offered by default', () => {
     const { room } = game(4, 3);
@@ -448,18 +474,21 @@ describe('portals and laps', () => {
       expect(top.length).toBe(1);
       expect(top[0].portals.length).toBe(most);
       expect(v.plans[0]).toBe(top[0]);
-      // everything else is still there, behind the routes button
-      expect(v.plans.length).toBeGreaterThan(1);
+      // a walker still has every other road behind the routes button; a car or bus has no other road: it must open the portals it passes
+      if (transport === 'H') expect(v.plans.length).toBeGreaterThan(1);
+      else expect(v.plans.every((x) => x.portals.length === most)).toBe(true);
       if (most > 1) multi++; else single++;
     }
     expect(single).toBeGreaterThan(0);
     expect(multi).toBeGreaterThan(0); // a long roll can open several portals in one go
-    // once the key is found nothing pushes portal visits: the usual three likeliest routes come back
+    // once the key is found a walker is no longer pushed to portals: the routes leaving it closest to the Core come first
     p.hasKey = true; p.lap = false; p.outer = 0;
     p.transport = 'H'; p.space = 'R0'; room.turn!.roll = { dice: [13], base: 13, steps: 13 };
     const after = viewFor(room, p.id, 0);
     expect(after.plans.length).toBeGreaterThan(3);
-    expect(after.plans.filter((x) => x.top).length).toBe(3);
+    const tops = after.plans.filter((x) => x.top);
+    expect(tops.length).toBeGreaterThanOrEqual(1);
+    expect(tops.length).toBeLessThanOrEqual(3);
   });
   it('Marsh Attack works on a walker on the footpath ring and on the farmland spokes, but not on the ring or the inner roads', () => {
     const { room } = game(4, 3);
@@ -537,21 +566,27 @@ describe('portals and laps', () => {
     expect(act(room, p.id, { type: 'pick', which: 'high' }, 0, dice()).ok).toBe(false);
     expect(room.turn!.roll!.base).toBe(1);
   });
-  it('a walker at the start sees a real shortcut among its three likeliest routes, next to the outer ring', () => {
+  it('a walker is shown only the routes that leave it closest to its goal, one for each place it can end up', () => {
     const { room } = game(6, 3);
     const p = cur(room);
-    p.transport = 'H'; p.space = startSpace(p.spoke);
-    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [3], base: 3, steps: 3 }; room.turn!.turbo = 10;
-    const top = viewFor(room, p.id, 0).plans.filter((x) => x.top);
-    expect(top.length).toBe(3);
-    expect(top.some((x) => x.kind === 'outer')).toBe(true);
-    // straight down the spoke and round the inner ring, with no outer ring used
-    expect(top.some((x) => x.kind === 'inner' && !x.path.some((i) => i[0] === 'R'))).toBe(true);
-    // a shortcut that skips the first half is not judged as if no outer ring had ever been driven
-    const all = viewFor(room, p.id, 0).plans;
-    const ring = Math.min(...all.filter((x) => x.kind === 'outer').map((x) => x.rest!));
-    const inner = Math.min(...all.filter((x) => x.kind === 'inner').map((x) => x.rest!));
-    expect(inner - ring).toBeLessThan(10);
+    const ringUse = (x: { path: string[] }) => x.path.filter((i) => i[0] === 'R').length;
+    let checked = 0;
+    for (const at of [0, 6, 12, 20, 30, 40]) for (const roll of [3, 6, 9, 13, 18]) for (const key of [false, true]) {
+      p.transport = 'H'; p.space = `R${at}`; p.half = at >= 24; p.outer = at; p.lap = key && at >= 24; p.hasKey = key; p.visited = [];
+      room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [roll], base: roll, steps: roll }; room.turn!.turbo = 0;
+      const v = viewFor(room, p.id, 0);
+      const top = v.plans.filter((x) => x.top);
+      if (top.length === 0) continue;
+      checked++;
+      expect(top.length).toBeLessThanOrEqual(3);
+      // none of them is further from the goal than any other route
+      const portalLead = !key && top.length === 1 && top[0].portals.length > 0;
+      if (!portalLead) { const best = Math.min(...v.plans.filter((x) => !x.bump).map((x) => x.rest!)); for (const x of top) expect(x.rest).toBe(best); }
+      // never two routes to the same place
+      expect(new Set(top.map((x) => x.dest)).size).toBe(top.length);
+      void ringUse;
+    }
+    expect(checked).toBeGreaterThan(30);
   });
   it('a key holder one space short of home who rolls too much waits, instead of riding on past home', () => {
     const { room } = game(3, 6);
@@ -686,14 +721,19 @@ describe('access keys and portals', () => {
     expect(checked).toBeGreaterThanOrEqual(10); // the check really ran for all three transports
   });
 
-  it('once the key is found, no portal is offered among the likeliest routes: the road to the Core comes first', () => {
+  it('a car or bus opens every portal on its road, even once its key has been found', () => {
     const { room } = game(4, 3, 'first', true);
     const p = cur(room);
     p.half = true; p.hasKey = true; p.transport = 'C'; p.space = 'R20'; p.outer = 26;
     p.visited = [p.keyPortal];
+    const others = openPortals(room, p).filter((j) => !p.visited.includes(j));
+    expect(others.length).toBeGreaterThan(0);
     room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [5, 5], base: 10, steps: 10 }; room.turn!.turbo = 0;
     const plans = viewFor(room, p.id, 0).plans;
-    expect(plans.filter((x) => x.top).every((x) => x.portals.length === 0)).toBe(true);
+    expect(plans.length).toBeGreaterThan(0);
+    // the road from R20 passes the portal at R27: there is no way round it
+    expect(plans.every((x) => x.portals.length > 0 || x.stopsAtPortal != null || x.stopShort || x.bump)).toBe(true);
+    expect(plans.some((x) => x.portals.length > 0)).toBe(true);
   });
 });
 
@@ -848,17 +888,17 @@ describe('drawing a route', () => {
     expect(r2.turn!.tracedOptions!.length).toBe(1);
   });
 
-  it('a line that dips out to a portal visits it, one that only skims past does not, and a line through two visits both', () => {
+  it('a walker\'s line that dips out to a portal visits it, one that only skims past does not, and a line through two visits both', () => {
     const { room, rng } = game(4, 5, 'first', true);
     const p = cur(room);
-    p.transport = 'C'; p.half = true; p.outer = 30; p.visited = []; p.hasKey = false;
+    p.transport = 'H'; p.half = true; p.outer = 30; p.visited = []; p.hasKey = false;
     const open = openPortals(room, p);
     const j = open.find((x) => open.includes((x + 1) % room.S))!;
     p.space = `R${6 * j + 3}`; // standing on a portal's ring space: a visit costs 2 (one in, one out)
     rolled(room, 12);
     const ring = (from: number, n: number) => Array.from({ length: n }, (_, i) => `R${(from + 1 + i) % ringLen(room.S)}`);
     const here = 6 * j + 3;
-    // out to the portal, back, then ten spaces along the ring: 2 + 10 = 12
+    // out to the portal, back, then ten spaces along the ring: 2 + 10 = 12 (a walker may walk on by the next portal)
     must(act(room, p.id, { type: 'trace', points: draw(room, p.space, [`P${j}`, ...ring(here, 10)], 5, 1) }, 0, rng));
     expect(room.turn!.traced!.portals).toEqual([j]);
     expect(room.turn!.tracedInfo).toEqual({ drawn: 12, total: 12 }); // a portal visit counts as the 2 steps it costs
@@ -868,7 +908,21 @@ describe('drawing a route', () => {
     // out to the first portal, along the ring and out to the next one: 2 + 6 + 2, and the game fills in the last 2 steps
     must(act(room, p.id, { type: 'trace', points: draw(room, p.space, [`P${j}`, ...ring(here, 6), `P${j + 1}`], 5, 3) }, 0, rng));
     expect(room.turn!.traced!.portals).toEqual([j, j + 1]);
-    // and ending beside the second portal, not on it, still means the second portal: the game finishes the road
+  });
+  it('a car or bus cannot skim past a portal: whatever is drawn, the portals on its road are opened', () => {
+    const { room, rng } = game(4, 5, 'first', true);
+    const p = cur(room);
+    p.transport = 'C'; p.half = true; p.outer = 30; p.visited = []; p.hasKey = false;
+    const open = openPortals(room, p);
+    const j = open.find((x) => open.includes((x + 1) % room.S))!;
+    p.space = `R${6 * j + 3}`;
+    rolled(room, 12);
+    const ring = (from: number, n: number) => Array.from({ length: n }, (_, i) => `R${(from + 1 + i) % ringLen(room.S)}`);
+    const here = 6 * j + 3;
+    // a line along the ring only is completed with both portals: 2 + 6 + 2, and 2 more spaces
+    must(act(room, p.id, { type: 'trace', points: draw(room, p.space, ring(here, 12), 5, 2) }, 0, rng));
+    expect(room.turn!.traced!.portals).toEqual([j, j + 1]);
+    // ending beside the second portal still means the second portal
     must(act(room, p.id, { type: 'trace', points: draw(room, p.space, [`P${j}`, ...ring(here, 6)], 5, 4) }, 0, rng));
     expect(room.turn!.traced!.portals).toEqual([j, j + 1]);
   });
@@ -1019,9 +1073,13 @@ describe('cards', () => {
     const q = game(3, 6).room, qp = cur(q);
     qp.space = `I${qp.spoke}.0`; qp.lap = true; qp.hasKey = true; qp.transport = 'H'; qp.hand = ['turbo'];
     q.turn!.stage = 'rolled'; q.turn!.roll = { dice: [1], base: 1, steps: 1 }; q.turn!.turbo = 0;
-    must(act(q, qp.id, { type: 'card', index: 0 }, 0, rng));
+    // the card is not spent: the game says up front that it would be wasted
+    expect(viewFor(q, qp.id, 0).cardWarn[0]).toContain('Core needs exactly');
+    const refused = act(q, qp.id, { type: 'card', index: 0 }, 0, rng);
+    expect(refused.ok).toBe(false);
+    expect(qp.hand).toEqual(['turbo']);
+    expect(q.turn!.turbo).toBe(0);
     expect(q.turn!.playerId).toBe(qp.id);
-    expect(q.turn!.tooBig).toBeTruthy();
     must(act(q, qp.id, { type: 'move', path: [] }, 0, rng));
     expect(q.turn!.playerId).not.toBe(qp.id);
     expect(qp.space).toBe(`I${qp.spoke}.0`);
@@ -1160,7 +1218,7 @@ describe('winning', () => {
         must(act(room, c.id, { type: 'roll' }, 0, rng));
         if (room.turn!.playerId !== c.id) continue; // a roll too big for the Core passes the turn
         const v2 = viewFor(room, c.id, 0);
-        const idxs = Object.keys(v2.targets).map(Number).filter((i) => v2.targets[i].length);
+        const idxs = Object.keys(v2.targets).map(Number).filter((i) => v2.targets[i].length && !v2.cardWarn[i]);
         if (idxs.length && rng() < 0.5) {
           const i = idxs[Math.floor(rng() * idxs.length)], t = v2.targets[i];
           must(act(room, c.id, { type: 'card', index: i, target: t[0] === 'self' ? undefined : t[Math.floor(rng() * t.length)] }, 0, rng));
@@ -1198,7 +1256,7 @@ describe('actions', () => {
 });
 
 describe('route ranking', () => {
-  it('always puts exactly three likeliest routes first, even for a walker with a high roll and Turbo 10', () => {
+  it('always puts the likeliest routes first (one to three), even for a walker with a high roll and Turbo 10', () => {
     for (const steps of [2, 4, 5, 9, 14, 16, 20]) {
       const { room } = game(4, 3);
       const p = cur(room);
@@ -1209,12 +1267,13 @@ describe('route ranking', () => {
       const top = v.plans.filter((x) => x.top);
       // with the key hidden and a portal within reach, one route is the likeliest: the one opening the most portals
       const open = v.plans.some((x) => x.portals.length > 0) && !p.hasKey;
-      expect(top.length).toBe(open ? 1 : Math.min(3, v.plans.length));
+      expect(top.length).toBeGreaterThanOrEqual(1);
+      expect(top.length).toBeLessThanOrEqual(open ? 1 : 3);
       if (open) expect(top[0].portals.length).toBe(Math.max(...v.plans.map((x) => x.portals.length)));
       expect(v.plans.slice(0, top.length).every((x) => x.top)).toBe(true); // the likeliest come first
       expect(v.plans[0].top).toBe(true);
     }
-    // a walker with Turbo 10 from anywhere on the board: three routes, never none
+    // a walker with Turbo 10 from anywhere on the board: always at least one likeliest route, never none
     const { room } = game(4, 3);
     room.blockers = [];
     const p = cur(room);
@@ -1224,7 +1283,9 @@ describe('route ranking', () => {
       room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [steps - 10], base: steps - 10, steps: steps - 10 }; room.turn!.turbo = 10;
       const v = viewFor(room, p.id, 0);
       const opens = v.plans.some((x) => x.portals.length > 0);
-      expect(v.plans.filter((x) => x.top).length).toBe(opens ? 1 : 3);
+      const n = v.plans.filter((x) => x.top).length;
+      expect(n).toBeGreaterThanOrEqual(1);
+      expect(n).toBeLessThanOrEqual(opens ? 1 : 3);
     }
   });
   it('on the outer ring, while the key is hidden, the first route opens a portal; the outer ring is next', () => {

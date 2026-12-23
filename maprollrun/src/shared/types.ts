@@ -203,6 +203,7 @@ export interface View {
   /** how many of the rolled steps the line covered */
   traceInfo: { drawn: number; total: number } | null;
   targets: Record<number, string[]>; // card index -> players it can be played on
+  cardWarn: Record<number, string>; // card index -> why playing it now would only waste it
   /** a bus's two different dice: which one is used, and whether each could be played (not more than the Core needs) */
   dieChoice: { pick: 'high' | 'low'; high: number; low: number; highOk: boolean; lowOk: boolean } | null;
   canSwap: Transport[];

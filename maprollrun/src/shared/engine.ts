@@ -276,19 +276,21 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
   const ready = readySpokes(room);
   // the shortest way into the Core (a player holding the key counts the rest of the lap too)
   const toCore = p.hasKey ? stepsToCore(room, p, p.space, p.outer, p.lap || p.outer >= need) : 999;
-  // the Core needs the exact roll. A roll bigger than the shortest way in leaves one choice: an exact road in through another open
-  // spoke if there is one, and otherwise the piece simply waits for its next turn
+  // the Core needs the exact roll, so a roll bigger than the shortest way in cannot use it. Such a roll may only be spent on moves that
+  // finish closer to the Core than the piece is now (an exact road in through another open spoke, or part of the way along a longer
+  // one); when there is none the piece simply waits for its next turn
   const coreOnly = toCore < 999 && steps > toCore;
+  let budget = 150000; // a long roll for a walker near the Core has a great many roads to look at: stop looking after a while
   const wait: Plan = { path: [], dest: p.space, portals: [], steps: 0, outer: p.outer, lap: p.lap, stopShort: 'core' };
   const lb = (space: string, outer: number, lap: boolean) => stepsToCore(room, p, space, outer, lap);
   const out = new Map<string, Plan>();
   const record = (s: Sim, blocked: boolean) => {
-    if (coreOnly && s.space !== 'CORE') return;
+    if (coreOnly && s.space !== 'CORE' && (blocked || lb(s.space, s.outer, s.lap) >= toCore)) return; // only moves that use the whole roll and end closer
     const key = s.path.join('>');
     if (!out.has(key)) out.set(key, { path: s.path, dest: s.space, portals: s.portals, blocked: blocked || undefined, steps: steps - s.left, outer: s.outer, lap: s.lap });
   };
   const go = (s: Sim) => {
-    if (out.size >= cap) return;
+    if (out.size >= cap || --budget < 0) return;
     if (s.space === 'CORE' || s.left === 0) return record(s, false);
     let moved = false;
     // standing beside a portal with too few steps left to open it: the player may stop here and open it next turn
@@ -308,7 +310,7 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
       const forced = p.transport !== 'H';
       if (myPortals.includes(j) && !s.visited.includes(j) && s.left >= PORTAL_COST[p.transport] && (forced || !near || s.free || near(`P${j}`))) {
         const after: Sim = { ...s, left: s.left - PORTAL_COST[p.transport], visited: [...s.visited, j], hasKey: s.hasKey || p.keyPortal === j, path: [...s.path, `P${j}`], portals: [...s.portals, j] };
-        const fits = !(coreOnly && lb(s.space, s.outer, s.lap) > after.left); // (with a roll bigger than the shortest way in, only portals that still leave time to get in)
+        const fits = !(coreOnly && lb(s.space, s.outer, s.lap) - after.left >= toCore); // (with a roll bigger than the shortest way in, only portals that still leave a way to end closer)
         if (fits) {
           moved = true;
           if (guide && !s.free && guide.endZone(`P${j}`)) after.free = true; // a line that ends at the portal: the game finishes the road from here
@@ -352,7 +354,7 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
       if (e.to === 'CORE' && s.left !== 1) continue;
       moved = true;
       const next = advance(s, e.to, !!e.ring, 1, need, p.spoke, S);
-      if (coreOnly && e.to !== 'CORE' && lb(next.space, next.outer, next.lap) > next.left) continue; // cannot be in the Core on time from there
+      if (coreOnly && e.to !== 'CORE' && lb(next.space, next.outer, next.lap) - next.left >= toCore) continue; // cannot end closer to the Core from there
       if (guide && !s.free && guide.endZone(e.to)) next.free = true;
       go(next);
     }
@@ -622,7 +624,7 @@ function turboWasted(room: Room, p: Player): string | null {
   const steps = t.roll.steps + t.turbo + 10;
   const need = overshootNeed(room, p, steps);
   if (need == null) return null;
-  return `Turbo would make this ${steps}, but the Core needs exactly ${need} (no other open road fits either), so the move and the card would both be wasted. Keep it for later.`;
+  return `Turbo would make this ${steps}, but the Core needs exactly ${need} and no move with that roll would get you any closer, so the move and the card would both be wasted. Keep it for later.`;
 }
 
 function waitIfTooBig(room: Room, p: Player): boolean {

@@ -436,28 +436,36 @@ describe('portals and laps', () => {
     expect(r2.turn!.turbo).toBe(0);
     expect(r2.turn!.tooBig).toBeTruthy();
   });
-  it('a Turbo that cannot make an exact road into the Core is refused and kept, and one that can is played', () => {
+  it('a roll too big for your own spoke can be spent getting closer by another open spoke; a Turbo that gets nowhere is refused', () => {
     const { room, rng } = game(4, 3);
     const p = cur(room);
-    const via = (steps: number) => plansFor(room, p, steps).some((x) => x.dest === 'CORE');
+    const others = room.players.filter((o) => o !== p);
     for (const o of room.players) { o.hasKey = true; o.lap = true; o.half = true; o.outer = 30; }
     // one space short of home, in a car, with the other homes 12 spaces apart: 7 gets in by the own spoke, 1 + 12 + 6 = 19 by the next one
     p.transport = 'C'; p.space = `R${(6 * p.spoke + 47) % 48}`; p.hand = ['turbo'];
-    expect(via(7)).toBe(true);
-    expect(via(19)).toBe(true);
-    expect(via(18)).toBe(false);
-    // a roll of 8 is too big, and a Turbo making it 18 fits nothing: the card stays in the hand
+    const first = others.find((o) => o.spoke === (p.spoke + 2) % 8)!;
+    expect(plansFor(room, p, 7).some((x) => x.dest === 'CORE')).toBe(true);
+    expect(plansFor(room, p, 19).some((x) => x.dest === 'CORE')).toBe(true);
+    // 18 is one short of the next spoke: the whole roll goes along the ring and down that spoke, ending right beside the Core
+    const eighteen = plansFor(room, p, 18);
+    expect(eighteen.length).toBeGreaterThan(0);
+    expect(eighteen.every((x) => x.dest === `C${first.spoke}` && x.path.length === 18)).toBe(true);
+    // a roll of 8 gets nowhere closer than the 7 it needs now: it waits
+    expect(plansFor(room, p, 8).every((x) => x.stopShort === 'core')).toBe(true);
     room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [4, 4], base: 8, steps: 8 }; room.turn!.turbo = 0; room.turn!.tooBig = { need: 7, steps: 8 }; room.turn!.tooBigSaid = true;
-    expect(viewFor(room, p.id, 0).cardWarn[0]).toContain('exactly 7');
-    expect(act(room, p.id, { type: 'card', index: 0 }, 0, rng).ok).toBe(false);
-    expect(p.hand).toEqual(['turbo']);
-    expect(room.turn!.turbo).toBe(0);
-    // a roll of 9 with Turbo is 19, an exact road in through the next spoke: the card is played and the road is offered
-    room.turn!.roll = { dice: [4, 5], base: 9, steps: 9 }; room.turn!.tooBig = { need: 7, steps: 9 };
+    // so Turbo making it 18 is fine now: the card is played and the road is offered
     expect(viewFor(room, p.id, 0).cardWarn[0]).toBeUndefined();
     must(act(room, p.id, { type: 'card', index: 0 }, 0, rng));
     expect(room.turn!.tooBig).toBeFalsy();
-    expect(viewFor(room, p.id, 0).plans.some((x) => x.dest === 'CORE')).toBe(true);
+    expect(viewFor(room, p.id, 0).plans.some((x) => x.dest === `C${first.spoke}`)).toBe(true);
+    // with the other spokes closed nothing is closer than staying: Turbo is refused and kept
+    const { room: r2, rng: g2 } = game(4, 3);
+    const q = cur(r2);
+    q.hasKey = true; q.lap = true; q.half = true; q.outer = 30; q.transport = 'C'; q.space = `R${(6 * q.spoke + 47) % 48}`; q.hand = ['turbo'];
+    r2.turn!.stage = 'rolled'; r2.turn!.roll = { dice: [4, 4], base: 8, steps: 8 }; r2.turn!.turbo = 0; r2.turn!.tooBig = { need: 7, steps: 8 }; r2.turn!.tooBigSaid = true;
+    expect(viewFor(r2, q.id, 0).cardWarn[0]).toContain('exactly 7');
+    expect(act(r2, q.id, { type: 'card', index: 0 }, 0, g2).ok).toBe(false);
+    expect(q.hand).toEqual(['turbo']);
   });
   it('with the key hidden and a portal in reach, the route opening the most portals is the only one offered by default', () => {
     const { room } = game(4, 3);

@@ -567,7 +567,7 @@ function visitPortal(room: Room, p: Player, j: number, rng: Rng) {
   if (found) {
     p.hasKey = true;
     (room.spent ??= {})[j] = p.id;
-    log(room, `${p.name} opens a portal and finds their access key! They also take a card.${p.lap ? ' Their spoke is now a wide road into the Core.' : ''}`);
+    log(room, `${p.name} opens a portal and finds their access key! They also take a card.${p.lap ? ' Their Path to Core is now a wide road into the Core.' : ''}`);
   } else log(room, `${p.name} checks a portal: no key here, but they take a card.`);
   // the card is only named to the player who took it; everyone else just learns that one was drawn
   emit(room, { type: 'portal', by: p.id, portal: j, card, found, need: Math.max(0, halfRing(room.S) - p.outer), text: `${p.name} opened a portal${found ? ' and found their access key' : ''} and took a power card` });
@@ -588,7 +588,7 @@ function execute(room: Room, p: Player, plan: Plan, rng: Rng, now: number) {
     if (prog != null && prog >= halfRing(room.S)) p.half = true;
     if (p.outer >= need && !p.lap) {
       p.lap = true;
-      if (p.hasKey) log(room, `${p.name} has driven half the ring: their spoke is now a wide road into the Core.`);
+      if (p.hasKey) log(room, `${p.name} has driven half the ring: their Path to Core is now a wide road into the Core.`);
     }
     const blk = p.transport !== 'H' && !ignoresRoadblocks(p) ? blockerAt(room, item) : undefined;
     if (blk) {
@@ -834,7 +834,7 @@ function turnAction(room: Room, p: Player, action: Action, rng: Rng, now: number
       if (p.pending) return fail('Deal with the marsh or flood first.');
       if (!(['H', 'C', 'B'] as const).includes(action.transport)) return fail('Unknown transport.');
       if (action.transport === p.transport) return fail('You already travel that way.');
-      if (action.transport !== 'H' && !vehicleSpace(p.space, p.spoke, unlocked(p), readySpokes(room))) return fail('Cars and buses can only be on the outer ring or an open spoke.');
+      if (action.transport !== 'H' && !vehicleSpace(p.space, p.spoke, unlocked(p), readySpokes(room))) return fail('Cars and buses can only be on the outer ring or an open Path to Core.');
       p.transport = action.transport;
       t.swapped = true;
       log(room, `${p.name} switches to ${action.transport === 'H' ? 'walking' : action.transport === 'C' ? 'a car' : 'a bus'}.`);

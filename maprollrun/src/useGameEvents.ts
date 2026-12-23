@@ -200,7 +200,7 @@ export function useGameEvents(view: View | null) {
           if (e.found) {
             notify({
               tone: 'key', icon: '🔑', title: 'You found your ACCESS KEY!',
-              sub: `${e.need ? `Drive ${e.need} more outer-ring space${e.need === 1 ? '' : 's'} and your spoke opens` : 'Your spoke is now a wide road'}: head for the Core. Portal ${n} also gave you a power card${info ? `: ${info.icon} ${info.name}` : ''}.`,
+              sub: `${e.need ? `Drive ${e.need} more outer-ring space${e.need === 1 ? '' : 's'} and your Path to Core opens` : 'Your Path to Core is now a wide road'}: head for the Core. Portal ${n} also gave you a power card${info ? `: ${info.icon} ${info.name}` : ''}.`,
             });
             sfx('keyfound', 1); buzz([60, 50, 60, 50, 60, 50, 220]);
             window.setTimeout(() => sfx('cardgain', 0.7), 1300);

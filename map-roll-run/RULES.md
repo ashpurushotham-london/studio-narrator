@@ -180,4 +180,5 @@
 ## Stop beside a portal, and the spoke badge (update)
 - **A car or bus cannot drive on past a portal it has no steps left to open.** If a roll brings it to the ring space of one of its unopened portals with only 1 step left (a visit costs 2), it stops there and opens the portal next turn. Before, the game also offered driving one more space past it, which showed up as a second route. A walker may still walk on by.
 - **Spoke badge.** A player who holds their access key but has not yet driven 24 outer-ring spaces (so their spoke is still closed) sees a small badge, "Spoke opens in N ring spaces", with the other things applied to them.
+- **Naming.** Players see the road from each home to the Core as the **Path to Core**, not "spoke". The badge, the key alert, the route labels ("Cut through Path to Core 3…", "ending near Path to Core 1"), the lobby rules and the game log all use it. This document and the code still say "spoke" for the same thing.
 

@@ -48,7 +48,7 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
         )}
         {host && <p className="hint center">A bot plays by itself, so you can test alone or fill a table. It works next to real players too.</p>}
         {n < 2 && <p className="hint center">Waiting for at least one more player… or add a bot.</p>}
-        {n >= 9 && <p className="hint center">9 or more players use the bigger wheel: 12 spokes and 72 ring spaces.</p>}
+        {n >= 9 && <p className="hint center">9 or more players use the bigger wheel: 12 Paths to Core and 72 ring spaces.</p>}
       </section>
 
       <section className="card">
@@ -57,9 +57,9 @@ export function Lobby({ view, act, onLeave }: { view: View; act: (a: Action) => 
           <div className="rules">
             <ol>
               <li>Roll for your transport: walker 1 die, car 2 dice added, bus 2 dice take the higher. Swap transport free at the start of your turn.</li>
-              <li>Drive at least half of the outer ring and come back to your own start. Walkers can cut across by the spokes, the footpath ring and the inner ring.</li>
+              <li>Drive at least half of the outer ring and come back to your own start. Walkers can cut across by the Paths to Core, the footpath ring and the inner ring.</li>
               <li>After half the ring, access key portals open for you. One of them hides your key. A visit costs 2 steps for everyone (1 in, 1 back out) and gives you a power card. A car or bus must open every portal on its road; a walker may walk on by.</li>
-              <li>Your key opens your spoke into the Core, once you have driven at least half of the outer ring. Any open spoke leads in. First in wins.</li>
+              <li>Your key opens your Path to Core, once you have driven at least half of the outer ring. Any open Path to Core leads in. First in wins.</li>
               <li>Cars and buses hit what is in front: 2 hits dislodge a car, 3 a bus. Hit pieces repair for one chance. Every home (start space) is safe.</li>
               <li>Each turn: roll, then optionally play one power card, then move.</li>
             </ol>

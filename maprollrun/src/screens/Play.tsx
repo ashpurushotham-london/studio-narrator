@@ -28,7 +28,7 @@ const RoutesIcon = () => (
   </svg>
 );
 
-const ROAD: Record<string, string> = { outer: 'the outer ring', inner: 'the inner ring', footpath: 'the footpath ring', spoke: 'a spoke', core: 'the Core road' };
+const ROAD: Record<string, string> = { outer: 'the outer ring', inner: 'the inner ring', footpath: 'the footpath ring', spoke: 'a Path to Core', core: 'the Core road' };
 
 /** The spoke a space is closest to, for telling similar routes apart. */
 function nearSpoke(id: string, S: number): number | null {
@@ -58,20 +58,20 @@ function planLabelBase(p: Plan, S: number): string {
   else if (p.stopShort === 'bus') text = `💢 Hit ${p.dents ? `${p.dents}'s` : 'the'} bus. It takes two hits, so you stay right behind it`;
   else if (p.dest === 'CORE') text = 'Straight into the Core!';
   else if (p.kind === 'core') text = 'Down the road to the Core';
-  else if (p.kind === 'outer') text = n ? `Cut through spoke ${n} and rejoin the outer ring` : 'Drive on along the outer ring';
-  else if (p.kind === 'spoke') text = `Walk onto spoke ${n ?? ''}`.trim();
-  else text = n ? `Take spoke ${n}, then the ${p.kind} ring` : `Go on along ${ROAD[p.kind ?? 'outer']}`;
+  else if (p.kind === 'outer') text = n ? `Cut through Path to Core ${n} and rejoin the outer ring` : 'Drive on along the outer ring';
+  else if (p.kind === 'spoke') text = `Walk onto Path to Core ${n ?? ''}`.trim();
+  else text = n ? `Take Path to Core ${n}, then the ${p.kind} ring` : `Go on along ${ROAD[p.kind ?? 'outer']}`;
   const ns = nearSpoke(p.dest, S);
   if (p.stopsAtPortal != null) return `🔑 Stop beside portal ${p.stopsAtPortal + 1} and open it next turn`;
   const portals = p.portals.map((j) => j + 1).join(', ');
   if (p.portals.length) {
     const endsAtPortal = p.path[p.path.length - 1]?.[0] === 'P';
     if (endsAtPortal) return `🔑 Open portal ${portals} and stay beside it`;
-    return `🔑 Open portal${p.portals.length > 1 ? 's' : ''} ${portals}, then ${text.charAt(0).toLowerCase()}${text.slice(1)}${!p.bump && !p.stopShort && ns != null ? ` · ending near spoke ${ns + 1}` : ''}`;
+    return `🔑 Open portal${p.portals.length > 1 ? 's' : ''} ${portals}, then ${text.charAt(0).toLowerCase()}${text.slice(1)}${!p.bump && !p.stopShort && ns != null ? ` · ending near Path to Core ${ns + 1}` : ''}`;
   }
   if (p.bump || p.stopShort) return text;
   const bits = [text];
-  if (ns != null && p.dest !== 'CORE') bits.push(`ending near spoke ${ns + 1}`);
+  if (ns != null && p.dest !== 'CORE') bits.push(`ending near Path to Core ${ns + 1}`);
   if (p.blocked) bits.push('stops short');
   return bits.join(' · ');
 }
@@ -228,9 +228,9 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   if (me.dented) effects.push({ key: 'dent', icon: '💢', title: 'Bus dented', short: 'Dented', text: 'A car hit your bus once. One more car hit sends it to repair.', tone: 'bad' });
   if (me.rain) effects.push({ key: 'rain', icon: '🌧️', title: 'Rain Pain', short: 'Rain ½', text: 'Your next roll is halved, rounded up.', tone: 'bad' });
   if (me.shield) effects.push({ key: 'shield', icon: me.shield === 'shield' ? '🛡️' : '✨', title: me.shield === 'shield' ? 'Shield' : 'Invincible', short: me.shield === 'shield' ? 'Shield' : 'Invincible', text: me.shield === 'shield' ? 'No car or bus can hit you until your next turn.' : 'No hit and no power card can touch you until your next turn.', tone: 'good' });
-  // holding the key but not yet 24 outer-ring spaces driven: the spoke into the Core is still closed, so say how far away it is
+  // holding the key but not yet 24 outer-ring spaces driven: the Path to Core is still closed, so say how far away it is
   const ringToGo = view.you.keyFound && !view.you.unlocked ? Math.max(0, view.you.outerNeeded - view.you.outer) : 0;
-  if (ringToGo > 0) effects.push({ key: 'spoke', icon: '🔑', title: 'Spoke still closed', short: `Spoke opens in ${ringToGo} ring ${ringToGo === 1 ? 'space' : 'spaces'}`, text: `You have your access key, but your spoke only opens once you have driven ${ringToGo} more outer-ring ${ringToGo === 1 ? 'space' : 'spaces'}.`, tone: 'good' });
+  if (ringToGo > 0) effects.push({ key: 'spoke', icon: '🔑', title: 'Path to Core still closed', short: `Path to Core opens in ${ringToGo} ring ${ringToGo === 1 ? 'space' : 'spaces'}`, text: `You have your access key, but your Path to Core only opens once you have driven ${ringToGo} more outer-ring ${ringToGo === 1 ? 'space' : 'spaces'}.`, tone: 'good' });
   // who plays next, up to and including me: the player on the move first, then the others in turn order
   const order: PublicPlayer[] = [];
   if (!mine && turn) {

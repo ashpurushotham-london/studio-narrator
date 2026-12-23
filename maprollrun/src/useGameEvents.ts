@@ -141,15 +141,16 @@ export function useGameEvents(view: View | null) {
     for (const e of fresh) {
       if (e.type === 'hit') {
         const attacker = name(e.by), victim = name(e.to);
+        const ride = e.transport === 'B' ? 'bus' : 'car'; // the toast says what did the hitting, so nobody has to guess
         burst(e.at, '💥');
         if (e.to === me) {
-          notify({ icon: '💥', title: `${attacker} hit you!`, sub: 'You are shifted off the road for repairs and lose your next chance.' });
+          notify({ icon: '💥', title: `${attacker}'s ${ride} hit you!`, sub: 'You are shifted off the road for repairs and lose your next chance.' });
           sfx('crash', 1); buzz([0, 160, 60, 160, 60, 380]);
         } else if (e.by === me) {
-          toast({ icon: '💥', text: `You hit ${victim}! They lose a chance.`, tone: 'good' });
+          toast({ icon: '💥', text: `Your ${ride} hit ${victim}! They lose a chance.`, tone: 'good' });
           sfx('crash', 0.7); buzz([70]);
         } else {
-          toast({ icon: '💥', text: `${attacker} hit ${victim}`, tone: 'info' });
+          toast({ icon: '💥', text: `${attacker}'s ${ride} hit ${victim}`, tone: 'info' });
           sfx('crash', 0.35); buzz([30]);
         }
       } else if (e.type === 'dent') {

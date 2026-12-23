@@ -484,6 +484,92 @@ describe('portals and laps', () => {
     expect(walk.some((x) => x.stopsAtPortal === j)).toBe(true);
     expect(walk.some((x) => x.dest === `R${6 * j + 4}`)).toBe(true);
   });
+  it('a walker who walks onto a car standing on an open spoke hits nobody, and a car or bus that does is named in the event', () => {
+    const { room, rng } = game(4, 5);
+    const bolt = cur(room);
+    const jen = room.players.find((x) => x !== bolt)!;
+    // Jen has her key and her half ring: her own spoke is a wide road, and her car stands on it
+    for (const q of [bolt, jen]) { q.hasKey = true; q.lap = true; q.half = true; q.outer = 30; }
+    jen.transport = 'C'; jen.space = `B${jen.spoke}`;
+    bolt.transport = 'H'; bolt.space = `R${(6 * jen.spoke + 47) % 48}`;
+    room.turn!.stage = 'rolled'; room.turn!.roll = { dice: [4], base: 4, steps: 4 }; room.turn!.turbo = 0;
+    const route = plansFor(room, bolt, 4).find((x) => x.dest === jen.space)!;
+    expect(route).toBeTruthy();
+    must(act(room, bolt.id, { type: 'move', path: route.path }, 0, rng));
+    expect(bolt.space).toBe(jen.space);
+    expect(jen.repair).toBe(false);
+    expect(jen.skip).toBe(0);
+    expect(room.events!.some((e) => e.type === 'hit')).toBe(false);
+    // the same walk by a car does hit, and says it was a car
+    const { room: r2, rng: g2 } = game(4, 5);
+    const car = cur(r2);
+    const other = r2.players.find((x) => x !== car)!;
+    for (const q of [car, other]) { q.hasKey = true; q.lap = true; q.half = true; q.outer = 30; }
+    other.transport = 'C'; other.space = `B${other.spoke}`;
+    car.transport = 'C'; car.space = `R${(6 * other.spoke + 47) % 48}`;
+    r2.turn!.stage = 'rolled'; r2.turn!.roll = { dice: [2, 2], base: 4, steps: 4 }; r2.turn!.turbo = 0;
+    const way = plansFor(r2, car, 4).find((x) => x.dest === other.space)!;
+    must(act(r2, car.id, { type: 'move', path: way.path }, 0, g2));
+    expect(other.repair).toBe(true);
+    const hit = r2.events!.find((e) => e.type === 'hit')!;
+    expect(hit.transport).toBe('C');
+    expect(hit.text).toContain("car hit");
+  });
+  it('over hundreds of games of random legal play (random swaps, cards and routes) no walker ever hits, and nobody is hit twice', () => {
+    let hits = 0, walkerSteps = 0, walkerThroughOthers = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      const n = 2 + (seed % 7);
+      const rng = seeded(seed * 7919);
+      const { room } = newRoom('1234', 'P0', 0, rng);
+      for (let i = 1; i < n; i++) joinRoom(room, `P${i}`, 0, rng);
+      must(startGame(room, rng, 0));
+      room.blockers = seed % 3 === 0 ? room.blockers : [];
+      // half the games start with every spoke already open and a full hand, so the unusual cases come up often
+      if (seed % 2 === 0) for (const q of room.players) { q.hasKey = true; q.lap = true; q.half = true; q.outer = 30; q.hand = ['turbo', 'reverse', 'skip', 'rain', 'shield', 'invincible']; }
+      let now = 1000;
+      let seen = 0;
+      for (let i = 0; i < 3000 && room.phase === 'playing'; i++) {
+        now += 3000; room.players.forEach((q) => { q.lastSeen = now; });
+        const p = cur(room);
+        const t = room.turn!;
+        const choose = <T,>(a: T[]) => a[Math.floor(rng() * a.length)];
+        if (t.stage === 'start') {
+          if (p.pending) { act(room, p.id, { type: 'resolve', choice: 'skip' }, now, rng); continue; }
+          const v = viewFor(room, p.id, now);
+          if (rng() < 0.5 && v.canSwap.length) act(room, p.id, { type: 'swap', transport: choose(v.canSwap) }, now, rng);
+          act(room, p.id, { type: 'roll' }, now, rng);
+          continue;
+        }
+        if (t.stage !== 'rolled') { tick(room, now, rng); continue; }
+        if (rng() < 0.4 && p.hand.length) {
+          const v = viewFor(room, p.id, now);
+          const idx = Math.floor(rng() * p.hand.length);
+          const tg = v.targets[idx] ?? [];
+          const self = ['turbo', 'shield', 'invincible'].includes(p.hand[idx]);
+          act(room, p.id, { type: 'card', index: idx, target: self ? undefined : tg.length ? choose(tg) : undefined }, now, rng);
+        }
+        const t2 = room.turn;
+        if (!t2 || t2.stage !== 'rolled' || t2.playerId !== p.id) { tick(room, now, rng); continue; }
+        if (t2.tooBig || !t2.roll) { act(room, p.id, { type: 'move', path: [] }, now, rng); continue; }
+        const plans = plansFor(room, p, t2.roll.steps + t2.turbo);
+        const ch = plans.length ? choose(plans) : null;
+        const before = room.players.map((q) => q.repair);
+        const mover = p.transport;
+        if (mover === 'H' && ch) { walkerSteps++; if (ch.path.some((s) => room.players.some((o) => o !== p && o.space === s && !o.repair))) walkerThroughOthers++; }
+        act(room, p.id, { type: 'move', path: ch && rng() < 0.9 ? ch.path : [] }, now, rng);
+        // whoever went into repair on this move was hit by a vehicle, never by a walker, and was not already in repair
+        const newly = room.players.filter((q, k) => q.repair && !before[k]);
+        if (mover === 'H') expect(newly.length).toBe(0);
+        hits += newly.length;
+        for (const e of (room.events ?? []).filter((x) => x.n > seen && x.type === 'hit')) expect(['C', 'B']).toContain(e.transport);
+        seen = room.eventN ?? 0;
+        if (room.phase === 'playing') tick(room, now, rng);
+      }
+    }
+    expect(walkerSteps).toBeGreaterThan(1000);
+    expect(walkerThroughOthers).toBeGreaterThan(50); // walkers really did walk through and onto other pieces
+    expect(hits).toBeGreaterThan(50);
+  }, 120_000);
   it('a player who holds the key but has not driven half the ring is told how far the spoke still is', () => {
     const { room } = game(3, 2);
     const me = room.players[0];

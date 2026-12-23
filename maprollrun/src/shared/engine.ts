@@ -545,11 +545,15 @@ function pushTrail(p: Player) {
 }
 
 function hitPiece(room: Room, victim: Player, by: Player) {
+  // the one rule everything else rests on: a walker never hits anybody. clash() already says so; this is a second lock on the same door,
+  // so no future change to routes, cards or transport swaps can ever send a piece to repair because of a walker
+  if (by.transport === 'H') return;
+  const how = by.transport === 'B' ? 'bus' : 'car';
   victim.repair = true;
   victim.dmg = 0;
   victim.skip = Math.max(victim.skip, 1);
-  log(room, `${by.name} hits ${victim.name}, who is shifted off the road for repairs and loses a chance.`);
-  emit(room, { type: 'hit', by: by.id, to: victim.id, at: victim.space, text: `${by.name} hit ${victim.name}` });
+  log(room, `${by.name}'s ${how} hits ${victim.name}, who is shifted off the road for repairs and loses a chance.`);
+  emit(room, { type: 'hit', by: by.id, to: victim.id, at: victim.space, transport: by.transport, text: `${by.name}'s ${how} hit ${victim.name}` });
 }
 
 /** The first car hit on a bus: it stays where it is, and so does the car. */

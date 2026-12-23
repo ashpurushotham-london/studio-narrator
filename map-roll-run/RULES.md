@@ -177,3 +177,7 @@
 - **A wasteful Turbo is refused.** With the key in hand, a Turbo 10 after which no route would use the whole roll and end closer to the Core is not played (and the card stays in your hand): the card sheet says what the Core needs. A Turbo that makes an exact road, or any closer move, is played as before.
 - **Portal colours.** A portal whose key was found is drawn in the finder's own colour, as their piece is (before, it used their position in the player list, which did not always match).
 
+## Stop beside a portal, and the spoke badge (update)
+- **A car or bus cannot drive on past a portal it has no steps left to open.** If a roll brings it to the ring space of one of its unopened portals with only 1 step left (a visit costs 2), it stops there and opens the portal next turn. Before, the game also offered driving one more space past it, which showed up as a second route. A walker may still walk on by.
+- **Spoke badge.** A player who holds their access key but has not yet driven 24 outer-ring spaces (so their spoke is still closed) sees a small badge, "Spoke opens in N ring spaces", with the other things applied to them.
+

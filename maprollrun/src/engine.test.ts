@@ -467,6 +467,34 @@ describe('portals and laps', () => {
     expect(act(r2, q.id, { type: 'card', index: 0 }, 0, g2).ok).toBe(false);
     expect(q.hand).toEqual(['turbo']);
   });
+  it('a car or bus with one step left at a portal stops beside it instead of driving on past; a walker may walk on', () => {
+    const { room } = game(4, 3);
+    const p = cur(room);
+    const j = openPortals(room, p)[0];
+    p.half = true; p.outer = 30; p.visited = []; p.hasKey = false; p.lap = false;
+    for (const transport of ['C', 'B'] as const) {
+      p.transport = transport; p.space = `R${6 * j + 3 - 4}`;
+      const plans = plansFor(room, p, 5); // 4 steps to the portal's space, then 1 left: not enough to go in and out
+      expect(plans.length).toBe(1);
+      expect(plans[0].stopsAtPortal).toBe(j);
+      expect(plans[0].dest).toBe(`R${6 * j + 3}`);
+    }
+    p.transport = 'H';
+    const walk = plansFor(room, p, 5);
+    expect(walk.some((x) => x.stopsAtPortal === j)).toBe(true);
+    expect(walk.some((x) => x.dest === `R${6 * j + 4}`)).toBe(true);
+  });
+  it('a player who holds the key but has not driven half the ring is told how far the spoke still is', () => {
+    const { room } = game(3, 2);
+    const me = room.players[0];
+    me.hasKey = true; me.lap = false; me.outer = 10;
+    const v = viewFor(room, me.id, 0);
+    expect(v.you.keyFound).toBe(true);
+    expect(v.you.unlocked).toBe(false);
+    expect(v.you.outerNeeded - v.you.outer).toBe(14);
+    me.outer = 24; me.lap = true;
+    expect(viewFor(room, me.id, 0).you.unlocked).toBe(true);
+  });
   it('with the key hidden and a portal in reach, the route opening the most portals is the only one offered by default', () => {
     const { room } = game(4, 3);
     room.blockers = [];

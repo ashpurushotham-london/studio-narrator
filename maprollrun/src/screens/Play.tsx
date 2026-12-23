@@ -228,6 +228,9 @@ export function Play({ view, act, onLeave, fx }: { view: View; act: (a: Action) 
   if (me.dented) effects.push({ key: 'dent', icon: '💢', title: 'Bus dented', short: 'Dented', text: 'A car hit your bus once. One more car hit sends it to repair.', tone: 'bad' });
   if (me.rain) effects.push({ key: 'rain', icon: '🌧️', title: 'Rain Pain', short: 'Rain ½', text: 'Your next roll is halved, rounded up.', tone: 'bad' });
   if (me.shield) effects.push({ key: 'shield', icon: me.shield === 'shield' ? '🛡️' : '✨', title: me.shield === 'shield' ? 'Shield' : 'Invincible', short: me.shield === 'shield' ? 'Shield' : 'Invincible', text: me.shield === 'shield' ? 'No car or bus can hit you until your next turn.' : 'No hit and no power card can touch you until your next turn.', tone: 'good' });
+  // holding the key but not yet 24 outer-ring spaces driven: the spoke into the Core is still closed, so say how far away it is
+  const ringToGo = view.you.keyFound && !view.you.unlocked ? Math.max(0, view.you.outerNeeded - view.you.outer) : 0;
+  if (ringToGo > 0) effects.push({ key: 'spoke', icon: '🔑', title: 'Spoke still closed', short: `Spoke opens in ${ringToGo} ring ${ringToGo === 1 ? 'space' : 'spaces'}`, text: `You have your access key, but your spoke only opens once you have driven ${ringToGo} more outer-ring ${ringToGo === 1 ? 'space' : 'spaces'}.`, tone: 'good' });
   // who plays next, up to and including me: the player on the move first, then the others in turn order
   const order: PublicPlayer[] = [];
   if (!mine && turn) {

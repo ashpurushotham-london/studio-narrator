@@ -300,6 +300,7 @@ export function plansFor(room: Room, p: Player, steps: number, guide?: Guide): P
       if (myPortals.includes(jj) && !s.visited.includes(jj) && s.left < PORTAL_COST[p.transport]) {
         const key = s.path.join('>');
         if (!out.has(key)) out.set(key, { path: s.path, dest: s.space, portals: s.portals, steps: steps - s.left, outer: s.outer, lap: s.lap, stopsAtPortal: jj });
+        if (p.transport !== 'H') return; // a car or bus cannot drive on past a portal it has no steps left to open: it stops beside it
       }
     }
     // visit an access key portal from the ring
